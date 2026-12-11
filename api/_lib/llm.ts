@@ -3,7 +3,37 @@
 type Part = { type: 'text'; text: string } | { type: 'image'; mime: string; data: string };
 export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
 
+// Google Gemini (plano grátis do AI Studio): basta GEMINI_API_KEY nas variáveis da Vercel.
+async function gemini(key: string, system: string, messages: Msg[], maxTokens: number): Promise<string> {
+  const models = [process.env.GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-flash-latest'].filter(Boolean) as string[];
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: messages.map(m => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: typeof m.content === 'string' ? [{ text: m.content }] : m.content.map(p => p.type === 'text'
+        ? { text: p.text }
+        : { inline_data: { mime_type: p.mime, data: p.data } }),
+    })),
+    generationConfig: { maxOutputTokens: Math.max(64, maxTokens), temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } },
+  };
+  let last = '';
+  for (const model of [...new Set(models)]) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      const j: any = await r.json();
+      return (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
+    }
+    last = 'gemini ' + r.status + ' ' + (await r.text()).slice(0, 200);
+    if (r.status !== 404 && r.status !== 400) break; // só tenta outro modelo se este não existir
+  }
+  throw new Error(last);
+}
+
 export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request): Promise<string> {
+  const geminiKey = process.env.GEMINI_API_KEY;
+  if (geminiKey) return gemini(geminiKey, system, messages, maxTokens);
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {

@@ -7,6 +7,7 @@ import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
 import { Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
+import { InstallBanner } from './components/InstallBanner';
 import { Home } from './screens/Home';
 import { Entregas } from './screens/Entregas';
 import { Financeiro } from './screens/Financeiro';
@@ -15,6 +16,7 @@ import { Plano } from './screens/Plano';
 import { Historico } from './screens/Historico';
 import { Relatorio } from './screens/Relatorio';
 import { startReminderLoop } from './lib/notify';
+import { autoFuel } from './lib/fuelAuto';
 
 const Rotas = lazy(() => import('./screens/Rotas'));
 const Carro = lazy(() => import('./screens/Carro'));
@@ -70,7 +72,7 @@ export default function App() {
   };
 
   if (boot) return <Splash />;
-  if (!session) return <><Login onDone={afterLogin} /><Toasts /></>;
+  if (!session) return <><Login onDone={afterLogin} /><InstallBanner /><Toasts /></>;
   if (session.mode === 'cloud' && !session.teamId) return <TeamSetup session={session} onDone={afterLogin} />;
   return (
     <>
@@ -87,6 +89,7 @@ function Main() {
   const [sync, setSync] = useState<SyncState>();
   useEffect(() => onSync(setSync), []);
   useEffect(() => startReminderLoop(), []);
+  useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
   if (!data.ready) return <Splash text="A abrir os seus dados…" />;
   if (!data.settings.onboarded) return <><Onboarding data={data} /><Toasts /></>;
@@ -129,6 +132,7 @@ function Main() {
         ))}
       </nav>
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar') && <Assistant />}
+      <InstallBanner />
       <Toasts />
     </div>
   );

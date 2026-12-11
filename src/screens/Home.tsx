@@ -3,11 +3,12 @@ import { Icon } from '../components/Icon';
 import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
 import { save, patch, getSession, type Shift } from '../lib/db';
-import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween } from '../lib/format';
+import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween, dayLabel, shortDate } from '../lib/format';
 import { goalForecast, payFor, periodMonth, periodToday, periodWeek, shiftMinutes } from '../lib/calc';
 import type { SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
+import { autoPlan, nextPayment } from '../lib/forecast';
 
 export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const me = getSession()!;
@@ -21,6 +22,8 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
   const gw = goalForecast(w, data.settings.goals.profitWeek, 'profit', data);
   const gm = goalForecast(m, data.settings.goals.profitMonth, 'profit', data);
   const shift = data.shifts.find(s => s.date === t && s.by === me.name);
+  const pay = useMemo(() => nextPayment(data), [data]);
+  const plan = useMemo(() => autoPlan(data), [data]);
   const [shiftOpen, setShiftOpen] = useState<null | 'start' | 'end'>(null);
   const next = pending[0];
 
@@ -139,6 +142,21 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
         </div>
 
         <button className="btn lime lg block" onClick={() => go('plano')}>Planejar nova rota <Icon name="right" className="arrow" /></button>
+
+        <button className="card" style={{ textAlign: 'left', width: '100%', cursor: 'pointer' }} onClick={() => go('plano')}>
+          <div className="grid g2">
+            <div className="col" style={{ gap: 2 }}>
+              <span className="eyebrow">Próximo pagamento</span>
+              <b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.25rem', color: 'var(--good)' }}>{brl(pay.amount)}</b>
+              <span className="small muted">{dayLabel(pay.date)} · {shortDate(pay.date)}</span>
+            </div>
+            <div className="col" style={{ gap: 2 }}>
+              <span className="eyebrow">Amanhã (sugerido)</span>
+              <b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.25rem' }}>{plan.suggested} entregas</b>
+              <span className="small muted">{dur(plan.tomorrow.minutes)} · lucro {brl(plan.tomorrow.profit)}</span>
+            </div>
+          </div>
+        </button>
 
         {alerts.length > 0 && (
           <div className="col">

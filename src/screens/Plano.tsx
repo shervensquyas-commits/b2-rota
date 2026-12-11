@@ -1,37 +1,40 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { autoPlan, nextPayment, recentPerf } from '../lib/forecast';
 import { Icon } from '../components/Icon';
 import { Field, NumInput, Seg, TopBar } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast } from '../lib/store';
 import { save, type Plan } from '../lib/db';
-import { brl, dayLabel, dur, num, today, tomorrow, addDays } from '../lib/format';
+import { brl, dayLabel, dur, num, today, tomorrow, addDays, shortDate } from '../lib/format';
 import { advisorBase, evalN, maxFit, remindersFor, verdict } from '../lib/calc';
 import { planRoutes } from '../lib/geo';
 import { askNotif, notifPermission } from '../lib/notify';
 
 export function Plano({ data }: { data: Data; route: ReturnType<typeof UR> }) {
-  const [tab, setTab] = useState<'plano' | 'vale'>('plano');
+  const [tab, setTab] = useState<'previsao' | 'plano' | 'vale'>('previsao');
+  const [preset, setPreset] = useState<number | undefined>();
   return (
     <>
       <TopBar title="Plano do dia" noBack />
       <div className="page" style={{ maxWidth: 980 }}>
-        <Seg value={tab} onChange={setTab} options={[['plano', 'Planejar o dia'], ['vale', 'Vale a pena?']]} />
-        {tab === 'plano' ? <Planner data={data} /> : <Advisor data={data} />}
+        <Seg value={tab} onChange={setTab} options={[['previsao', 'Previsão'], ['plano', 'Planejar o dia'], ['vale', 'Vale a pena?']]} />
+        {tab === 'previsao' ? <Previsao data={data} onUse={n => { setPreset(n); setTab('plano'); }} /> : tab === 'plano' ? <Planner data={data} preset={preset} /> : <Advisor data={data} />}
       </div>
     </>
   );
 }
 
-function Planner({ data }: { data: Data }) {
+function Planner({ data, preset }: { data: Data; preset?: number }) {
   const s = data.settings;
   const [date, setDate] = useState(tomorrow());
   const existing = data.plans.find(p => p.date === date);
   const dels = data.deliveries.filter(d => d.date === date && d.status === 'pendente');
-  const [count, setCount] = useState<number | undefined>(existing?.count ?? (dels.length || undefined));
+  const [count, setCount] = useState<number | undefined>(preset ?? existing?.count ?? (dels.length || undefined));
   const [start, setStart] = useState(existing?.startTime || '08:00');
   const [route, setRoute] = useState<{ km: number; min: number; trips: number; first?: string; last?: string; source: string } | null>(null);
   const [perm, setPerm] = useState(notifPermission());
 
-  useEffect(() => { setCount(existing?.count ?? (dels.length || undefined)); setStart(existing?.startTime || '08:00'); setRoute(null); }, [date]);
+  const first = useRef(true);
+  useEffect(() => { if (first.current && preset) { first.current = false; return; } first.current = false; setCount(existing?.count ?? (dels.length || undefined)); setStart(existing?.startTime || '08:00'); setRoute(null); }, [date]);
 
   // com entregas reais e localizadas, calcula a rota de verdade
   useEffect(() => {
@@ -225,6 +228,97 @@ function Advisor({ data }: { data: Data }) {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function Previsao({ data, onUse }: { data: Data; onUse: (n: number) => void }) {
+  const perf = recentPerf(data);
+  const pay = nextPayment(data);
+  const plan = autoPlan(data);
+  const last = perf.last;
+  const [n, setN] = useState<number>(last ? Math.round(last.n * 1.5) : 60);
+  const base = advisorBase(data);
+  const e = evalN(n, data, base);
+  const v = verdict(e, data);
+  const days = data.settings.daysPerWeek;
+  const cmp = last ? [last.n, Math.round(last.n * 1.25), Math.round(last.n * 1.5), last.n * 2] : [40, 60, 90, 120];
+  const lastE = last ? evalN(last.n, data, base) : null;
+  return (
+    <div className="two-col">
+      <div className="col">
+        <div className="card col">
+          <div className="row"><span className="badge-ic"><Icon name="chart" /></span><div className="grow"><h3>O que o app já aprendeu</h3><p className="small muted">{perf.workedDays ? `Com base em ${perf.workedDays} dia(s) de trabalho registados.` : 'Ainda sem dias registados.'}</p></div></div>
+          {last ? (
+            <>
+              <div className="callout info" style={{ alignItems: 'flex-start' }}>
+                <Icon name="flag" />
+                <p><b>{dayLabel(last.date)}:</b> {last.n} entregas{last.minutes ? ` em ${dur(last.minutes)}` : ''} · {num(last.km, 0)} km{last.kmReal ? '' : ' (estimado)'} · combustível {brl(last.fuel)}{last.extras ? ` · outras despesas ${brl(last.extras)}` : ''} · lucro <b>{brl(last.profit)}</b> ({brl(last.perDel)} por entrega{last.perHour ? `, ${brl(last.perHour)}/h` : ''}).</p>
+              </div>
+              {perf.avg && (
+                <div className="grid g3">
+                  <div className="stat"><b>{num(perf.avg.perDay, 0)}</b><span>entregas/dia</span></div>
+                  <div className="stat"><b>{perf.avg.minPerDel ? num(perf.avg.minPerDel, 1) + ' min' : '—'}</b><span>por entrega</span></div>
+                  <div className="stat"><b>{num(perf.avg.kmPerDel, 2)} km</b><span>por entrega</span></div>
+                  <div className="stat"><b>{brl(perf.avg.fuelPerDel)}</b><span>combustível/entrega</span></div>
+                  <div className="stat"><b style={{ color: 'var(--good)' }}>{brl(perf.avg.profitPerDel)}</b><span>lucro/entrega</span></div>
+                  <div className="stat"><b>{perf.avg.perHour ? brl(perf.avg.perHour) : '—'}</b><span>lucro/hora</span></div>
+                </div>
+              )}
+              {!perf.avg?.minPerDel && <p className="tiny muted">Para o app aprender o tempo real, usem “Começar o dia” e “Terminar o dia” no Início.</p>}
+            </>
+          ) : <p className="small muted">Assim que fizerem o primeiro dia (com km e hora de início e fim no Início), o app aprende quanto tempo, km e combustível gastam por entrega e passa a prever tudo sozinho.</p>}
+        </div>
+
+        <div className="card col">
+          <div className="row"><span className="badge-ic" style={{ background: 'var(--good-50)', color: 'var(--good)' }}><Icon name="wallet" /></span><div className="grow"><h3>Próximo pagamento</h3><p className="small muted">{data.settings.payCycle === 'mensal' ? `Todo dia ${data.settings.payMonthDay}` : `Toda ${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][data.settings.payWeekday ?? 3]}`} · <a href="#perfil/ganhos">mudar</a></p></div></div>
+          <div className="row between"><div><b style={{ fontFamily: 'var(--display)', fontSize: '1.5rem' }} className="num">{brl(pay.amount)}</b><p className="small muted">{dayLabel(pay.date)} ({shortDate(pay.date)}) · entregas de {shortDate(pay.from)} a {shortDate(pay.to)}</p></div></div>
+          <p className="small">A acumular para {shortDate(pay.accruingDate)}: <b>{brl(pay.accruing)}</b> (desde {shortDate(pay.accruingFrom)}).</p>
+        </div>
+
+        <div className="card col">
+          <div className="row"><span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="sparkle" /></span><div className="grow"><h3>Plano automático</h3><p className="small muted">Para chegar às metas com o ritmo de vocês.</p></div></div>
+          <div className="callout good" style={{ alignItems: 'flex-start' }}>
+            <Icon name="calendar" />
+            <p><b>Amanhã: {plan.suggested} entregas</b> ≈ {dur(plan.tomorrow.minutes)} · {num(plan.tomorrow.km, 0)} km · combustível {brl(plan.tomorrow.fuel)} · lucro <b>{brl(plan.tomorrow.profit)}</b>.{plan.fitDay && plan.needDay > plan.fitDay ? ` Para a meta seriam ${plan.needDay}/dia, mas só cabem ${plan.fitDay} em ${data.settings.hoursPerDay}h.` : ''}</p>
+          </div>
+          <button className="btn lime" onClick={() => onUse(plan.suggested)}><Icon name="bell" size={18} /> Usar no plano de amanhã</button>
+          <div className="kv"><span>Semana: lucro até agora</span><span>{brl(plan.week.have)} / {brl(plan.week.goal)}</span></div>
+          <div className="kv"><span>Semana: previsão no fim</span><span style={{ color: plan.week.projected >= plan.week.goal ? 'var(--good)' : 'var(--warn)' }}>{brl(plan.week.projected)}</span></div>
+          <div className="kv"><span>Mês: lucro até agora</span><span>{brl(plan.month.have)} / {brl(plan.month.goal)}</span></div>
+          <div className="kv"><span>Mês: previsão no fim</span><span style={{ color: plan.month.projected >= plan.month.goal ? 'var(--good)' : 'var(--warn)' }}>{brl(plan.month.projected)}</span></div>
+          <p className="tiny muted">No ritmo sugerido: {Math.round(plan.weekly.n)} entregas/semana ({brl(plan.weekly.profit)} de lucro) e {Math.round(plan.monthly.n)}/mês ({brl(plan.monthly.profit)}).</p>
+        </div>
+      </div>
+
+      <div className="col">
+        <div className="card col">
+          <h3>E se pegarem mais?</h3>
+          <p className="small muted">{last ? `Ontem/último dia: ${last.n} entregas${last.minutes ? ` em ${dur(last.minutes)}` : ''}. Veja como fica com mais pacotes.` : 'Escolha quantos pacotes.'}</p>
+          <div className="row"><input type="range" min={10} max={Math.max(200, (last?.n || 60) * 2)} step={5} value={n} onChange={e => setN(Number(e.target.value))} style={{ flex: 1, accentColor: 'var(--brand)' }} aria-label="Número de entregas" /><b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.3rem', minWidth: 48, textAlign: 'right' }}>{n}</b></div>
+          <div className="grid g2">
+            <div className="tile plain"><span className="l muted">Tempo</span><span className="v">{dur(e.minutes)}</span></div>
+            <div className="tile plain"><span className="l muted">Lucro do dia</span><span className="v" style={{ color: 'var(--good)' }}>{brl(e.profit)}</span></div>
+            <div className="tile plain"><span className="l muted">Gastos (comb. + manut.)</span><span className="v">{brl(e.cost)}</span></div>
+            <div className="tile plain"><span className="l muted">Ganho bruto</span><span className="v">{brl(e.revenue)}</span></div>
+          </div>
+          <div className={'callout ' + (v.tone === 'good' ? 'good' : v.tone === 'warn' ? 'warn' : 'bad')}><Icon name={v.tone === 'good' ? 'checkCircle' : 'alert'} /><p><b>{v.title}.</b> {v.text}</p></div>
+          {lastE && last && <p className="small">Comparado com {last.n}: <b>+{dur(Math.max(0, e.minutes - lastE.minutes))}</b> de trabalho, <b>+{brl(e.cost - lastE.cost)}</b> de gastos e <b style={{ color: 'var(--good)' }}>+{brl(e.profit - lastE.profit)}</b> de lucro.</p>}
+          <div className="kv"><span>Por semana ({days} dias)</span><span>{brl(e.profit * days)} de lucro · {num(e.liters * days, 0)} L</span></div>
+          <div className="kv"><span>Por mês</span><span>{brl(e.profit * days * 4.33)} de lucro · {brl(e.cost * days * 4.33)} de gastos</span></div>
+        </div>
+        <div className="card pad0">
+          <div className="list">
+            {cmp.map(x => { const ev = evalN(x, data, base), vv = verdict(ev, data); return (
+              <button key={x} className="li" onClick={() => setN(x)}>
+                <span className={'seqn ' + (vv.tone === 'good' ? 'done' : vv.tone === 'bad' ? 'fail' : '')} style={vv.tone === 'warn' ? { background: '#f59e0b' } : undefined}>{x}</span>
+                <span className="col grow" style={{ gap: 0 }}><span className="t">{dur(ev.minutes)} · {num(ev.km, 0)} km</span><span className="s">gastos {brl(ev.cost)} · {vv.title}</span></span>
+                <b className="num r" style={{ color: ev.profit > 0 ? 'var(--good)' : 'var(--bad)' }}>{brl(ev.profit)}</b>
+              </button>
+            ); })}
+          </div>
+        </div>
       </div>
     </div>
   );

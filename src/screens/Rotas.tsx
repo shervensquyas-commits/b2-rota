@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { navRoute, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
 import { Icon, WhatsIcon } from '../components/Icon';
 import { MapView, type Pin } from '../components/MapView';
 import { Empty, TopBar, Bar } from '../components/ui';
@@ -103,7 +104,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
         </div>
         <div className="two-col">
           <div className="col">
-            <MapView className="tall" pins={pins} lines={lines} fitKey={date + ':' + pins.length + ':' + (cache?.at || '')} onPin={id => id !== 'base' && go('entregas/ver/' + id)} />
+            <MapView className="tall" pins={pins} lines={lines} animateAlong={cache && !stale ? cache.trips[0]?.coords : null} fitKey={date + ':' + pins.length + ':' + (cache?.at || '')} onPin={id => id !== 'base' && go('entregas/ver/' + id)} />
             {mapOk === false && <button className="callout info" style={{ border: 0, textAlign: 'left', width: '100%' }} onClick={() => go('perfil/mapa')}><Icon name="download" /><p className="grow">Baixe o mapa de Três Lagoas para usar a rota sem internet.</p><Icon name="right" size={18} /></button>}
           </div>
           <div className="col">
@@ -174,23 +175,101 @@ async function swap(list: Delivery[], a: number, b: number) {
 
 function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: Delivery[]; pins: Pin[]; lines: any[]; date: string }) {
   const [me, setMe] = useState<LatLng | null>(null);
+  const [heading, setHeading] = useState(0);
   const [deliver, setDeliver] = useState<Delivery | null>(null);
   const [fail, setFail] = useState<Delivery | null>(null);
+  const [inApp, setInApp] = useState(false);
+  const [sim, setSim] = useState(false);
+  const [voice, setVoiceS] = useState(true);
+  const [nav, setNav] = useState<NavRoute | null>(null);
+  const [simAlong, setSimAlong] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const spoken = useRef<Set<string>>(new Set());
+  const lastReroute = useRef(0);
   const next = ordered[0];
   const all = data.deliveries.filter(d => d.date === date);
   const done = all.filter(d => d.status !== 'pendente').length;
 
   useEffect(() => {
     if (!navigator.geolocation) return;
-    const id = navigator.geolocation.watchPosition(p => setMe({ lat: p.coords.latitude, lng: p.coords.longitude }), () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
-    // mantém o ecrã ligado durante a rota
+    const id = navigator.geolocation.watchPosition(p => {
+      setMe({ lat: p.coords.latitude, lng: p.coords.longitude });
+      if (p.coords.heading != null && !Number.isNaN(p.coords.heading) && (p.coords.speed || 0) > 1) setHeading(p.coords.heading);
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 3000 });
     let lock: any = null;
     (navigator as any).wakeLock?.request('screen').then((l: any) => { lock = l; }).catch(() => {});
-    return () => { navigator.geolocation.clearWatch(id); lock?.release?.(); };
+    return () => { navigator.geolocation.clearWatch(id); lock?.release?.(); speechSynthesis?.cancel?.(); };
   }, []);
 
+  // origem: GPS → entrega anterior → base
+  const origin = (): LatLng | null => {
+    if (me && !sim) return me;
+    const prev = all.filter(d => d.status === 'entregue' && d.lat != null).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''))[0];
+    if (prev) return { lat: prev.lat!, lng: prev.lng! };
+    return data.settings.base || me;
+  };
+
+  const startInApp = async (simulate = false) => {
+    if (!next || next.lat == null) return;
+    const o = simulate ? (data.settings.base || origin()) : origin();
+    if (!o) { toast('Ative a localização do telemóvel para navegar.', 'err'); return; }
+    setBusy(true);
+    const r = await navRoute(o, { lat: next.lat, lng: next.lng! });
+    setBusy(false);
+    spoken.current = new Set(); setNav(r); setInApp(true); setSim(simulate); setSimAlong(0);
+    speak(r.steps[0]?.text + (r.steps[1] ? `. Depois, ${r.steps[1].text.toLowerCase()}` : ''));
+  };
+  const stopInApp = () => { setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.(); };
+
+  // simulação: anda pela rota a ~45 km/h (acelerado ×4)
+  useEffect(() => {
+    if (!inApp || !sim || !nav) return;
+    let raf = 0; let last = performance.now();
+    const total = nav.cum[nav.cum.length - 1];
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000; last = now;
+      setSimAlong(a => Math.min(total, a + dt * 12.5 * 4));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [inApp, sim, nav]);
+
+  // posição do carro + próxima manobra
+  let car: { lat: number; lng: number; bearing: number } | null = null;
+  let along = 0, remain = 0, stepIdx = 0, toStep = 0;
+  if (inApp && nav) {
+    if (sim) { const pa = pointAt(nav, simAlong); car = { ...pa.p, bearing: pa.bearing }; along = simAlong; }
+    else if (me) { const pr = project(nav, me); along = pr.along; const pa = pointAt(nav, along + 5); car = { ...me, bearing: heading || pa.bearing }; }
+    const total = nav.cum[nav.cum.length - 1];
+    remain = Math.max(0, total - along);
+    const alongs = nav.steps.map(st => stepAlong(nav, st));
+    stepIdx = alongs.findIndex((a, i) => i > 0 && a > along + 8);
+    if (stepIdx < 0) stepIdx = nav.steps.length - 1;
+    toStep = Math.max(0, alongs[stepIdx] - along);
+  }
+  const step = nav?.steps[stepIdx];
+
+  // voz, chegada e recalcular rota
+  useEffect(() => {
+    if (!inApp || !nav || !step) return;
+    const key = stepIdx + ':' + step.text;
+    if (toStep < 220 && toStep > 60 && !spoken.current.has(key + 'far')) { spoken.current.add(key + 'far'); speak(`Em ${fmtDist(toStep)}, ${step.text.toLowerCase()}`); }
+    if (toStep <= 45 && !spoken.current.has(key + 'near')) { spoken.current.add(key + 'near'); speak(step.text); }
+    if (remain < 35 && !spoken.current.has('arrive')) { spoken.current.add('arrive'); speak('Chegou à entrega. Toque em entregue quando terminar.'); }
+    if (!sim && me && nav.online) {
+      const off = project(nav, me).off;
+      if (off > 70 && Date.now() - lastReroute.current > 15000) { lastReroute.current = Date.now(); toast('A recalcular a rota…', 'info'); void startInApp(false); }
+    }
+  }, [simAlong, me?.lat, me?.lng, inApp]);
+
+  // quando a entrega muda (marcada), recalcula para a próxima
+  useEffect(() => { if (inApp && next) void startInApp(sim); else if (inApp && !next) stopInApp(); }, [next?.id]);
+
   const distNext = me && next ? haversine(me, { lat: next.lat!, lng: next.lng! }) : null;
-  const nav = next ? navLinks({ lat: next.lat!, lng: next.lng! }) : null;
+  const links = next ? navLinks({ lat: next.lat!, lng: next.lng! }) : null;
+  const navLines = inApp && nav ? [{ coords: nav.coords, color: '#1d9bf0' }] : lines;
+  const arrowFor = (s?: Step) => !s ? 'nav' : s.type === 'arrive' ? 'flag' : /left/.test(s.modifier) ? 'left' : /right/.test(s.modifier) ? 'right' : s.modifier === 'uturn' ? 'undo' : 'up';
 
   return (
     <>
@@ -198,7 +277,24 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
       <div className="page wide" style={{ maxWidth: 1400 }}>
         <Bar pct={all.length ? done / all.length : 0} />
         <div className="two-col">
-          <MapView className="navmap" pins={pins} lines={lines} follow={me} fitKey={'nav:' + (next?.id || 'fim')} onPin={id => id !== 'base' && go('entregas/ver/' + id)} />
+          <MapView className={inApp ? 'navfull' : 'navmap'} pins={pins} lines={navLines} follow={inApp ? null : me} car={car} followCar={inApp}
+            fitKey={'nav:' + (next?.id || 'fim') + ':' + inApp} onPin={id => id !== 'base' && go('entregas/ver/' + id)}>
+            {inApp && step && (
+              <div className="navbar" role="status" aria-live="polite">
+                <span className="arrow"><Icon name={arrowFor(step)} size={28} stroke={2.6} /></span>
+                <div style={{ minWidth: 0 }}><b>{remain < 35 ? 'Chegou!' : fmtDist(toStep)}</b><span>{remain < 35 ? addrLine(next!) : step.type === 'arrive' ? `Destino: ${addrLine(next!)}` : step.text}</span></div>
+              </div>
+            )}
+            {inApp && nav && (
+              <div className="navbottom">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <b className="num">{fmtDist(remain)}</b> <span className="small muted">· {dur((remain / 1000 / 28) * 60 + 1)}{sim ? ' · simulação' : ''}{!nav.online ? ' · sem internet' : ''}</span>
+                </div>
+                <button className="iconbtn" aria-label={voice ? 'Desligar voz' : 'Ligar voz'} onClick={() => { setVoice(!voice); setVoiceS(!voice); }}><Icon name={voice ? 'bell' : 'x'} size={18} /></button>
+                <button className="btn line sm" onClick={stopInApp}>Sair</button>
+              </div>
+            )}
+          </MapView>
           <div className="col">
             {next ? (
               <div className="nowcard">
@@ -206,9 +302,15 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
                 <div className="addr">{addrLine(next)}</div>
                 <p style={{ color: '#d9ccff' }}>{[next.district, next.customer, next.product].filter(Boolean).join(' · ')}</p>
                 {next.notes && <p className="small" style={{ background: 'rgba(255,255,255,.1)', padding: 8, borderRadius: 10 }}>📝 {next.notes}</p>}
+                {!inApp && (
+                  <div className="row">
+                    <button className="btn lime grow" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={18} /> {busy ? 'A calcular…' : 'Navegar no app'}</button>
+                    <button className="btn line sm" disabled={busy} onClick={() => startInApp(true)} title="Ver o percurso animado"><Icon name="play" size={16} /> Simular</button>
+                  </div>
+                )}
                 <div className="actions4">
-                  <a className="actbtn" href={nav!.waze} target="_blank" rel="noreferrer"><Icon name="nav" size={20} /> Waze</a>
-                  <a className="actbtn" href={nav!.google} target="_blank" rel="noreferrer"><Icon name="pin" size={20} /> Maps</a>
+                  <a className="actbtn" href={links!.waze} target="_blank" rel="noreferrer"><Icon name="nav" size={20} /> Waze</a>
+                  <a className="actbtn" href={links!.google} target="_blank" rel="noreferrer"><Icon name="pin" size={20} /> Maps</a>
                   {next.phone ? <a className="actbtn" href={telLink(next.phone)}><Icon name="phone" size={20} /> Ligar</a> : <span className="actbtn" style={{ opacity: .4 }}><Icon name="phone" size={20} /> Ligar</span>}
                   {next.phone ? <a className="actbtn wa" href={`${waLink(next.phone)}?text=${encodeURIComponent(waMessage(next))}`} target="_blank" rel="noreferrer"><WhatsIcon size={20} /> WhatsApp</a> : <span className="actbtn" style={{ opacity: .4 }}><WhatsIcon size={20} /> WhatsApp</span>}
                 </div>

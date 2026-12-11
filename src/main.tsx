@@ -4,6 +4,8 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import './styles.css';
 import { toast } from './lib/store';
+import { listenInstall } from './components/InstallBanner';
+listenInstall();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
 

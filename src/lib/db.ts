@@ -83,6 +83,11 @@ export interface Settings extends Base {
   daysPerWeek: number;
   minPerHour: number;
   splitMode: 'entregas' | 'metade';
+  fuelAuto?: boolean;
+  fuelRef?: string;
+  payCycle?: 'semanal' | 'mensal';
+  payWeekday?: number;
+  payMonthDay?: number;
 }
 
 export type AnyRec = Delivery | Supplier | Vehicle | Shift | Expense | Bill | Damage | Checklist | Plan | Settings;

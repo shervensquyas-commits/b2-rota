@@ -13,6 +13,7 @@ export function defaultSettings(teamId: string): Omit<Settings, 'updated_at'> {
     fuelPrice: 6.52, fuelRegion: 'Três Lagoas', maintPerKm: 0.25, payDefault: 3,
     speedKmh: 28, stopMin: 4, detour: 1.3, tripCapacity: 40, endAtBase: true, base: null,
     goals: { ...DEFAULT_GOALS }, hoursPerDay: 8, daysPerWeek: 6, minPerHour: 12, splitMode: 'entregas',
+    fuelAuto: true, payCycle: 'semanal', payWeekday: 3, payMonthDay: 5,
   };
 }
 
@@ -62,14 +63,14 @@ export function learnedKmPerDelivery(c: Ctx) {
   for (const d of c.deliveries) if (d.status === 'entregue') days.set(d.date, (days.get(d.date) || 0) + 1);
   let km = 0, n = 0;
   for (const [date, cnt] of days) { const k = dayKm(date, c); if (k.real && cnt) { km += k.km; n += cnt; } }
-  return n >= 15 ? { v: km / n, learned: true, days: days.size } : { v: 1.6, learned: false, days: 0 };
+  return n >= 10 ? { v: km / n, learned: true, days: days.size } : { v: 1.6, learned: false, days: 0 };
 }
 export function learnedMinPerDelivery(c: Ctx) {
   const days = new Map<string, number>();
   for (const d of c.deliveries) if (d.status === 'entregue') days.set(d.date, (days.get(d.date) || 0) + 1);
   let m = 0, n = 0;
   for (const [date, cnt] of days) { const mm = dayMinutes(date, c); if (mm > 0 && cnt) { m += mm; n += cnt; } }
-  return n >= 15 ? { v: m / n, learned: true } : null;
+  return n >= 10 ? { v: m / n, learned: true } : null;
 }
 
 export interface Period {

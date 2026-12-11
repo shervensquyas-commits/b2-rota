@@ -8,7 +8,14 @@ import { Icon } from './Icon';
 
 export interface Pin extends LatLng { id: string; label: string; cls?: string; title?: string }
 
-export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode }: {
+const CAR_SVG = `<svg width="34" height="52" viewBox="0 0 34 52" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#8f5cff"/><stop offset="1" stop-color="#5b18c0"/></linearGradient></defs><rect x="3" y="2" width="28" height="48" rx="11" fill="url(#cg)" stroke="#fff" stroke-width="2.5"/><path d="M8 15 Q17 9 26 15 L24 22 L10 22 Z" fill="#1b2230"/><path d="M10 37 L24 37 L26 43 Q17 47 8 43 Z" fill="#1b2230"/><rect x="7" y="3" width="5" height="3" rx="1.5" fill="#fff8d0"/><rect x="22" y="3" width="5" height="3" rx="1.5" fill="#fff8d0"/><rect x="12" y="24" width="10" height="11" rx="3" fill="#b6ef2b"/></svg>`;
+
+export interface CarPos extends LatLng { bearing: number }
+
+export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode, car, followCar, animateAlong }: {
+  car?: CarPos | null;
+  followCar?: boolean;
+  animateAlong?: [number, number][] | null;
   pins: Pin[];
   lines?: { coords: [number, number][]; color?: string; dashed?: boolean }[];
   onPin?: (id: string) => void;
@@ -23,6 +30,15 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
   const map = useRef<MLMap | null>(null);
   const markers = useRef<Marker[]>([]);
   const me = useRef<Marker | null>(null);
+  const carMk = useRef<Marker | null>(null);
+  const lastFollow = useRef(0);
+  const carMarker = (m: MLMap) => {
+    if (!carMk.current) {
+      const el = document.createElement('div'); el.className = 'car-mk'; el.innerHTML = CAR_SVG;
+      carMk.current = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([TRES_LAGOAS.lng, TRES_LAGOAS.lat]).addTo(m);
+    }
+    return carMk.current;
+  };
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const pickRef = useRef(onPick); pickRef.current = onPick;
@@ -99,6 +115,43 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
       me.current = new maplibregl.Marker({ element: el }).setLngLat([follow.lng, follow.lat]).addTo(m);
     } else me.current.setLngLat([follow.lng, follow.lat]);
   }, [follow?.lat, follow?.lng]);
+
+  // carro da navegação (posição real ou simulada)
+  useEffect(() => {
+    const m = map.current; if (!m) return;
+    if (!car) { if (!animateAlong) { carMk.current?.remove(); carMk.current = null; } if (m.getPitch() > 0) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.easeTo({ pitch: 0, bearing: 0, duration: 500 }); } return; }
+    const mk = carMarker(m);
+    mk.setLngLat([car.lng, car.lat]).setRotation(car.bearing);
+    if (followCar) {
+      const now = performance.now();
+      if (now - lastFollow.current > 900) { m.setPadding({ top: 180, bottom: 0, left: 0, right: 0 }); m.easeTo({ center: [car.lng, car.lat], bearing: car.bearing, pitch: 50, zoom: Math.max(m.getZoom(), 16.4), duration: 800 }); }
+      else m.jumpTo({ center: [car.lng, car.lat], bearing: m.getBearing() + (((car.bearing - m.getBearing() + 540) % 360) - 180) * 0.12 });
+      lastFollow.current = now;
+    } else if (m.getPitch() > 0) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.easeTo({ pitch: 0, bearing: 0, duration: 500 }); }
+  }, [car?.lat, car?.lng, car?.bearing, followCar]);
+
+  // animação: o carrinho percorre a rota otimizada em loop
+  useEffect(() => {
+    const m = map.current; if (!m || !animateAlong || animateAlong.length < 2 || car) return;
+    const c = animateAlong;
+    const cum = [0]; for (let i = 1; i < c.length; i++) cum.push(cum[i - 1] + Math.hypot((c[i][0] - c[i - 1][0]) * Math.cos(c[i][1] * Math.PI / 180), c[i][1] - c[i - 1][1]));
+    const total = cum[cum.length - 1] || 1;
+    const mk = carMarker(m);
+    const dur = Math.min(26000, Math.max(9000, c.length * 40));
+    let raf = 0; const t0 = performance.now();
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tick = (now: number) => {
+      const a = (((now - t0) % dur) / dur) * total;
+      let i = 0; while (i < cum.length - 2 && cum[i + 1] < a) i++;
+      const t = (a - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
+      const lng = c[i][0] + (c[i + 1][0] - c[i][0]) * t, lat = c[i][1] + (c[i + 1][1] - c[i][1]) * t;
+      const br = (Math.atan2((c[i + 1][0] - c[i][0]) * Math.cos(lat * Math.PI / 180), c[i + 1][1] - c[i][1]) * 180 / Math.PI + 360) % 360;
+      mk.setLngLat([lng, lat]).setRotation(br);
+      if (!reduce) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); carMk.current?.remove(); carMk.current = null; };
+  }, [animateAlong, !!car]);
 
   const locate = () => {
     navigator.geolocation?.getCurrentPosition(p => {

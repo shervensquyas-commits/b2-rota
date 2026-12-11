@@ -12,6 +12,8 @@ import { syncLabel } from '../App';
 import { clearRegion, downloadRegion, offlineStatus, type OfflineStatus } from '../lib/mapOffline';
 import { askNotif, notifPermission } from '../lib/notify';
 import { downloadText } from './Entregas';
+import { autoFuel } from '../lib/fuelAuto';
+import { isMobile } from '../components/InstallBanner';
 
 export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const sub = route.sub;
@@ -81,7 +83,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
           {s.mode === 'local' && cloudReady && <p className="small muted" style={{ marginTop: 10 }}>Para partilhar com a sua irmã, saia e entre com uma conta. Antes, exporte os dados em “Dados” para os importar depois.</p>}
         </div>
 
-        {!standalone && (
+        {!standalone && isMobile() && (
           <div className="card row">
             <span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="download" /></span>
             <div className="grow"><h3>Instalar o app</h3><p className="small muted">{install ? 'Fica com ícone no ecrã e abre sem o navegador.' : /iphone|ipad/i.test(navigator.userAgent) ? 'No Safari: Partilhar → “Adicionar ao ecrã principal”.' : 'No Chrome: menu ⋮ → “Instalar app”.'}</p></div>
@@ -134,10 +136,11 @@ function CarroCfg({ data }: { data: Data }) {
   const [region, setRegion] = useState(s.fuelRegion);
   const [maint, setMaint] = useState<number | undefined>(s.maintPerKm);
   const ref = FUEL_REGIONS.find(r => r.city === region);
+  const [auto, setAuto] = useState(s.fuelAuto !== false);
   const ok = async () => {
     if (!f.kmPerL || !price) return toast('Preencha consumo e preço.', 'err');
     await save<Vehicle>({ ...(v || {}), id: v?.id || 'vehicle:' + getSession()?.teamId, kind: 'vehicle', ...f, kmPerL: f.kmPerL, plate: f.plate.toUpperCase() } as any);
-    await saveSettings(s, { fuelPrice: price, fuelRegion: region, maintPerKm: maint ?? 0.25 });
+    await saveSettings(s, { fuelPrice: price, fuelRegion: region, maintPerKm: maint ?? 0.25, fuelAuto: auto });
     toast('Guardado'); go('perfil');
   };
   return (
@@ -155,6 +158,8 @@ function CarroCfg({ data }: { data: Data }) {
       <div className="card col">
         <Field label="Cidade de referência"><select className="input" value={region} onChange={e => setRegion(e.target.value)}>{FUEL_REGIONS.map(r => <option key={r.city}>{r.city}</option>)}</select></Field>
         <Field label="Preço pago por litro" hint={ref ? `Gasolina em ${ref.city}: ${brl(ref.price)} (${ref.ref}). Ao lançar um abastecimento com litros, o app sugere o preço real.` : undefined}><NumInput value={price} onChange={setPrice} prefix="R$" suffix="/L" /></Field>
+        <label className="row between"><span><b>Atualizar o preço sozinho</b><br /><span className="small muted">{s.fuelRef ? `Último: ${s.fuelRef}` : 'Média semanal da ANP em Três Lagoas'}</span></span><Toggle checked={auto} onChange={setAuto} /></label>
+        <button type="button" className="btn soft sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { const j: any = await autoFuel({ ...s, fuelAuto: true }, data.vehicle, true); if (j?.ok) { const k = f.fuel === 'etanol' ? 'etanol' : 'gasolina'; if (j.prices[k]) setPrice(j.prices[k].price); toast('Preço da ANP carregado'); } }}><Icon name="refresh" size={16} /> Buscar preço da ANP agora</button>
         <Field label="Reserva de manutenção"><NumInput value={maint} onChange={setMaint} prefix="R$" suffix="/km" /></Field>
         {price && f.kmPerL && <p className="small">Custo por km: <b>{brl(price / f.kmPerL + (maint || 0))}</b></p>}
       </div>
@@ -168,6 +173,9 @@ function GanhosCfg({ data }: { data: Data }) {
   const [pay, setPay] = useState<number | undefined>(s.payDefault);
   const [split, setSplit] = useState(s.splitMode);
   const [minH, setMinH] = useState<number | undefined>(s.minPerHour);
+  const [cycle, setCycle] = useState<'semanal' | 'mensal'>(s.payCycle || 'semanal');
+  const [wd, setWd] = useState(s.payWeekday ?? 3);
+  const [md, setMd] = useState<number | undefined>(s.payMonthDay ?? 5);
   return (
     <div className="col">
       <div className="card col">
@@ -175,7 +183,14 @@ function GanhosCfg({ data }: { data: Data }) {
         <div className="field"><span className="lbl">Como dividir o lucro entre as duas</span><Seg value={split} onChange={setSplit} options={[['entregas', 'Pelas entregas de cada uma'], ['metade', 'Meio a meio']]} /></div>
         <Field label="Mínimo que compensa por hora" hint="Usado no “Vale a pena?”."><NumInput value={minH} onChange={setMinH} prefix="R$" suffix="/h" /></Field>
       </div>
-      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { payDefault: pay || 3, splitMode: split, minPerHour: minH || 0 }); toast('Guardado'); go('perfil'); }}>Guardar</button>
+      <div className="card col">
+        <h3>Quando recebem</h3>
+        <Seg value={cycle} onChange={setCycle} options={[['semanal', 'Toda semana'], ['mensal', 'Uma vez por mês']]} />
+        {cycle === 'semanal'
+          ? <Field label="Dia do pagamento" hint="Paga as entregas da semana anterior (segunda a domingo)."><select className="input" value={wd} onChange={e => setWd(Number(e.target.value))}>{['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((d, i) => <option key={i} value={i}>{d}</option>)}</select></Field>
+          : <Field label="Dia do mês" hint="Paga as entregas do mês anterior."><NumInput value={md} onChange={setMd} decimals={0} /></Field>}
+      </div>
+      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { payDefault: pay || 3, splitMode: split, minPerHour: minH || 0, payCycle: cycle, payWeekday: wd, payMonthDay: Math.min(28, Math.max(1, md || 5)) }); toast('Guardado'); go('perfil'); }}>Guardar</button>
     </div>
   );
 }
