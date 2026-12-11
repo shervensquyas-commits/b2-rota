@@ -139,7 +139,7 @@ function Lista({ data }: { data: Data }) {
         </div>
       </Sheet>
       <CsvImport open={csv} onClose={() => setCsv(false)} data={data} day={day} />
-      <DeliverSheet d={deliver} open={!!deliver} onClose={() => setDeliver(null)} />
+      <DeliverSheet d={deliver} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
       <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
     </>
   );
@@ -201,7 +201,7 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
         )}
         <button className="btn danger" onClick={() => setDel(true)}><Icon name="trash" size={18} /> Apagar entrega</button>
       </div>
-      <DeliverSheet d={d} open={deliver} onClose={() => setDeliver(false)} />
+      <DeliverSheet d={d} pay={payFor(d, data)} open={deliver} onClose={() => setDeliver(false)} />
       <FailSheet d={d} open={fail} onClose={() => setFail(false)} />
       <Confirm open={del} onClose={() => setDel(false)} title="Apagar esta entrega?" text="Sai da lista, da rota e dos ganhos. As duas deixam de a ver." ok="Apagar" danger onOk={async () => { await remove(d.id); toast('Entrega apagada'); back('entregas'); }} />
     </>

@@ -462,3 +462,49 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .navbar span { font-size: .9rem; line-height: 1.2; }
 .navbottom { position: absolute; z-index: 6; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); }
 .map.navfull { height: min(70dvh, 760px); }
+
+.avatar-edit { position: relative; cursor: pointer; flex: none; }
+.avatar-edit .cam { position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: var(--lime-ink); border: 2px solid var(--surface); }
+
+.offline-bar { position: sticky; z-index: 60; top: 0; padding: calc(env(safe-area-inset-top, 0px) + 4px) 12px 4px; text-align: center; font-size: .74rem; font-weight: 700; color: #fff; background: #b45309; display: flex; align-items: center; justify-content: center; gap: 6px; animation: fade .3s; }
+
+/* relógio + clima na tela inicial */
+.heroinfo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; }
+.heroinfo .clock b { display: block; font-family: var(--display); font-weight: 800; font-size: 2.3rem; line-height: 1; letter-spacing: -.02em; }
+.heroinfo .clock b small { font-size: .9rem; font-weight: 600; opacity: .6; margin-left: 3px; }
+.heroinfo .clock span { font-size: .8rem; color: #d9ccff; }
+.heroinfo .wx { display: flex; align-items: center; gap: 10px; justify-self: end; text-align: right; padding: 8px 12px; border-radius: 16px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.14); min-width: 0; }
+.heroinfo .wx-ic { font-size: 1.9rem; line-height: 1; }
+.heroinfo .wx b { display: block; font-family: var(--display); font-size: 1.3rem; line-height: 1.05; }
+.heroinfo .wx span { font-size: .72rem; color: #d9ccff; display: block; }
+.wx-verdict { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; font-size: .82rem; line-height: 1.35; }
+.wx-verdict span { flex: 1; min-width: 0; }
+.wx-verdict.good { background: rgba(182, 239, 43, .18); border: 1px solid rgba(182, 239, 43, .45); }
+.wx-verdict.warn { background: rgba(245, 158, 11, .2); border: 1px solid rgba(245, 158, 11, .5); }
+.wx-verdict.bad { background: rgba(220, 38, 38, .25); border: 1px solid rgba(248, 113, 113, .6); }
+.wx-speak { flex: none; display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 10px; padding: 6px 10px; background: rgba(255,255,255,.16); color: #fff; font-weight: 700; font-size: .75rem; }
+@media (max-width: 380px) { .heroinfo .clock b { font-size: 1.9rem; } }
+
+/* reações do mascote */
+.mfx { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; overflow: hidden; animation: fade .2s; cursor: pointer; }
+.mfx.happy { background: radial-gradient(60% 50% at 50% 45%, rgba(120, 60, 230, .92), rgba(20, 6, 50, .9)); }
+.mfx.sad { background: radial-gradient(60% 50% at 50% 45%, rgba(30, 58, 110, .92), rgba(8, 8, 26, .92)); }
+.mfx-card { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: #fff; padding: 18px 22px; }
+.mfx-card b { font-family: var(--display); font-size: 2.1rem; line-height: 1; text-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.mfx.happy .mfx-card b { color: var(--lime); }
+.mfx-card > span { font-weight: 700; font-size: 1rem; max-width: 300px; }
+.mfx-bot { position: relative; width: 190px; height: 210px; border-radius: 40px; overflow: hidden; background: #ece6ff; box-shadow: 0 24px 60px -16px rgba(0,0,0,.7); border: 4px solid #fff; }
+.mfx-bot img { width: 100%; height: auto; display: block; transform: translateY(-4%); }
+.mfx.happy .mfx-bot { border-color: var(--lime); animation: hop .55s cubic-bezier(.3,1.6,.5,1) 3; }
+.mfx.sad .mfx-bot { animation: droop .9s ease forwards; filter: saturate(.55) brightness(.92); }
+.sadface { position: absolute; left: 33%; top: 15%; width: 52%; }
+.tear { animation: tear 1.1s ease-in infinite; }
+.tear.t2 { animation-delay: .45s; }
+.spark { position: absolute; font-size: 1.6rem; animation: twinkle .8s ease-in-out infinite alternate; }
+.spark.s1 { top: 8px; right: 10px; } .spark.s2 { bottom: 40px; left: 8px; animation-delay: .3s; }
+.bill { position: absolute; top: -60px; font-size: 2rem; animation: bill linear forwards; will-change: transform; }
+@keyframes bill { to { transform: translateY(115vh) rotate(var(--r)); } }
+@keyframes hop { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-26px) scale(1.06) rotate(-3deg); } }
+@keyframes droop { to { transform: translateY(12px) rotate(-6deg); } }
+@keyframes tear { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(46px); opacity: 0; } }
+@keyframes twinkle { from { transform: scale(.7); opacity: .6; } to { transform: scale(1.15); opacity: 1; } }

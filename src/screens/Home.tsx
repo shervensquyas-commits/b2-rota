@@ -9,6 +9,7 @@ import type { SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
 import { autoPlan, nextPayment } from '../lib/forecast';
+import { HeroInfo } from '../components/HeroInfo';
 
 export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const me = getSession()!;
@@ -58,6 +59,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
             </div>
             <button className="iconbtn" aria-label="Plano e lembretes" onClick={() => go('plano')}><Icon name="bell" />{alerts.length > 0 && <span className="dot" />}</button>
           </div>
+          <HeroInfo data={data} />
           <div className="row wrap">
             <span className="offline-pill"><Icon name={online ? (sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo guardado'}</span>
             {shiftState === 'active' && <span className="offline-pill" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="clock" size={14} /> Em jornada · {dur(shiftMinutes(shift!))}</span>}

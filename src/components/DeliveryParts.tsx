@@ -10,6 +10,7 @@ import { readLabel, type LabelFields } from '../lib/label';
 import { geocodeParts, viaCep, reverse } from '../lib/geo';
 import { addDays, fmtCep, fmtPhone, onlyDigits, telLink, today, tomorrow, waLink, brl } from '../lib/format';
 import { scheduleSync } from '../lib/sync';
+import { celebrate, mourn } from './MascotFX';
 
 export function StatusChip({ d }: { d: Delivery }) {
   if (d.status === 'entregue') return <span className="chip good"><Icon name="check" size={12} /> Entregue</span>;
@@ -195,7 +196,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
 }
 
 // ---- marcar entregue -------------------------------------------------
-export function DeliverSheet({ d, open, onClose, onDone }: { d: Delivery | null; open: boolean; onClose: () => void; onDone?: () => void }) {
+export function DeliverSheet({ d, open, onClose, onDone, pay: payValue }: { d: Delivery | null; open: boolean; onClose: () => void; onDone?: () => void; pay?: number }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string>('');
   const [sig, setSig] = useState<string | null>(null);
@@ -211,7 +212,7 @@ export function DeliverSheet({ d, open, onClose, onDone }: { d: Delivery | null;
     try { pos = await new Promise<LatLng | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude }), () => r(null), { timeout: 3000, maximumAge: 60000 }) : r(null)); } catch { /* */ }
     await patch<Delivery>(d.id, { status: 'entregue', doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
     scheduleSync(300);
-    toast('Entregue! ✅');
+    celebrate(payValue ?? 0);
     onClose(); onDone?.();
   };
   return (
@@ -245,7 +246,7 @@ export function FailSheet({ d, open, onClose, onDone }: { d: Delivery | null; op
     const why = reason + (note.trim() ? `: ${note.trim()}` : '');
     if (resched) await patch<Delivery>(d.id, { status: 'pendente', rescheduledFrom: d.date, date, failReason: why, seq: undefined, trip: undefined });
     else await patch<Delivery>(d.id, { status: 'falhou', failReason: why, doneAt: new Date().toISOString(), doneBy: getSession()?.name });
-    toast(resched ? `Reagendada para ${date.split('-').reverse().slice(0, 2).join('/')}` : 'Marcada como não entregue', 'info');
+    mourn(resched ? `Reagendada para ${date.split('-').reverse().slice(0, 2).join('/')}. Bora para a próxima! 💪` : 'Marcada como não entregue. Acontece, bora para a próxima! 💪');
     onClose(); onDone?.();
   };
   return (

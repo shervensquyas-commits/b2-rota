@@ -1,18 +1,19 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Damage, type Delivery, type Expense, type Plan, type Settings, type Shift, type Supplier, type Vehicle } from './db';
+import { db, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type Settings, type Shift, type Supplier, type Vehicle } from './db';
 import { defaultSettings, type Ctx } from './calc';
 
 export interface Data extends Ctx {
   ready: boolean;
   checklists: Checklist[];
   plans: Plan[];
+  profiles: Profile[];
   vehicles: Vehicle[];
 }
 
 const EMPTY: Data = {
   ready: false, settings: defaultSettings('local') as Settings, vehicle: null, vehicles: [], suppliers: [], deliveries: [],
-  shifts: [], expenses: [], bills: [], damages: [], checklists: [], plans: [],
+  shifts: [], expenses: [], bills: [], damages: [], checklists: [], plans: [], profiles: [],
 };
 
 export function useData(): Data {
@@ -41,6 +42,7 @@ export function useData(): Data {
     damages: (by.damage || []) as Damage[],
     checklists: ((by.checklist || []) as Checklist[]).sort((a, b) => b.date.localeCompare(a.date)),
     plans: (by.plan || []) as Plan[],
+    profiles: setPhotos((by.profile || []) as Profile[]),
   };
 }
 
@@ -102,3 +104,8 @@ export function toast(text: string, tone: Toast['tone'] = 'ok', action?: Toast['
 export function useToasts() {
   return useSyncExternalStore(fn => { tsubs.add(fn); return () => { tsubs.delete(fn); }; }, () => toasts, () => toasts);
 }
+
+// fotos de perfil (sincronizadas entre as duas)
+const photos = new Map<string, string>();
+function setPhotos(list: Profile[]) { photos.clear(); for (const p of list) if (p.photo) photos.set(p.name.toLowerCase(), p.photo); return list; }
+export function photoFor(name: string) { return photos.get(name.toLowerCase()); }

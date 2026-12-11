@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 
 export type Kind =
   | 'settings' | 'vehicle' | 'supplier' | 'delivery' | 'shift' | 'expense'
-  | 'bill' | 'damage' | 'checklist' | 'plan';
+  | 'bill' | 'damage' | 'checklist' | 'plan' | 'profile';
 
 export interface Base {
   id: string;
@@ -57,6 +57,7 @@ export interface Bill extends Base { kind: 'bill'; name: string; amount: number;
 export type DamageType = 'pneu' | 'arranhao' | 'amassado' | 'vidro' | 'farol' | 'mecanico' | 'outro';
 export interface Damage extends Base { kind: 'damage'; type: DamageType; note: string; cost: number; status: 'aberto' | 'resolvido'; date: string; p: [number, number, number]; n: [number, number, number] }
 export interface Checklist extends Base { kind: 'checklist'; date: string; by: string; items: Record<string, boolean>; note: string }
+export interface Profile extends Base { kind: 'profile'; name: string; photo: string }
 export interface Plan extends Base { kind: 'plan'; date: string; count: number; startTime: string; notes: string }
 
 export interface Goals {
@@ -90,7 +91,7 @@ export interface Settings extends Base {
   payMonthDay?: number;
 }
 
-export type AnyRec = Delivery | Supplier | Vehicle | Shift | Expense | Bill | Damage | Checklist | Plan | Settings;
+export type AnyRec = Profile | Delivery | Supplier | Vehicle | Shift | Expense | Bill | Damage | Checklist | Plan | Settings;
 
 export interface Outbox { id: string; at: number }
 export interface Meta { key: string; value: any }

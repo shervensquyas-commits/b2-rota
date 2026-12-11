@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
-import { back, useToasts } from '../lib/store';
+import { back, photoFor, useToasts } from '../lib/store';
 import { getSession } from '../lib/db';
 
 export function TopBar({ title, backTo, right, noBack }: { title: string; backTo?: string; right?: ReactNode; noBack?: boolean }) {
@@ -147,6 +147,8 @@ export function Toasts() {
 
 export function avatarFor(name?: string) {
   const n = (name || getSession()?.name || '').toLowerCase();
+  const custom = photoFor(n);
+  if (custom) return custom;
   if (n.startsWith('bea')) return '/media/avatar-beatriz.webp';
   if (n.startsWith('b')) return '/media/avatar-barbara.webp';
   return '/media/mascote.webp';

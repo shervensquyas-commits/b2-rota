@@ -344,7 +344,7 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
           </div>
         </div>
       </div>
-      <DeliverSheet d={deliver} open={!!deliver} onClose={() => setDeliver(null)} />
+      <DeliverSheet d={deliver} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
       <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
     </>
   );

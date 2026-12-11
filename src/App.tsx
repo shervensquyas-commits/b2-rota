@@ -1,13 +1,14 @@
-import { useEffect, useState, lazy, Suspense } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
 import { cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, type SyncState } from './lib/sync';
-import { applyTheme, go, useData, useRoute, useSession } from './lib/store';
+import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
 import { Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
 import { InstallBanner } from './components/InstallBanner';
+import { MascotFX } from './components/MascotFX';
 import { Home } from './screens/Home';
 import { Entregas } from './screens/Entregas';
 import { Financeiro } from './screens/Financeiro';
@@ -89,6 +90,13 @@ function Main() {
   const [sync, setSync] = useState<SyncState>();
   useEffect(() => onSync(setSync), []);
   useEffect(() => startReminderLoop(), []);
+  const online = useOnline();
+  const firstNet = useRef(true);
+  useEffect(() => {
+    if (firstNet.current) { firstNet.current = false; return; }
+    if (online) { toast('Internet de volta: a sincronizar tudo… ☁️'); void syncNow(); }
+    else toast('Sem internet: modo offline ligado. Pode continuar, fica tudo guardado.', 'info');
+  }, [online]);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
   if (!data.ready) return <Splash text="A abrir os seus dados…" />;
@@ -122,6 +130,7 @@ function Main() {
         </div>
       </nav>
       <main className="main">
+        {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
         <Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense>
       </main>
       <nav className="bottomnav" aria-label="Menu principal">
@@ -133,6 +142,7 @@ function Main() {
       </nav>
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar') && <Assistant />}
       <InstallBanner />
+      <MascotFX />
       <Toasts />
     </div>
   );

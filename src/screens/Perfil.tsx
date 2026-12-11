@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Confirm, Field, NumInput, Seg, Sheet, Toggle, TopBar, avatarFor } from '../components/ui';
+import { Confirm, Field, NumInput, Seg, Sheet, Toggle, TopBar, avatarFor, compressImage } from '../components/ui';
 import { AddressSearch } from '../components/AddressSearch';
 import { MapView } from '../components/MapView';
 import { type Data, type useRoute as UR, applyTheme, getTheme, go, saveSettings, toast, type Theme } from '../lib/store';
-import { db, getSession, patch, remove, save, wipeLocal, type AnyRec, type Settings, type Supplier, type Vehicle } from '../lib/db';
+import { db, getSession, patch, remove, save, wipeLocal, type AnyRec, type Profile, type Settings, type Supplier, type Vehicle } from '../lib/db';
 import { CARS, FUEL_REGIONS, kmPerLFor } from '../lib/cars';
 import { brl, num, shortDate } from '../lib/format';
 import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
@@ -39,6 +39,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const [out, setOut] = useState(false);
   const [install, setInstall] = useState<any>(null);
   const [tut, setTut] = useState<false | 'curto' | 'longo'>(false);
+  const [sounds, setSounds] = useState(() => { try { return localStorage.getItem('b2-sons') !== '0'; } catch { return true; } });
   useEffect(() => { teamMembers().then(setMembers); }, []);
   useEffect(() => {
     const f = (e: any) => { e.preventDefault(); setInstall(e); };
@@ -62,7 +63,18 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
       <div className="page" style={{ maxWidth: 760 }}>
         <div className="card">
           <div className="row">
-            <img className="avatar" src={avatarFor(s.name)} alt="" style={{ width: 64, height: 64, borderColor: 'var(--brand-100)' }} />
+            <label className="avatar-edit" title="Mudar a minha foto">
+              <img className="avatar" src={avatarFor(s.name)} alt="" style={{ width: 72, height: 72, borderColor: 'var(--brand-100)' }} />
+              <span className="cam"><Icon name="camera" size={14} /></span>
+              <input type="file" accept="image/*" hidden onChange={async e => {
+                const f = e.target.files?.[0]; e.target.value = '';
+                if (!f) return;
+                const b = await compressImage(f, 320, 0.8);
+                const url = await new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(b); });
+                await save<Profile>({ id: `profile:${s.teamId}:${s.name.toLowerCase()}`, kind: 'profile', name: s.name, photo: url } as any);
+                toast('Foto atualizada 📸');
+              }} />
+            </label>
             <div className="grow">
               <h2>{s.name}</h2>
               <p className="small muted">{s.email || (s.mode === 'local' ? 'Só neste aparelho' : '')}</p>
@@ -110,6 +122,8 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
             <span><b>Notificações</b><br /><span className="small muted">Lembretes do plano e da revisão</span></span>
             {perm === 'granted' ? <span className="chip good">Ativas</span> : perm === 'unsupported' ? <span className="chip gray">Indisponível</span> : <button className="btn soft sm" onClick={async () => setPerm(await askNotif() as any)}>Ativar</button>}
           </div>
+          <div className="row between"><span><b>Sons e voz</b><br /><span className="small muted">Som do mascote e resumo do dia falado</span></span><Toggle checked={sounds} onChange={v => { setSounds(v); try { localStorage.setItem('b2-sons', v ? '1' : '0'); localStorage.setItem('b2-voz', v ? '1' : '0'); } catch { /* */ } }} /></div>
+          {data.profiles.some(p => p.name.toLowerCase() === s.name.toLowerCase() && p.photo) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await save<Profile>({ id: `profile:${s.teamId}:${s.name.toLowerCase()}`, kind: 'profile', name: s.name, photo: '' } as any); toast('Voltou à foto padrão', 'info'); }}>Voltar à foto padrão</button>}
           <div className="row wrap">
             <button className="btn soft sm" onClick={() => setTut('curto')}><Icon name="play" size={16} /> Tutorial rápido</button>
             <button className="btn soft sm" onClick={() => setTut('longo')}><Icon name="play" size={16} /> Tutorial completo</button>
