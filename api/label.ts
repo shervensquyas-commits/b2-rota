@@ -1,4 +1,4 @@
-import { complete, json } from './_lib/llm';
+import { complete, json } from './_lib/llm.js';
 
 const SYSTEM = `Você lê fotos de etiquetas de envio brasileiras (Shopee/SPX, TikTok Shop, Total Express, Amazon, Mercado Livre, Correios, J&T, Loggi).
 Extraia APENAS os dados do DESTINATÁRIO (nunca do remetente/vendedor).

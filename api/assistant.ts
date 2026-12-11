@@ -1,5 +1,5 @@
-import { complete, json, type Msg } from './_lib/llm';
-import { KB_PROMPT } from '../src/lib/kb';
+import { complete, json, type Msg } from './_lib/llm.js';
+import { KB_PROMPT } from '../src/lib/kb.js';
 
 export async function POST(req: Request) {
   try {
