@@ -9,6 +9,7 @@ import { nextPayment } from '../lib/forecast';
 import { notify } from '../lib/notify';
 import { speak } from '../lib/nav';
 import { db } from '../lib/db';
+import { useHere } from '../lib/device';
 
 export function briefText(data: Data, w: Weather | null) {
   const me = getSession()?.name || '';
@@ -30,7 +31,8 @@ export function HeroInfo({ data }: { data: Data }) {
   const [now, setNow] = useState(new Date());
   const [w, setW] = useState<Weather | null>(null);
   const [failed, setFailed] = useState(false);
-  const place = data.settings.base || TRES_LAGOAS;
+  const here = useHere(data.settings.base || TRES_LAGOAS);
+  const place = here.pos;
   useEffect(() => { const i = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(i); }, []);
   useEffect(() => {
     let alive = true;
@@ -38,7 +40,7 @@ export function HeroInfo({ data }: { data: Data }) {
     load(); const i = setInterval(load, 15 * 60000);
     window.addEventListener('online', load);
     return () => { alive = false; clearInterval(i); window.removeEventListener('online', load); };
-  }, [place.lat, place.lng]);
+  }, [place.lat.toFixed(2), place.lng.toFixed(2)]);
 
   // resumo do dia (1×/dia a partir das 6h) e alerta de chuva
   useEffect(() => {
@@ -81,6 +83,7 @@ export function HeroInfo({ data }: { data: Data }) {
             <div style={{ minWidth: 0 }}>
               <b className="num">{Math.round(w.now.temp)}°C</b>
               <span>{desc} · {Math.round(w.today.min)}°/{Math.round(w.today.max)}°{w.today.popMax ? ` · chuva ${w.today.popMax}%` : ''}</span>
+              <span className="wx-place">📍 {here.gps ? (here.city || 'Aqui') : (data.settings.base ? 'Base' : 'Três Lagoas')}{!here.gps ? ' (sem GPS)' : ''}</span>
             </div>
           </>
         ) : <span className="small" style={{ color: '#d9ccff' }}>{failed ? 'Clima sem ligação' : 'A carregar o clima…'}</span>}

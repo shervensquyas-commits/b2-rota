@@ -10,6 +10,7 @@ import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
 import { autoPlan, nextPayment } from '../lib/forecast';
 import { HeroInfo } from '../components/HeroInfo';
+import { PermsCard } from '../components/PermsCard';
 
 export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const me = getSession()!;
@@ -70,6 +71,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
       <div className="page">
        <div className="home-grid">
         <div className="col" style={{ gap: 16 }}>
+        <PermsCard />
         <div className="grid g2">
           <button className="tile purple" style={{ border: 0, textAlign: 'left' }} onClick={() => go('entregas')}>
             <span className="ic"><Icon name="box" /></span>

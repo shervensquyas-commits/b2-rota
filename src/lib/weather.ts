@@ -23,7 +23,8 @@ export const describe = (code: number, isDay = true): [string, string] => {
 export async function getWeather(p: LatLng, force = false): Promise<Weather | null> {
   const key = 'weather';
   const cached = (await db.meta.get(key))?.value as Weather | undefined;
-  if (cached && !force && Date.now() - cached.at < 15 * 60000) return cached;
+  const near = cached && (cached as any).lat != null && Math.abs((cached as any).lat - p.lat) < 0.05 && Math.abs((cached as any).lng - p.lng) < 0.05;
+  if (cached && near && !force && Date.now() - cached.at < 15 * 60000) return cached;
   if (!navigator.onLine) return cached || null;
   try {
     const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.lng.toFixed(3)}`
@@ -34,7 +35,7 @@ export async function getWeather(p: LatLng, force = false): Promise<Weather | nu
     const j = await (await fetch(u, { signal: ctl.signal })).json();
     clearTimeout(t);
     const w: Weather = {
-      at: Date.now(),
+      at: Date.now(), ...({ lat: p.lat, lng: p.lng } as any),
       now: { temp: j.current.temperature_2m, feels: j.current.apparent_temperature, code: j.current.weather_code, wind: j.current.wind_speed_10m, rain: j.current.precipitation, isDay: !!j.current.is_day },
       hours: j.hourly.time.map((tt: string, i: number) => ({ t: tt, temp: j.hourly.temperature_2m[i], pop: j.hourly.precipitation_probability?.[i] ?? 0, code: j.hourly.weather_code[i] })),
       today: { max: j.daily.temperature_2m_max[0], min: j.daily.temperature_2m_min[0], popMax: j.daily.precipitation_probability_max?.[0] ?? 0, uv: j.daily.uv_index_max?.[0] ?? 0, sunset: j.daily.sunset?.[0] || '' },

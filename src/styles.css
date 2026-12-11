@@ -508,3 +508,6 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 @keyframes droop { to { transform: translateY(12px) rotate(-6deg); } }
 @keyframes tear { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(46px); opacity: 0; } }
 @keyframes twinkle { from { transform: scale(.7); opacity: .6; } to { transform: scale(1.15); opacity: 1; } }
+
+.heroinfo .wx .wx-place { font-size: .68rem; color: #bfaef0; }
+.perm-card { display: flex; align-items: center; gap: 12px; }
