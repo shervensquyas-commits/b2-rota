@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from 'react';
+import { Sheet } from './ui';
+import { Icon } from './Icon';
+import { searchKB, KB_ITEMS } from '../lib/kb';
+import { go, useData, useOnline } from '../lib/store';
+import { periodToday, periodWeek, periodMonth } from '../lib/calc';
+import { brl } from '../lib/format';
+import { getSession } from '../lib/db';
+
+interface M { role: 'user' | 'assistant'; content: string; go?: string }
+
+export function Assistant() {
+  const [open, setOpen] = useState(false);
+  const [msgs, setMsgs] = useState<M[]>([]);
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const online = useOnline();
+  const data = useData();
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);
+  useEffect(() => { const f = () => setOpen(false); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+
+  const name = getSession()?.name || '';
+  const context = () => {
+    if (!data.ready) return '';
+    const d = periodToday(data), w = periodWeek(data), m = periodMonth(data);
+    const g = data.settings.goals;
+    return [
+      `Hoje: ${d.delivered} entregues, ${d.pending} pendentes, ganho ${brl(d.revenue)}, lucro ${brl(d.profit)}.`,
+      `Semana: ${w.delivered} entregas, lucro ${brl(w.profit)} (meta ${brl(g.profitWeek)}), gastos ${brl(w.spending)} (teto ${brl(g.spendWeek)}).`,
+      `Mês: ${m.delivered} entregas, lucro ${brl(m.profit)} (meta ${brl(g.profitMonth)}).`,
+      `Carro: ${data.vehicle?.model || 'não cadastrado'} ${data.vehicle?.kmPerL || ''} km/L; combustível ${brl(data.settings.fuelPrice)}/L; valor por entrega padrão ${brl(data.settings.payDefault)}.`,
+      `Contas por pagar: ${data.bills.filter(b => !b.paidAt).length}. Danos abertos no carro: ${data.damages.filter(x => x.status === 'aberto').length}.`,
+    ].join('\n');
+  };
+
+  const ask = async (text: string) => {
+    const t = text.trim(); if (!t || busy) return;
+    const next: M[] = [...msgs, { role: 'user', content: t }];
+    setMsgs(next); setQ(''); setBusy(true);
+    const local = searchKB(t, 1)[0];
+    if (online) {
+      try {
+        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20000);
+        const r = await fetch('/api/assistant', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), context: context() }) });
+        clearTimeout(tm);
+        if (r.ok) { const j = await r.json(); if (j.text) { setMsgs([...next, { role: 'assistant', content: j.text, go: local?.go }]); setBusy(false); return; } }
+      } catch { /* responde offline */ }
+    }
+    const hits = searchKB(t, 2);
+    const reply: M = hits.length
+      ? { role: 'assistant', content: hits[0].a + (hits[1] ? `\n\nTalvez também ajude: ${hits[1].q}` : ''), go: hits[0].go }
+      : { role: 'assistant', content: 'Não encontrei isso. Só sei ajudar com o B2 Rota: entregas, rotas, mapa, plano do dia, financeiro, metas e o carro. Tente perguntar de outra forma.' };
+    setMsgs([...next, reply]); setBusy(false);
+  };
+
+  const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
+
+  return (
+    <>
+      <button className="fab" aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
+        <img src="/media/mascote.webp" alt="" />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="B2-Bot · ajuda">
+        <div className="chat">
+          <div className="bubble bot">
+            Olá{name ? `, ${name}` : ''}! Sou o B2-Bot 💜 Pergunte-me qualquer coisa sobre o app.
+            {!online && <><br /><span className="small muted">Sem internet agora: respondo com o guia guardado no telemóvel.</span></>}
+          </div>
+          {msgs.map((m, i) => (
+            <div key={i} className={'bubble ' + (m.role === 'user' ? 'me' : 'bot')}>
+              {m.content}
+              {m.go && m.role === 'assistant' && (
+                <div style={{ marginTop: 8 }}><button className="btn soft sm" onClick={() => { setOpen(false); go(m.go!); }}>Abrir no app <Icon name="right" size={16} /></button></div>
+              )}
+            </div>
+          ))}
+          {busy && <div className="bubble bot muted">A pensar…</div>}
+          <div ref={end} />
+        </div>
+        {!msgs.length && (
+          <div className="row wrap" style={{ marginTop: 12 }}>
+            {sugest.map(s => <button key={s} className="chip purple" style={{ border: 0, padding: '8px 12px' }} onClick={() => ask(s)}>{s}</button>)}
+          </div>
+        )}
+        <form className="row" style={{ marginTop: 14 }} onSubmit={e => { e.preventDefault(); void ask(q); }}>
+          <input className="input grow" value={q} onChange={e => setQ(e.target.value)} placeholder="Escreva a sua dúvida…" aria-label="Pergunta" />
+          <button className="btn purple" aria-label="Enviar" disabled={busy || !q.trim()}><Icon name="send" size={18} /></button>
+        </form>
+        <details style={{ marginTop: 14 }}>
+          <summary className="small muted" style={{ cursor: 'pointer' }}>Todas as perguntas frequentes ({KB_ITEMS.length})</summary>
+          <div className="list" style={{ marginTop: 8 }}>
+            {KB_ITEMS.map(k => <button key={k.q} className="li" onClick={() => ask(k.q)}><span className="t">{k.q}</span></button>)}
+          </div>
+        </details>
+      </Sheet>
+    </>
+  );
+}

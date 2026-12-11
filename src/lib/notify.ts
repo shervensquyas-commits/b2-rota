@@ -1,0 +1,44 @@
+import { db, type Plan } from './db';
+import { remindersFor } from './calc';
+import { addDays, today } from './format';
+import { toast } from './store';
+
+export function notifSupported() { return 'Notification' in window; }
+export function notifPermission(): NotificationPermission | 'unsupported' { return notifSupported() ? Notification.permission : 'unsupported'; }
+export async function askNotif() {
+  if (!notifSupported()) return 'unsupported';
+  return Notification.requestPermission();
+}
+
+export async function notify(title: string, body: string, tag?: string) {
+  toast(`${title} — ${body}`, 'info');
+  if (notifPermission() !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) await reg.showNotification(title, { body, tag, icon: '/icons/icon-192.png', badge: '/icons/favicon-64.png' });
+    else new Notification(title, { body, tag, icon: '/icons/icon-192.png' });
+  } catch { /* alguns navegadores não deixam */ }
+}
+
+// Verifica os lembretes dos planos de hoje e amanhã enquanto o app está aberto
+// (ou em segundo plano, quando o sistema deixa). Cada lembrete toca uma vez.
+export function startReminderLoop() {
+  const tick = async () => {
+    const plans = (await db.recs.where('[kind+date]').between(['plan', today()], ['plan', addDays(today(), 1)], true, true).toArray()).filter(p => !p.deleted) as Plan[];
+    const now = Date.now();
+    for (const p of plans) {
+      const rs = remindersFor(p.date, p.startTime, (p as any).minutes || p.count * 7, (p as any).trips || 1);
+      for (const r of rs) {
+        const key = `rem:${p.id}:${r.key}:${p.startTime}`;
+        const t = r.at.getTime();
+        if (t <= now && now - t < 15 * 60000 && !(await db.meta.get(key))) {
+          await db.meta.put({ key, value: now });
+          await notify(r.title, r.body, key);
+        }
+      }
+    }
+  };
+  void tick();
+  const id = window.setInterval(() => void tick(), 30000);
+  return () => window.clearInterval(id);
+}

@@ -1,0 +1,143 @@
+import { useEffect, useState, lazy, Suspense } from 'react';
+import { db, getSession, loadSession, setSession, type Session } from './lib/db';
+import { cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, type SyncState } from './lib/sync';
+import { applyTheme, go, useData, useRoute, useSession } from './lib/store';
+import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
+import { Onboarding } from './screens/Onboarding';
+import { Icon } from './components/Icon';
+import { Toasts, avatarFor } from './components/ui';
+import { Assistant } from './components/Assistant';
+import { Home } from './screens/Home';
+import { Entregas } from './screens/Entregas';
+import { Financeiro } from './screens/Financeiro';
+import { Perfil } from './screens/Perfil';
+import { Plano } from './screens/Plano';
+import { Historico } from './screens/Historico';
+import { Relatorio } from './screens/Relatorio';
+import { startReminderLoop } from './lib/notify';
+
+const Rotas = lazy(() => import('./screens/Rotas'));
+const Carro = lazy(() => import('./screens/Carro'));
+
+const NAV = [
+  { k: 'inicio', l: 'Início', i: 'home' },
+  { k: 'rotas', l: 'Rotas', i: 'pin' },
+  { k: 'entregas', l: 'Entregas', i: 'box' },
+  { k: 'financeiro', l: 'Financeiro', i: 'dollar' },
+  { k: 'perfil', l: 'Perfil', i: 'user' },
+];
+const SIDE_EXTRA = [
+  { k: 'plano', l: 'Plano do dia', i: 'calendar' },
+  { k: 'historico', l: 'Histórico', i: 'chart' },
+  { k: 'carro', l: 'Carro', i: 'car' },
+  { k: 'relatorio', l: 'Relatório', i: 'file' },
+];
+
+export default function App() {
+  const [boot, setBoot] = useState(true);
+  const session = useSession();
+  const [welcome, setWelcome] = useState(false);
+
+  useEffect(() => {
+    applyTheme();
+    initSync();
+    (async () => {
+      let s = await loadSession();
+      if (cloudReady && s?.mode === 'cloud' && navigator.onLine) {
+        try {
+          const fresh = await cloudSession();
+          if (!fresh) { await setSession(null); s = null; }
+          else if (fresh.teamId && (fresh.teamId !== s.teamId || fresh.inviteCode !== s.inviteCode)) await setSession({ ...s, ...fresh, name: fresh.name || s.name });
+        } catch { /* offline: segue com a sessão guardada */ }
+      }
+      setBoot(false);
+    })();
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const f = () => applyTheme();
+    mq.addEventListener?.('change', f);
+    return () => mq.removeEventListener?.('change', f);
+  }, []);
+
+  useEffect(() => {
+    if (session?.teamId) { void syncNow(); startRealtime(); }
+  }, [session?.teamId]);
+
+  const afterLogin = async (s: Session) => {
+    if (s.mode === 'cloud' && !s.teamId) { await setSession(s); return; }
+    await setSession(s);
+    const seen = await db.meta.get('welcome:' + s.name);
+    if (!seen) setWelcome(true);
+  };
+
+  if (boot) return <Splash />;
+  if (!session) return <><Login onDone={afterLogin} /><Toasts /></>;
+  if (session.mode === 'cloud' && !session.teamId) return <TeamSetup session={session} onDone={afterLogin} />;
+  return (
+    <>
+      <Main />
+      {welcome && <Welcome name={session.name} onClose={() => { setWelcome(false); void db.meta.put({ key: 'welcome:' + session.name, value: Date.now() }); }} />}
+    </>
+  );
+}
+
+function Main() {
+  const data = useData();
+  const route = useRoute();
+  const session = useSession()!;
+  const [sync, setSync] = useState<SyncState>();
+  useEffect(() => onSync(setSync), []);
+  useEffect(() => startReminderLoop(), []);
+
+  if (!data.ready) return <Splash text="A abrir os seus dados…" />;
+  if (!data.settings.onboarded) return <><Onboarding data={data} /><Toasts /></>;
+
+  const screen = route.screen;
+  const props = { data, route };
+  let el: JSX.Element;
+  switch (screen) {
+    case 'rotas': el = <Rotas {...props} />; break;
+    case 'entregas': el = <Entregas {...props} />; break;
+    case 'financeiro': el = <Financeiro {...props} />; break;
+    case 'perfil': el = <Perfil {...props} sync={sync} />; break;
+    case 'plano': el = <Plano {...props} />; break;
+    case 'historico': el = <Historico {...props} />; break;
+    case 'carro': el = <Carro {...props} />; break;
+    case 'relatorio': el = <Relatorio {...props} />; break;
+    default: el = <Home {...props} sync={sync} />;
+  }
+  const active = NAV.some(n => n.k === screen) ? screen : SIDE_EXTRA.some(n => n.k === screen) ? screen : 'inicio';
+  return (
+    <div className="shell">
+      <nav className="sidenav" aria-label="Menu">
+        <div className="brand-row"><img src="/icons/icon-192.png" alt="" /><div className="wordmark"><b>B2 </b><i>Rota</i></div></div>
+        {NAV.map(n => <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''}><Icon name={n.i} size={20} /> {n.l}</a>)}
+        <div className="sep" />
+        {SIDE_EXTRA.map(n => <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''}><Icon name={n.i} size={20} /> <span>{n.l}</span></a>)}
+        <div className="foot">
+          <img src={avatarFor(session.name)} alt="" />
+          <div className="col" style={{ gap: 0 }}><b style={{ color: '#fff' }}>{session.name}</b><span className="tiny" style={{ color: '#bfaef0' }}>{syncLabel(sync)}</span></div>
+        </div>
+      </nav>
+      <main className="main">
+        <Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense>
+      </main>
+      <nav className="bottomnav" aria-label="Menu principal">
+        {NAV.map(n => (
+          <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''} onClick={e => { if (active === n.k) { e.preventDefault(); go(n.k); window.scrollTo({ top: 0, behavior: 'smooth' }); } }}>
+            <Icon name={n.i} size={22} /> {n.l}
+          </a>
+        ))}
+      </nav>
+      {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar') && <Assistant />}
+      <Toasts />
+    </div>
+  );
+}
+
+export function syncLabel(s?: SyncState) {
+  if (!s || s.status === 'off' || getSession()?.mode === 'local') return 'Só neste aparelho';
+  if (s.status === 'offline') return s.pending ? `Offline · ${s.pending} por enviar` : 'Offline';
+  if (s.status === 'syncing') return 'A sincronizar…';
+  if (s.status === 'error') return 'Erro ao sincronizar';
+  return s.pending ? `${s.pending} por enviar` : 'Sincronizado';
+}

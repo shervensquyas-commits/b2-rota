@@ -1,0 +1,53 @@
+// Chamada ao modelo: Vercel AI Gateway (OIDC automático na Vercel ou AI_GATEWAY_API_KEY)
+// ou, se existir, ANTHROPIC_API_KEY direto.
+type Part = { type: 'text'; text: string } | { type: 'image'; mime: string; data: string };
+export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
+
+export async function complete(system: string, messages: Msg[], maxTokens = 900): Promise<string> {
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  if (anthropicKey) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': anthropicKey, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({
+        model: process.env.ANTHROPIC_MODEL || 'claude-haiku-4-5',
+        max_tokens: maxTokens, system,
+        messages: messages.map(m => ({
+          role: m.role,
+          content: typeof m.content === 'string' ? m.content : m.content.map(p => p.type === 'text'
+            ? { type: 'text', text: p.text }
+            : { type: 'image', source: { type: 'base64', media_type: p.mime, data: p.data } }),
+        })),
+      }),
+    });
+    if (!r.ok) throw new Error('anthropic ' + r.status + ' ' + (await r.text()).slice(0, 200));
+    const j: any = await r.json();
+    return (j.content || []).map((c: any) => c.text || '').join('');
+  }
+  const token = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
+  if (!token) throw new Error('no_ai_credentials');
+  const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+    body: JSON.stringify({
+      model: process.env.AI_MODEL || 'anthropic/claude-haiku-4.5',
+      max_tokens: maxTokens,
+      messages: [
+        { role: 'system', content: system },
+        ...messages.map(m => ({
+          role: m.role,
+          content: typeof m.content === 'string' ? m.content : m.content.map(p => p.type === 'text'
+            ? { type: 'text', text: p.text }
+            : { type: 'image_url', image_url: { url: `data:${p.mime};base64,${p.data}` } }),
+        })),
+      ],
+    }),
+  });
+  if (!r.ok) throw new Error('gateway ' + r.status + ' ' + (await r.text()).slice(0, 200));
+  const j: any = await r.json();
+  return j.choices?.[0]?.message?.content || '';
+}
+
+export function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}

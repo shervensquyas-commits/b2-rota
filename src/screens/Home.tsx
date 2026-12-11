@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Icon } from '../components/Icon';
+import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../components/ui';
+import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
+import { save, patch, getSession, type Shift } from '../lib/db';
+import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween } from '../lib/format';
+import { goalForecast, payFor, periodMonth, periodToday, periodWeek, shiftMinutes } from '../lib/calc';
+import type { SyncState } from '../lib/sync';
+import { syncLabel } from '../App';
+import { navLinks } from '../lib/geo';
+
+export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
+  const me = getSession()!;
+  const online = useOnline();
+  const t = today();
+  const todays = data.deliveries.filter(d => d.date === t);
+  const done = todays.filter(d => d.status === 'entregue');
+  const pending = todays.filter(d => d.status === 'pendente').sort((a, b) => (a.seq ?? 999) - (b.seq ?? 999));
+  const expected = todays.filter(d => d.status !== 'falhou').reduce((a, d) => a + payFor(d, data), 0);
+  const p = periodToday(data), w = periodWeek(data), m = periodMonth(data);
+  const gw = goalForecast(w, data.settings.goals.profitWeek, 'profit', data);
+  const gm = goalForecast(m, data.settings.goals.profitMonth, 'profit', data);
+  const shift = data.shifts.find(s => s.date === t && s.by === me.name);
+  const [shiftOpen, setShiftOpen] = useState<null | 'start' | 'end'>(null);
+  const next = pending[0];
+
+  const alerts = useMemo(() => {
+    const out: { tone: 'warn' | 'bad' | 'info'; icon: string; text: string; go: string }[] = [];
+    const soon = data.bills.filter(b => !b.paidAt && daysBetween(t, b.due) <= 3);
+    if (soon.length) out.push({ tone: soon.some(b => b.due < t) ? 'bad' : 'warn', icon: 'receipt', text: `${soon.length} conta(s) a vencer: ${soon.slice(0, 2).map(b => b.name).join(', ')}`, go: 'financeiro/contas' });
+    const dmg = data.damages.filter(d => d.status === 'aberto');
+    if (dmg.length) out.push({ tone: 'warn', icon: 'wrench', text: `${dmg.length} problema(s) no carro por resolver`, go: 'carro' });
+    const v = data.vehicle;
+    const lastKm = Math.max(v?.odometer || 0, ...data.shifts.map(s => s.kmEnd || s.kmStart || 0));
+    if (v?.nextServiceKm && lastKm && v.nextServiceKm - lastKm < 500) out.push({ tone: v.nextServiceKm <= lastKm ? 'bad' : 'warn', icon: 'gauge', text: `Revisão${v.nextServiceNote ? ` (${v.nextServiceNote})` : ''} aos ${v.nextServiceKm.toLocaleString('pt-BR')} km`, go: 'carro' });
+    if (todays.length && !data.checklists.some(c => c.date === t)) out.push({ tone: 'info', icon: 'checkCircle', text: 'Checklist do carro de hoje ainda não feito', go: 'carro/checklist' });
+    if (w.spending > data.settings.goals.spendWeek && data.settings.goals.spendWeek > 0) out.push({ tone: 'bad', icon: 'alert', text: `Gastos da semana passaram o teto (${brl(w.spending)} de ${brl(data.settings.goals.spendWeek)})`, go: 'financeiro' });
+    return out;
+  }, [data, t]);
+
+  const shiftState = !shift?.startAt ? 'none' : shift.endAt ? 'ended' : shift.pauses?.some(x => !x.to) ? 'paused' : 'active';
+  const [, force] = useState(0);
+  useEffect(() => { if (shiftState === 'active') { const i = setInterval(() => force(x => x + 1), 30000); return () => clearInterval(i); } }, [shiftState]);
+
+  return (
+    <>
+      <section className="hero">
+        <svg className="road" viewBox="0 0 260 120" aria-hidden="true"><path d="M0 110 C 80 110, 90 40, 170 40 S 250 10, 260 0" fill="none" stroke="#b6ef2b" strokeWidth="18" strokeLinecap="round" /><path d="M0 110 C 80 110, 90 40, 170 40 S 250 10, 260 0" fill="none" stroke="#2a0b6e" strokeWidth="2" strokeDasharray="8 10" /></svg>
+        <div className="hero-in">
+          <div className="row">
+            <img className="avatar" src={avatarFor(me.name)} alt="" />
+            <div className="grow">
+              <h1>{greeting()}, {me.name}! 👋</h1>
+              <p className="small">{todays.length ? `${weekday(t)[0].toUpperCase() + weekday(t).slice(1)} · ${pending.length} por entregar` : 'Pronta para as entregas de hoje?'}</p>
+            </div>
+            <button className="iconbtn" aria-label="Plano e lembretes" onClick={() => go('plano')}><Icon name="bell" />{alerts.length > 0 && <span className="dot" />}</button>
+          </div>
+          <div className="row wrap">
+            <span className="offline-pill"><Icon name={online ? (sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo guardado'}</span>
+            {shiftState === 'active' && <span className="offline-pill" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="clock" size={14} /> Em jornada · {dur(shiftMinutes(shift!))}</span>}
+          </div>
+        </div>
+      </section>
+
+      <div className="page">
+       <div className="home-grid">
+        <div className="col" style={{ gap: 16 }}>
+        <div className="grid g2">
+          <button className="tile purple" style={{ border: 0, textAlign: 'left' }} onClick={() => go('entregas')}>
+            <span className="ic"><Icon name="box" /></span>
+            <span className="v">{done.length}<span style={{ fontSize: '1rem', opacity: .7 }}>/{todays.length}</span></span>
+            <span className="l">Entregas hoje</span>
+          </button>
+          <button className="tile lime" style={{ border: 0, textAlign: 'left' }} onClick={() => go('financeiro')}>
+            <span className="ic"><Icon name="dollar" /></span>
+            <span className="v">{brl(expected)}</span>
+            <span className="l">Ganhos (previsto) · lucro {brl(p.profit)}</span>
+          </button>
+        </div>
+
+        <div className="card">
+          <div className="row between" style={{ marginBottom: 8 }}>
+            <h3>Progresso do dia</h3>
+            <b className="num" style={{ color: 'var(--brand)' }}>{todays.length ? Math.round((done.length / todays.length) * 100) : 0}%</b>
+          </div>
+          <Bar pct={todays.length ? done.length / todays.length : 0} />
+          <p className="small muted" style={{ marginTop: 8 }}>{done.length} de {todays.length} entregas{p.failed ? ` · ${p.failed} não entregues` : ''}{data.settings.goals.delDay ? ` · meta ${data.settings.goals.delDay}/dia` : ''}</p>
+        </div>
+
+        {/* jornada */}
+        <div className="card">
+          <div className="row">
+            <span className="badge-ic"><Icon name="clock" /></span>
+            <div className="grow">
+              <h3>Jornada de {me.name}</h3>
+              <p className="small muted">
+                {shiftState === 'none' && 'Anote o km do painel ao sair: o combustível fica certinho.'}
+                {shiftState === 'active' && `Desde ${hhmm(shift!.startAt)} · km inicial ${shift!.kmStart?.toLocaleString('pt-BR') ?? '—'}`}
+                {shiftState === 'paused' && 'Em pausa'}
+                {shiftState === 'ended' && `${hhmm(shift!.startAt)}–${hhmm(shift!.endAt)} · ${dur(shiftMinutes(shift!))} · ${shift!.kmEnd && shift!.kmStart ? (shift!.kmEnd - shift!.kmStart) + ' km' : 'sem km'}`}
+              </p>
+            </div>
+          </div>
+          <div className="row" style={{ marginTop: 12 }}>
+            {shiftState === 'none' && <button className="btn lime grow" onClick={() => setShiftOpen('start')}><Icon name="play" size={18} /> Começar o dia</button>}
+            {shiftState === 'active' && <>
+              <button className="btn line" onClick={async () => { await patch<Shift>(shift!.id, { pauses: [...(shift!.pauses || []), { from: new Date().toISOString() }] }); toast('Pausa iniciada. Bom descanso!'); }}>Pausar</button>
+              <button className="btn purple grow" onClick={() => setShiftOpen('end')}><Icon name="flag" size={18} /> Terminar o dia</button>
+            </>}
+            {shiftState === 'paused' && <button className="btn lime grow" onClick={async () => { await patch<Shift>(shift!.id, { pauses: (shift!.pauses || []).map(x => x.to ? x : { ...x, to: new Date().toISOString() }) }); toast('De volta à estrada!'); }}><Icon name="play" size={18} /> Retomar</button>}
+            {shiftState === 'ended' && <button className="btn soft grow" onClick={() => setShiftOpen('end')}><Icon name="edit" size={18} /> Corrigir km/hora</button>}
+          </div>
+        </div>
+
+        {next ? (
+          <div className="nowcard">
+            <div className="row between"><span className="eyebrow" style={{ color: '#cbb8ff' }}>Próxima entrega {next.seq != null ? `· nº ${next.seq + 1}` : ''}</span><span className="chip lime">{pending.length} faltam</span></div>
+            <div className="addr">{next.street}{next.number ? `, ${next.number}` : ''}</div>
+            <p style={{ color: '#d9ccff' }}>{[next.district, next.customer].filter(Boolean).join(' · ')}</p>
+            <div className="row">
+              <button className="btn lime grow" onClick={() => go('rotas/nav')}><Icon name="nav" size={18} /> Continuar rota</button>
+              {next.lat != null && <a className="btn line" href={navLinks({ lat: next.lat, lng: next.lng! }).waze} target="_blank" rel="noreferrer">Waze</a>}
+            </div>
+          </div>
+        ) : todays.length === 0 ? (
+          <Empty title="Ainda sem entregas para hoje" text="Fotografe a etiqueta ou escreva a morada. O app monta a rota mais curta sozinho."
+            action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Fotografar etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={16} /> Escrever</button></div>} />
+        ) : (
+          <div className="callout good"><Icon name="checkCircle" /><p><b>Tudo entregue hoje!</b> Ótimo trabalho. Não se esqueçam de terminar a jornada com o km final.</p></div>
+        )}
+
+        </div>
+        <div className="col" style={{ gap: 16 }}>
+        <div className="shortcuts">
+          {[
+            ['rotas', 'route', 'Rotas'], ['entregas', 'box', 'Entregas'], ['financeiro/despesa', 'fuel', 'Despesas'], ['relatorio', 'bars', 'Relatórios'],
+            ['plano', 'calendar', 'Plano'], ['carro', 'car', 'Carro'], ['historico', 'chart', 'Histórico'], ['perfil/metas', 'target', 'Metas'],
+          ].map(([k, i, l]) => <a key={k} className="shortcut" href={'#' + k}><span className="i"><Icon name={i} size={24} /></span>{l}</a>)}
+        </div>
+
+        <button className="btn lime lg block" onClick={() => go('plano')}>Planejar nova rota <Icon name="right" className="arrow" /></button>
+
+        {alerts.length > 0 && (
+          <div className="col">
+            {alerts.map((a, i) => (
+              <button key={i} className={'callout ' + a.tone} style={{ border: 0, textAlign: 'left', width: '100%', alignItems: 'center' }} onClick={() => go(a.go)}>
+                <Icon name={a.icon} /><p className="grow">{a.text}</p><Icon name="right" size={18} />
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="grid g2 collapse" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+          {[['Meta da semana', gw, w], ['Meta do mês', gm, m]].map(([label, g, per]: any) => (
+            <div key={label} className="card">
+              <div className="row">
+                <Ring pct={g.pct} />
+                <div className="grow">
+                  <p className="eyebrow">{label}</p>
+                  <b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.2rem' }}>{brl(g.have)}</b>
+                  <p className="small muted">de {brl(g.target)} de lucro · {per.delivered} entregas</p>
+                </div>
+              </div>
+              <p className="small" style={{ marginTop: 10 }}>
+                {g.missing <= 0 ? '🎉 Meta batida! Tudo o que vier agora é extra.'
+                  : Number.isFinite(g.delNeeded) ? <>Faltam <b>{brl(g.missing)}</b>: cerca de <b>{Math.ceil(g.perDay)} entregas/dia</b> nos {g.left} dias de trabalho que restam.</>
+                    : 'Registem algumas entregas para o app calcular quanto falta.'}
+              </p>
+            </div>
+          ))}
+        </div>
+        </div>
+       </div>
+      </div>
+
+      <ShiftSheet open={!!shiftOpen} mode={shiftOpen || 'start'} shift={shift} data={data} onClose={() => setShiftOpen(null)} />
+    </>
+  );
+}
+
+function ShiftSheet({ open, mode, shift, data, onClose }: { open: boolean; mode: 'start' | 'end'; shift?: Shift; data: Data; onClose: () => void }) {
+  const me = getSession()!;
+  const lastKm = Math.max(data.vehicle?.odometer || 0, ...data.shifts.map(s => s.kmEnd || s.kmStart || 0));
+  const [km, setKm] = useState<number | undefined>();
+  const [time, setTime] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const now = new Date();
+    setTime(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
+    setKm(mode === 'start' ? (lastKm || undefined) : (shift?.kmEnd ?? undefined));
+  }, [open]);
+  const at = () => { const [h, m] = time.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const ok = async () => {
+    if (mode === 'start') {
+      await save<Shift>({ kind: 'shift', date: today(), by: me.name, kmStart: km, startAt: at(), pauses: [] } as any);
+      toast('Boa jornada! 🚗');
+    } else if (shift) {
+      if (km != null && shift.kmStart != null && km < shift.kmStart) { toast('O km final é menor que o inicial.', 'err'); return; }
+      await patch<Shift>(shift.id, { kmEnd: km, endAt: at(), pauses: (shift.pauses || []).map(x => x.to ? x : { ...x, to: at() }) });
+      if (km && data.vehicle && km > (data.vehicle.odometer || 0)) await patch(data.vehicle.id, { odometer: km } as any);
+      toast('Dia encerrado. Descansem! 💜');
+    }
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={mode === 'start' ? 'Começar o dia' : 'Terminar o dia'}>
+      <div className="col">
+        <Field label={mode === 'start' ? 'Km no painel agora' : 'Km final no painel'} hint={lastKm ? `Último registo: ${lastKm.toLocaleString('pt-BR')} km` : 'Pode deixar vazio, mas o cálculo do combustível fica estimado.'}>
+          <NumInput value={km} onChange={setKm} suffix="km" decimals={0} autoFocus />
+        </Field>
+        <Field label="Hora"><input className="input" type="time" value={time} onChange={e => setTime(e.target.value)} /></Field>
+        {mode === 'end' && shift?.kmStart != null && km != null && km > shift.kmStart && (
+          <div className="callout info"><Icon name="fuel" /><p>Hoje: <b>{km - shift.kmStart} km</b> ≈ {brl(((km - shift.kmStart) / (data.vehicle?.kmPerL || 12)) * data.settings.fuelPrice)} de combustível.</p></div>
+        )}
+        <button className="btn lime lg block" onClick={ok}>{mode === 'start' ? 'Começar' : 'Guardar'}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+export const _unused = addDays;

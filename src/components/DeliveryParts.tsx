@@ -1,0 +1,263 @@
+import { useEffect, useRef, useState } from 'react';
+import { Icon, WhatsIcon } from './Icon';
+import { Field, NumInput, Sheet, compressImage } from './ui';
+import { AddressSearch } from './AddressSearch';
+import { SignaturePad } from './Signature';
+import { MapView } from './MapView';
+import { db, getSession, patch, save, uid, type Delivery, type LatLng } from '../lib/db';
+import { type Data, toast } from '../lib/store';
+import { readLabel, type LabelFields } from '../lib/label';
+import { geocodeParts, viaCep, reverse } from '../lib/geo';
+import { addDays, fmtCep, fmtPhone, onlyDigits, telLink, today, tomorrow, waLink, brl } from '../lib/format';
+import { scheduleSync } from '../lib/sync';
+
+export function StatusChip({ d }: { d: Delivery }) {
+  if (d.status === 'entregue') return <span className="chip good"><Icon name="check" size={12} /> Entregue</span>;
+  if (d.status === 'falhou') return <span className="chip bad">Não entregue</span>;
+  if (d.rescheduledFrom) return <span className="chip warn">Reagendada</span>;
+  return <span className="chip purple">Pendente</span>;
+}
+
+export function addrLine(d: Pick<Delivery, 'street' | 'number' | 'complement'>) {
+  return [d.street, d.number].filter(Boolean).join(', ') + (d.complement ? ` · ${d.complement}` : '');
+}
+
+export function waMessage(d: Delivery) {
+  const me = getSession()?.name || '';
+  return `Olá${d.customer ? ` ${d.customer.split(' ')[0]}` : ''}! Aqui é a ${me}, da entrega B2 Rota. Estou a caminho com a sua encomenda${d.tracking ? ` (${d.tracking})` : ''}. Vai estar alguém para receber? 😊`;
+}
+
+export function ContactRow({ d, dark }: { d: Delivery; dark?: boolean }) {
+  if (!d.phone) return null;
+  const cls = dark ? 'actbtn' : 'btn soft sm';
+  return (
+    <div className="row wrap">
+      <a className={cls} href={telLink(d.phone)}><Icon name="phone" size={18} /> Ligar</a>
+      <a className={dark ? 'actbtn wa' : 'btn sm'} style={dark ? undefined : { background: '#25d366', color: '#05391a' }} href={`${waLink(d.phone)}?text=${encodeURIComponent(waMessage(d))}`} target="_blank" rel="noreferrer"><WhatsIcon size={18} /> WhatsApp</a>
+      <button type="button" className={cls} onClick={async () => { try { await navigator.clipboard.writeText(onlyDigits(d.phone)); toast('Número copiado'); } catch { toast(fmtPhone(d.phone), 'info'); } }}><Icon name="copy" size={18} /> Copiar</button>
+    </div>
+  );
+}
+
+const EMPTY_FORM = { customer: '', phone: '', street: '', number: '', complement: '', district: '', city: 'Três Lagoas', cep: '', product: '', tracking: '', supplierId: '', packages: 1, notes: '', date: today(), lat: undefined as number | undefined, lng: undefined as number | undefined };
+
+export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { data: Data; initial?: Delivery; autoPhoto?: boolean; onSaved: (d: Delivery, another: boolean) => void; onCancel: () => void }) {
+  const [f, setF] = useState(() => initial ? { ...EMPTY_FORM, ...initial, supplierId: initial.supplierId || '' } : { ...EMPTY_FORM });
+  const [reading, setReading] = useState('');
+  const [labelInfo, setLabelInfo] = useState<LabelFields | null>(null);
+  const [pick, setPick] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }));
+
+  useEffect(() => { if (autoPhoto) setTimeout(() => fileRef.current?.click(), 300); }, [autoPhoto]);
+
+  const onPhoto = async (file?: File) => {
+    if (!file) return;
+    try {
+      const img = await compressImage(file, 1600, 0.82);
+      setReading('A preparar a foto…');
+      // código de barras (rastreio) direto da foto quando o navegador suporta
+      let barcode = '';
+      try {
+        const BD = (window as any).BarcodeDetector;
+        if (BD) { const bmp = await createImageBitmap(img); const r = await new BD().detect(bmp); barcode = r.find((x: any) => /[A-Z]{2,}\d{6,}|\d{10,}/.test(x.rawValue))?.rawValue || ''; }
+      } catch { /* sem suporte */ }
+      const L = await readLabel(img, setReading);
+      const sup = data.suppliers.find(s => L.supplier && s.name.toLowerCase().includes(L.supplier.toLowerCase().split(' ')[0]));
+      setF(x => ({
+        ...x, customer: L.customer || x.customer, phone: L.phone || x.phone, street: L.street || x.street, number: L.number || x.number,
+        complement: L.complement || x.complement, district: L.district || x.district, city: L.city || x.city, cep: L.cep || x.cep,
+        product: L.product || x.product, tracking: L.tracking || barcode || x.tracking, packages: L.packages || x.packages,
+        supplierId: sup?.id || x.supplierId, lat: undefined, lng: undefined,
+      }));
+      setLabelInfo(L);
+      setReading('');
+      toast(L.source === 'ia' ? 'Etiqueta lida. Confira os campos.' : 'Lida no telemóvel. Confira com atenção.', 'info');
+    } catch {
+      setReading('');
+      toast('Não consegui ler a etiqueta. Preencha à mão.', 'err');
+    }
+  };
+
+  const fromCep = async () => {
+    const c = await viaCep(f.cep);
+    if (c) set({ street: f.street || c.street, district: f.district || c.district, city: c.city || f.city });
+  };
+
+  const submit = async (another: boolean) => {
+    setErr('');
+    if (!f.street.trim() && !(f.lat != null)) return setErr('Indique a rua (ou marque o ponto no mapa).');
+    setBusy(true);
+    let lat = f.lat, lng = f.lng;
+    if (lat == null && navigator.onLine) {
+      const g = await geocodeParts({ street: f.street, number: f.number, district: f.district, city: f.city, cep: f.cep });
+      if (g) { lat = g.lat; lng = g.lng; }
+    }
+    const rec = await save<Delivery>({
+      ...(initial || {}),
+      kind: 'delivery', date: f.date, status: initial?.status || 'pendente',
+      customer: f.customer.trim(), phone: f.phone.trim(), street: f.street.trim(), number: f.number.trim(), complement: f.complement.trim(),
+      district: f.district.trim(), city: f.city.trim(), cep: onlyDigits(f.cep), product: f.product.trim(), tracking: f.tracking.trim(),
+      supplierId: f.supplierId || undefined, packages: Math.max(1, Math.round(f.packages || 1)), notes: f.notes.trim(), lat, lng,
+      seq: initial && initial.lat === lat && initial.lng === lng ? initial.seq : undefined,
+    } as any);
+    setBusy(false);
+    if (lat == null) toast(navigator.onLine ? 'Morada não localizada: marque no mapa depois.' : 'Guardada. Localizo a morada quando houver internet.', 'info');
+    if (another) { setF({ ...EMPTY_FORM, date: f.date, supplierId: f.supplierId }); setLabelInfo(null); }
+    onSaved(rec, another);
+  };
+
+  const dup = f.tracking && data.deliveries.find(d => d.tracking === f.tracking.trim() && d.id !== initial?.id);
+  const pay = data.suppliers.find(s => s.id === f.supplierId)?.pay ?? data.settings.payDefault;
+
+  return (
+    <div className="col" style={{ gap: 14 }}>
+      {!initial && (
+        <div className="card" style={{ background: 'linear-gradient(140deg, var(--brand-50), var(--surface))' }}>
+          <div className="row">
+            <span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="scan" /></span>
+            <div className="grow"><h3>Fotografar etiqueta</h3><p className="small muted">Shopee, TikTok, Total Express, Amazon… preenche tudo sozinho.</p></div>
+          </div>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { void onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+          <div className="row" style={{ marginTop: 12 }}>
+            <button type="button" className="btn lime grow" disabled={!!reading} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {reading || 'Tirar foto da etiqueta'}</button>
+          </div>
+          {labelInfo && <p className="small" style={{ marginTop: 8 }}><span className={'chip ' + (labelInfo.confidence === 'alta' ? 'good' : labelInfo.confidence === 'media' ? 'warn' : 'bad')}>Leitura {labelInfo.confidence}</span> {labelInfo.supplier && <> · {labelInfo.supplier}</>}</p>}
+        </div>
+      )}
+
+      <div className="card col">
+        <h3>Morada</h3>
+        <AddressSearch onPick={h => set({ street: h.street || h.label, number: h.number || f.number, district: h.district || f.district, city: h.city || f.city, cep: h.cep || f.cep, lat: Number.isFinite(h.lat) ? h.lat : undefined, lng: Number.isFinite(h.lng) ? h.lng : undefined })} />
+        <div className="form-grid">
+          <Field className="s4" label="Rua"><input className="input" value={f.street} onChange={e => set({ street: e.target.value, lat: undefined, lng: undefined })} autoComplete="off" /></Field>
+          <Field className="s2" label="Número"><input className="input" value={f.number} onChange={e => set({ number: e.target.value, lat: undefined, lng: undefined })} inputMode="text" /></Field>
+          <Field className="s3" label="Bairro"><input className="input" value={f.district} onChange={e => set({ district: e.target.value })} /></Field>
+          <Field className="s3" label="CEP"><input className="input" value={fmtCep(f.cep)} onChange={e => set({ cep: e.target.value })} onBlur={fromCep} inputMode="numeric" placeholder="79600-000" /></Field>
+          <Field className="s3" label="Complemento"><input className="input" value={f.complement} onChange={e => set({ complement: e.target.value })} placeholder="Casa, apto, referência" /></Field>
+          <Field className="s3" label="Cidade"><input className="input" value={f.city} onChange={e => set({ city: e.target.value })} /></Field>
+        </div>
+        <div className="row wrap">
+          {f.lat != null ? <span className="chip good"><Icon name="pin" size={12} /> No mapa</span> : <span className="chip warn"><Icon name="pin" size={12} /> Ainda sem ponto no mapa</span>}
+          <button type="button" className="btn soft sm" onClick={() => setPick(true)}><Icon name="pin" size={16} /> Marcar no mapa</button>
+        </div>
+      </div>
+
+      <div className="card col">
+        <h3>Cliente e pacote</h3>
+        <div className="form-grid">
+          <Field className="s3" label="Nome do cliente"><input className="input" value={f.customer} onChange={e => set({ customer: e.target.value })} autoComplete="off" /></Field>
+          <Field className="s3" label="Telefone"><input className="input" type="tel" value={f.phone} onChange={e => set({ phone: e.target.value })} onBlur={() => set({ phone: fmtPhone(f.phone) })} placeholder="(67) 9 9999-9999" /></Field>
+          <Field className="s3" label="Fornecedor" hint={`Paga ${brl(pay)} por entrega`}>
+            <select className="input" value={f.supplierId} onChange={e => set({ supplierId: e.target.value })}>
+              <option value="">Padrão ({brl(data.settings.payDefault)})</option>
+              {data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </Field>
+          <Field className="s3" label="Dia da entrega">
+            <div className="row">
+              <input className="input" type="date" value={f.date} onChange={e => set({ date: e.target.value })} />
+            </div>
+          </Field>
+          <Field className="s4" label="Produto"><input className="input" value={f.product} onChange={e => set({ product: e.target.value })} /></Field>
+          <Field className="s2" label="Volumes"><NumInput value={f.packages} onChange={v => set({ packages: v || 1 })} decimals={0} /></Field>
+          <Field label="Código de rastreio" hint={dup ? <span className="err">Atenção: este código já está noutra entrega ({dup.date}).</span> : undefined}><input className="input" value={f.tracking} onChange={e => set({ tracking: e.target.value.toUpperCase() })} style={{ fontFamily: 'ui-monospace, monospace' }} /></Field>
+          <Field label="Observações"><textarea className="input" value={f.notes} onChange={e => set({ notes: e.target.value })} placeholder="Portão azul, deixar com o vizinho…" /></Field>
+        </div>
+        <div className="row wrap">
+          <button type="button" className={'chip ' + (f.date === today() ? 'lime' : 'gray')} style={{ border: 0 }} onClick={() => set({ date: today() })}>Hoje</button>
+          <button type="button" className={'chip ' + (f.date === tomorrow() ? 'lime' : 'gray')} style={{ border: 0 }} onClick={() => set({ date: tomorrow() })}>Amanhã</button>
+        </div>
+      </div>
+
+      {err && <p className="err">{err}</p>}
+      <div className="col" style={{ gap: 8 }}>
+        <div className="row">
+          <button type="button" className="btn line" onClick={onCancel}>Cancelar</button>
+          <button type="button" className="btn lime grow lg" disabled={busy} onClick={() => submit(false)}><Icon name="check" size={18} /> {busy ? 'A guardar…' : 'Guardar'}</button>
+        </div>
+        {!initial && <button type="button" className="btn soft block" disabled={busy} onClick={() => submit(true)}><Icon name="plus" size={18} /> Guardar e adicionar outra</button>}
+      </div>
+
+      <Sheet open={pick} onClose={() => setPick(false)} title="Toque no mapa onde fica a entrega" wide>
+        <MapView className="tall" pins={f.lat != null ? [{ id: 'x', lat: f.lat, lng: f.lng!, label: '•', cls: 'draft' }] : data.settings.base ? [{ id: 'b', ...data.settings.base, label: 'B', cls: 'base' }] : []}
+          fitKey={'pick' + pick} pickMode
+          onPick={async p => {
+            set({ lat: p.lat, lng: p.lng });
+            if (!f.street && navigator.onLine) { const r = await reverse(p); if (r) set({ lat: p.lat, lng: p.lng, street: r.street || '', number: r.number || '', district: r.district || f.district, cep: r.cep ? onlyDigits(r.cep) : f.cep }); }
+          }} />
+        <button className="btn lime block" style={{ marginTop: 12 }} disabled={f.lat == null} onClick={() => setPick(false)}>Confirmar ponto</button>
+      </Sheet>
+    </div>
+  );
+}
+
+// ---- marcar entregue -------------------------------------------------
+export function DeliverSheet({ d, open, onClose, onDone }: { d: Delivery | null; open: boolean; onClose: () => void; onDone?: () => void }) {
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [preview, setPreview] = useState<string>('');
+  const [sig, setSig] = useState<string | null>(null);
+  const [receiver, setReceiver] = useState('');
+  const [mode, setMode] = useState<'nada' | 'foto' | 'assinatura'>('nada');
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) { setPhoto(null); setPreview(''); setSig(null); setReceiver(''); setMode('nada'); } }, [open]);
+  if (!d) return null;
+  const ok = async () => {
+    let proofId: string | undefined;
+    if (photo) { proofId = uid(); await db.blobs.put({ id: proofId, blob: photo, uploaded: false, recId: d.id }); }
+    let pos: LatLng | null = null;
+    try { pos = await new Promise<LatLng | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude }), () => r(null), { timeout: 3000, maximumAge: 60000 }) : r(null)); } catch { /* */ }
+    await patch<Delivery>(d.id, { status: 'entregue', doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
+    scheduleSync(300);
+    toast('Entregue! ✅');
+    onClose(); onDone?.();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Confirmar entrega">
+      <div className="col">
+        <p className="muted">{addrLine(d)}{d.customer ? ` · ${d.customer}` : ''}</p>
+        <div className="seg">
+          <button className={mode === 'nada' ? 'on' : ''} onClick={() => setMode('nada')}>Sem prova</button>
+          <button className={mode === 'foto' ? 'on' : ''} onClick={() => { setMode('foto'); setTimeout(() => fileRef.current?.click(), 50); }}>Foto</button>
+          <button className={mode === 'assinatura' ? 'on' : ''} onClick={() => setMode('assinatura')}>Assinatura</button>
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={async e => { const fl = e.target.files?.[0]; if (fl) { const b = await compressImage(fl, 1200, 0.7); setPhoto(b); setPreview(URL.createObjectURL(b)); } e.target.value = ''; }} />
+        {mode === 'foto' && (preview ? <img src={preview} alt="Prova da entrega" style={{ borderRadius: 16, maxHeight: 260, objectFit: 'cover' }} /> : <button className="btn soft" onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> Tirar foto</button>)}
+        {mode === 'assinatura' && <SignaturePad onChange={setSig} />}
+        <Field label="Quem recebeu (opcional)"><input className="input" value={receiver} onChange={e => setReceiver(e.target.value)} placeholder="Próprio, porteiro, vizinha…" /></Field>
+        <button className="btn lime lg block" onClick={ok}><Icon name="check" /> Marcar como entregue</button>
+      </div>
+    </Sheet>
+  );
+}
+
+const REASONS = ['Cliente ausente', 'Endereço não encontrado', 'Recusou o pacote', 'Local fechado', 'Área de risco', 'Pacote danificado', 'Outro'];
+export function FailSheet({ d, open, onClose, onDone }: { d: Delivery | null; open: boolean; onClose: () => void; onDone?: () => void }) {
+  const [reason, setReason] = useState(REASONS[0]);
+  const [resched, setResched] = useState(true);
+  const [date, setDate] = useState(tomorrow());
+  const [note, setNote] = useState('');
+  useEffect(() => { if (open && d) { setReason(REASONS[0]); setResched(true); setDate(addDays(d.date > today() ? d.date : today(), 1)); setNote(''); } }, [open]);
+  if (!d) return null;
+  const ok = async () => {
+    const why = reason + (note.trim() ? `: ${note.trim()}` : '');
+    if (resched) await patch<Delivery>(d.id, { status: 'pendente', rescheduledFrom: d.date, date, failReason: why, seq: undefined, trip: undefined });
+    else await patch<Delivery>(d.id, { status: 'falhou', failReason: why, doneAt: new Date().toISOString(), doneBy: getSession()?.name });
+    toast(resched ? `Reagendada para ${date.split('-').reverse().slice(0, 2).join('/')}` : 'Marcada como não entregue', 'info');
+    onClose(); onDone?.();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Não foi possível entregar">
+      <div className="col">
+        <div className="row wrap">{REASONS.map(r => <button key={r} className={'chip ' + (reason === r ? 'lime' : 'gray')} style={{ padding: '8px 12px', border: 0 }} onClick={() => setReason(r)}>{r}</button>)}</div>
+        <Field label="Detalhe (opcional)"><input className="input" value={note} onChange={e => setNote(e.target.value)} /></Field>
+        <label className="row between"><span><b>Reagendar</b><br /><span className="small muted">Volta para a lista desse dia</span></span>
+          <input type="checkbox" checked={resched} onChange={e => setResched(e.target.checked)} style={{ width: 22, height: 22, accentColor: 'var(--brand)' }} /></label>
+        {resched && <Field label="Nova data"><input className="input" type="date" value={date} min={today()} onChange={e => setDate(e.target.value)} /></Field>}
+        <button className="btn purple lg block" onClick={ok}>{resched ? 'Reagendar entrega' : 'Marcar não entregue'}</button>
+      </div>
+    </Sheet>
+  );
+}

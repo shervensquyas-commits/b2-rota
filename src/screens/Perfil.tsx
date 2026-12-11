@@ -1,0 +1,335 @@
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
+import { Confirm, Field, NumInput, Seg, Sheet, Toggle, TopBar, avatarFor } from '../components/ui';
+import { AddressSearch } from '../components/AddressSearch';
+import { MapView } from '../components/MapView';
+import { type Data, type useRoute as UR, applyTheme, getTheme, go, saveSettings, toast, type Theme } from '../lib/store';
+import { db, getSession, patch, remove, save, wipeLocal, type AnyRec, type Settings, type Supplier, type Vehicle } from '../lib/db';
+import { CARS, FUEL_REGIONS, kmPerLFor } from '../lib/cars';
+import { brl, num, shortDate } from '../lib/format';
+import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
+import { syncLabel } from '../App';
+import { clearRegion, downloadRegion, offlineStatus, type OfflineStatus } from '../lib/mapOffline';
+import { askNotif, notifPermission } from '../lib/notify';
+import { downloadText } from './Entregas';
+
+export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
+  const sub = route.sub;
+  if (sub === 'carro') return <Wrap title="Carro e combustível"><CarroCfg data={data} /></Wrap>;
+  if (sub === 'ganhos') return <Wrap title="Ganhos"><GanhosCfg data={data} /></Wrap>;
+  if (sub === 'fornecedores') return <Wrap title="Fornecedores"><Fornecedores data={data} /></Wrap>;
+  if (sub === 'metas') return <Wrap title="Metas"><MetasCfg data={data} /></Wrap>;
+  if (sub === 'rota') return <Wrap title="Rota e ponto de partida"><RotaCfg data={data} /></Wrap>;
+  if (sub === 'mapa') return <Wrap title="Mapa offline"><MapaCfg /></Wrap>;
+  if (sub === 'dados') return <Wrap title="Dados e cópia de segurança"><Dados data={data} /></Wrap>;
+  return <Overview data={data} sync={sync} />;
+}
+
+function Wrap({ title, children }: { title: string; children: React.ReactNode }) {
+  return <><TopBar title={title} backTo="perfil" /><div className="page" style={{ maxWidth: 720 }}>{children}</div></>;
+}
+
+function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
+  const s = getSession()!;
+  const [theme, setTheme] = useState<Theme>(getTheme());
+  const [members, setMembers] = useState<{ display_name: string }[]>([]);
+  const [perm, setPerm] = useState(notifPermission());
+  const [out, setOut] = useState(false);
+  const [install, setInstall] = useState<any>(null);
+  useEffect(() => { teamMembers().then(setMembers); }, []);
+  useEffect(() => {
+    const f = (e: any) => { e.preventDefault(); setInstall(e); };
+    window.addEventListener('beforeinstallprompt', f);
+    return () => window.removeEventListener('beforeinstallprompt', f);
+  }, []);
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
+  const items: [string, string, string, string][] = [
+    ['perfil/carro', 'car', 'Carro e combustível', `${data.vehicle?.model || '—'} · ${brl(data.settings.fuelPrice)}/L`],
+    ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por entrega · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
+    ['perfil/fornecedores', 'tag', 'Fornecedores', `${data.suppliers.length} cadastrados`],
+    ['perfil/metas', 'target', 'Metas', `${brl(data.settings.goals.profitWeek)}/semana · ${brl(data.settings.goals.profitMonth)}/mês`],
+    ['perfil/rota', 'route', 'Rota e ponto de partida', data.settings.base?.label || 'Base não definida'],
+    ['perfil/mapa', 'download', 'Mapa offline', 'Três Lagoas para usar sem internet'],
+    ['carro', 'wrench', 'Checklist e danos do carro', ''],
+    ['perfil/dados', 'layers', 'Dados e cópia de segurança', 'Exportar, importar, limpar'],
+  ];
+  return (
+    <>
+      <TopBar title="Perfil" noBack />
+      <div className="page" style={{ maxWidth: 760 }}>
+        <div className="card">
+          <div className="row">
+            <img className="avatar" src={avatarFor(s.name)} alt="" style={{ width: 64, height: 64, borderColor: 'var(--brand-100)' }} />
+            <div className="grow">
+              <h2>{s.name}</h2>
+              <p className="small muted">{s.email || (s.mode === 'local' ? 'Só neste aparelho' : '')}</p>
+              <span className="chip purple" style={{ marginTop: 4 }}><Icon name={s.mode === 'cloud' ? 'cloudCheck' : 'lock'} size={12} /> {syncLabel(sync)}</span>
+            </div>
+            {s.mode === 'cloud' && <button className="iconbtn" aria-label="Sincronizar agora" onClick={() => { void syncNow(); toast('A sincronizar…', 'info'); }}><Icon name="refresh" /></button>}
+          </div>
+          {s.mode === 'cloud' && (
+            <div className="callout info" style={{ marginTop: 12 }}>
+              <Icon name="users" />
+              <div className="grow">
+                <p><b>Equipe:</b> {s.teamName} · {members.map(m => m.display_name).join(' e ') || '…'}</p>
+                <p className="small">Código de convite: <b style={{ letterSpacing: '.18em', fontSize: '1.05rem' }}>{s.inviteCode}</b></p>
+              </div>
+              <button className="btn soft sm" onClick={async () => { try { await navigator.clipboard.writeText(s.inviteCode || ''); toast('Código copiado'); } catch { toast(s.inviteCode || '', 'info'); } }}>Copiar</button>
+            </div>
+          )}
+          {s.mode === 'local' && cloudReady && <p className="small muted" style={{ marginTop: 10 }}>Para partilhar com a sua irmã, saia e entre com uma conta. Antes, exporte os dados em “Dados” para os importar depois.</p>}
+        </div>
+
+        {!standalone && (
+          <div className="card row">
+            <span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="download" /></span>
+            <div className="grow"><h3>Instalar o app</h3><p className="small muted">{install ? 'Fica com ícone no ecrã e abre sem o navegador.' : /iphone|ipad/i.test(navigator.userAgent) ? 'No Safari: Partilhar → “Adicionar ao ecrã principal”.' : 'No Chrome: menu ⋮ → “Instalar app”.'}</p></div>
+            {install && <button className="btn lime sm" onClick={async () => { install.prompt(); await install.userChoice; setInstall(null); }}>Instalar</button>}
+          </div>
+        )}
+
+        <div className="card pad0">
+          <div className="list">
+            {items.map(([k, i, t, sub]) => (
+              <a key={k} className="li" href={'#' + k}>
+                <span className="badge-ic"><Icon name={i} size={18} /></span>
+                <span className="col grow" style={{ gap: 0 }}><span className="t">{t}</span>{sub && <span className="s">{sub}</span>}</span>
+                <Icon name="right" size={18} />
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div className="card col">
+          <div className="row between"><span><b>Tema</b></span></div>
+          <Seg value={theme} onChange={t => { setTheme(t); applyTheme(t); }} options={[['auto', 'Automático'], ['claro', 'Claro'], ['escuro', 'Escuro']]} />
+          <div className="row between" style={{ marginTop: 6 }}>
+            <span><b>Notificações</b><br /><span className="small muted">Lembretes do plano e da revisão</span></span>
+            {perm === 'granted' ? <span className="chip good">Ativas</span> : perm === 'unsupported' ? <span className="chip gray">Indisponível</span> : <button className="btn soft sm" onClick={async () => setPerm(await askNotif() as any)}>Ativar</button>}
+          </div>
+          <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await db.meta.delete('welcome:' + s.name); location.reload(); }}><Icon name="play" size={16} /> Ver de novo a apresentação do B2-Bot</button>
+        </div>
+
+        <button className="btn danger" onClick={() => setOut(true)}><Icon name="logout" size={18} /> Sair</button>
+        <p className="tiny muted" style={{ textAlign: 'center' }}>B2 Rota · feito para a Bárbara e a Beatriz · Três Lagoas/MS</p>
+      </div>
+      <Confirm open={out} onClose={() => setOut(false)} title="Sair da conta?" text={s.mode === 'local' ? 'Os dados continuam guardados neste aparelho.' : `Os dados ficam guardados na nuvem.${(sync?.pending || 0) > 0 ? ` Atenção: ${sync!.pending} alteração(ões) ainda por enviar.` : ''}`} ok="Sair" danger onOk={async () => { await signOut(); }} />
+    </>
+  );
+}
+
+function CarroCfg({ data }: { data: Data }) {
+  const v = data.vehicle;
+  const s = data.settings;
+  const [f, setF] = useState({ model: v?.model || '', fuel: v?.fuel || 'etanol', kmPerL: v?.kmPerL as number | undefined, plate: v?.plate || '', year: v?.year || '', odometer: v?.odometer as number | undefined });
+  const [price, setPrice] = useState<number | undefined>(s.fuelPrice);
+  const [region, setRegion] = useState(s.fuelRegion);
+  const [maint, setMaint] = useState<number | undefined>(s.maintPerKm);
+  const ref = FUEL_REGIONS.find(r => r.city === region);
+  const ok = async () => {
+    if (!f.kmPerL || !price) return toast('Preencha consumo e preço.', 'err');
+    await save<Vehicle>({ ...(v || {}), id: v?.id || 'vehicle:' + getSession()?.teamId, kind: 'vehicle', ...f, kmPerL: f.kmPerL, plate: f.plate.toUpperCase() } as any);
+    await saveSettings(s, { fuelPrice: price, fuelRegion: region, maintPerKm: maint ?? 0.25 });
+    toast('Guardado'); go('perfil');
+  };
+  return (
+    <div className="col">
+      <div className="card col">
+        <Field label="Modelo"><input className="input" list="cars2" value={f.model} onChange={e => { const k = kmPerLFor(e.target.value, f.fuel as any); setF({ ...f, model: e.target.value, kmPerL: k ?? f.kmPerL }); }} /><datalist id="cars2">{CARS.map(c => <option key={c.name} value={c.name} />)}</datalist></Field>
+        <div className="form-grid">
+          <Field className="s3" label="Combustível"><select className="input" value={f.fuel} onChange={e => setF({ ...f, fuel: e.target.value as any, kmPerL: kmPerLFor(f.model, e.target.value as any) ?? f.kmPerL })}><option value="etanol">Etanol</option><option value="gasolina">Gasolina</option><option value="flex">Flex</option><option value="diesel">Diesel</option></select></Field>
+          <Field className="s3" label="Consumo (cidade)"><NumInput value={f.kmPerL} onChange={x => setF({ ...f, kmPerL: x })} suffix="km/L" decimals={1} /></Field>
+          <Field className="s2" label="Placa"><input className="input" value={f.plate} onChange={e => setF({ ...f, plate: e.target.value })} /></Field>
+          <Field className="s2" label="Ano"><input className="input" value={f.year} onChange={e => setF({ ...f, year: e.target.value })} /></Field>
+          <Field className="s2" label="Km atual"><NumInput value={f.odometer} onChange={x => setF({ ...f, odometer: x })} decimals={0} /></Field>
+        </div>
+      </div>
+      <div className="card col">
+        <Field label="Cidade de referência"><select className="input" value={region} onChange={e => setRegion(e.target.value)}>{FUEL_REGIONS.map(r => <option key={r.city}>{r.city}</option>)}</select></Field>
+        <Field label="Preço pago por litro" hint={ref ? `Gasolina em ${ref.city}: ${brl(ref.price)} (${ref.ref}). Ao lançar um abastecimento com litros, o app sugere o preço real.` : undefined}><NumInput value={price} onChange={setPrice} prefix="R$" suffix="/L" /></Field>
+        <Field label="Reserva de manutenção"><NumInput value={maint} onChange={setMaint} prefix="R$" suffix="/km" /></Field>
+        {price && f.kmPerL && <p className="small">Custo por km: <b>{brl(price / f.kmPerL + (maint || 0))}</b></p>}
+      </div>
+      <button className="btn lime lg block" onClick={ok}>Guardar</button>
+    </div>
+  );
+}
+
+function GanhosCfg({ data }: { data: Data }) {
+  const s = data.settings;
+  const [pay, setPay] = useState<number | undefined>(s.payDefault);
+  const [split, setSplit] = useState(s.splitMode);
+  const [minH, setMinH] = useState<number | undefined>(s.minPerHour);
+  return (
+    <div className="col">
+      <div className="card col">
+        <Field label="Valor padrão por entrega" hint="Para entregas sem fornecedor. Cada fornecedor pode ter o seu valor."><NumInput value={pay} onChange={setPay} prefix="R$" /></Field>
+        <div className="field"><span className="lbl">Como dividir o lucro entre as duas</span><Seg value={split} onChange={setSplit} options={[['entregas', 'Pelas entregas de cada uma'], ['metade', 'Meio a meio']]} /></div>
+        <Field label="Mínimo que compensa por hora" hint="Usado no “Vale a pena?”."><NumInput value={minH} onChange={setMinH} prefix="R$" suffix="/h" /></Field>
+      </div>
+      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { payDefault: pay || 3, splitMode: split, minPerHour: minH || 0 }); toast('Guardado'); go('perfil'); }}>Guardar</button>
+    </div>
+  );
+}
+
+function Fornecedores({ data }: { data: Data }) {
+  const [edit, setEdit] = useState<Supplier | 'new' | null>(null);
+  const [name, setName] = useState(''); const [pay, setPay] = useState<number | undefined>(); const [color, setColor] = useState('#6b21d6');
+  const [del, setDel] = useState(false);
+  useEffect(() => { if (edit && edit !== 'new') { setName(edit.name); setPay(edit.pay); setColor(edit.color); } else if (edit) { setName(''); setPay(data.settings.payDefault); setColor('#6b21d6'); } }, [edit]);
+  const count = (id: string) => data.deliveries.filter(d => d.supplierId === id).length;
+  return (
+    <div className="col">
+      <div className="card pad0">
+        <div className="list">
+          {data.suppliers.length === 0 && <p className="muted small" style={{ padding: 16 }}>Nenhum fornecedor. Todas as entregas usam o valor padrão de {brl(data.settings.payDefault)}.</p>}
+          {data.suppliers.map(s => (
+            <button key={s.id} className="li" onClick={() => setEdit(s)}>
+              <span className="badge-ic" style={{ background: s.color + '22', color: s.color }}><Icon name="tag" size={18} /></span>
+              <span className="col grow" style={{ gap: 0 }}><span className="t">{s.name}</span><span className="s">{count(s.id)} entregas</span></span>
+              <b className="num">{brl(s.pay)}</b><Icon name="right" size={18} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <button className="btn lime block" onClick={() => setEdit('new')}><Icon name="plus" size={18} /> Novo fornecedor</button>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit === 'new' ? 'Novo fornecedor' : 'Fornecedor'}>
+        <div className="col">
+          <Field label="Nome"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Shopee, TikTok Shop…" /></Field>
+          <div className="form-grid">
+            <Field className="s4" label="Valor por entrega"><NumInput value={pay} onChange={setPay} prefix="R$" /></Field>
+            <Field className="s2" label="Cor"><input className="input" type="color" value={color} onChange={e => setColor(e.target.value)} style={{ padding: 6 }} /></Field>
+          </div>
+          <button className="btn lime lg block" onClick={async () => { if (!name.trim()) return; await save<Supplier>({ ...(edit !== 'new' && edit ? edit : {}), kind: 'supplier', name: name.trim(), pay: pay || 0, color } as any); toast('Guardado'); setEdit(null); }}>Guardar</button>
+          {edit && edit !== 'new' && <button className="btn danger" onClick={() => setDel(true)}>Apagar</button>}
+        </div>
+      </Sheet>
+      <Confirm open={del} onClose={() => setDel(false)} title="Apagar fornecedor?" text="As entregas dele passam a usar o valor padrão." ok="Apagar" danger onOk={async () => { if (edit && edit !== 'new') { await remove(edit.id); setEdit(null); } }} />
+    </div>
+  );
+}
+
+function MetasCfg({ data }: { data: Data }) {
+  const s = data.settings;
+  const [g, setG] = useState({ ...s.goals });
+  const [hours, setHours] = useState<number | undefined>(s.hoursPerDay);
+  const [days, setDays] = useState<number | undefined>(s.daysPerWeek);
+  const F = (k: keyof typeof g, l: string, money = true) => <Field className="s2" label={l}><NumInput value={g[k]} onChange={v => setG({ ...g, [k]: v || 0 })} prefix={money ? 'R$' : undefined} decimals={0} /></Field>;
+  return (
+    <div className="col">
+      <div className="card col"><h3>Lucro</h3><div className="form-grid">{F('profitDay', 'Por dia')}{F('profitWeek', 'Por semana')}{F('profitMonth', 'Por mês')}</div></div>
+      <div className="card col"><h3>Entregas</h3><div className="form-grid">{F('delDay', 'Por dia', false)}{F('delWeek', 'Por semana', false)}{F('delMonth', 'Por mês', false)}</div></div>
+      <div className="card col"><h3>Teto de gastos</h3><p className="small muted">Combustível + manutenção + extras + perdas. O app avisa quando passar.</p><div className="form-grid"><Field className="s3" label="Por semana"><NumInput value={g.spendWeek} onChange={v => setG({ ...g, spendWeek: v || 0 })} prefix="R$" decimals={0} /></Field><Field className="s3" label="Por mês"><NumInput value={g.spendMonth} onChange={v => setG({ ...g, spendMonth: v || 0 })} prefix="R$" decimals={0} /></Field></div></div>
+      <div className="card col"><h3>Rotina</h3><div className="form-grid"><Field className="s3" label="Horas por dia"><NumInput value={hours} onChange={setHours} suffix="h" decimals={1} /></Field><Field className="s3" label="Dias por semana"><NumInput value={days} onChange={setDays} decimals={0} /></Field></div></div>
+      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { goals: g, hoursPerDay: hours || 8, daysPerWeek: days || 6 }); toast('Metas guardadas 🎯'); go('perfil'); }}>Guardar metas</button>
+    </div>
+  );
+}
+
+function RotaCfg({ data }: { data: Data }) {
+  const s = data.settings;
+  const [base, setBase] = useState(s.base);
+  const [ret, setRet] = useState(s.endAtBase);
+  const [cap, setCap] = useState<number | undefined>(s.tripCapacity);
+  const [speed, setSpeed] = useState<number | undefined>(s.speedKmh);
+  const [stop, setStop] = useState<number | undefined>(s.stopMin);
+  const [detour, setDetour] = useState<number | undefined>(s.detour);
+  return (
+    <div className="col">
+      <div className="card col">
+        <h3>Ponto de partida (base)</h3>
+        <AddressSearch onPick={h => Number.isFinite(h.lat) && setBase({ lat: h.lat, lng: h.lng, label: [h.label, h.district].filter(Boolean).join(' · ') })} placeholder="Morada da base ou CEP" />
+        <MapView pins={base ? [{ id: 'b', ...base, label: 'B', cls: 'base' }] : []} fitKey={base ? base.lat + ',' + base.lng : 'x'} onPick={p => setBase({ ...p, label: 'Ponto marcado no mapa' })} />
+        <p className="hint">Também pode tocar no mapa para marcar.</p>
+        {base && <p className="small"><b>Base:</b> {base.label}</p>}
+        <label className="row between"><span>Voltar à base no fim</span><Toggle checked={ret} onChange={setRet} /></label>
+      </div>
+      <div className="card col">
+        <div className="form-grid">
+          <Field className="s3" label="Pacotes por viagem"><NumInput value={cap} onChange={setCap} decimals={0} /></Field>
+          <Field className="s3" label="Minutos por paragem"><NumInput value={stop} onChange={setStop} decimals={1} suffix="min" /></Field>
+          <Field className="s3" label="Velocidade média" hint="Só sem internet"><NumInput value={speed} onChange={setSpeed} decimals={0} suffix="km/h" /></Field>
+          <Field className="s3" label="Fator de desvio" hint="Linha reta × fator, sem internet"><NumInput value={detour} onChange={setDetour} decimals={2} /></Field>
+        </div>
+      </div>
+      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { base, endAtBase: ret, tripCapacity: cap || 40, speedKmh: speed || 28, stopMin: stop ?? 4, detour: detour || 1.3 }); toast('Guardado'); go('perfil'); }}>Guardar</button>
+    </div>
+  );
+}
+
+function MapaCfg() {
+  const [st, setSt] = useState<OfflineStatus | null>(null);
+  const [prog, setProg] = useState<[number, number] | null>(null);
+  const ctl = useRef<AbortController | null>(null);
+  useEffect(() => { offlineStatus().then(setSt); }, []);
+  const start = async () => {
+    if (!navigator.onLine) return toast('Precisa de internet para baixar (de preferência Wi-Fi).', 'err');
+    ctl.current = new AbortController();
+    setProg([0, 1]);
+    try {
+      const r = await downloadRegion((a, b) => setProg([a, b]), ctl.current.signal);
+      setSt(r); toast(r.failed ? `Mapa baixado (${r.failed} partes falharam, tente de novo)` : 'Mapa de Três Lagoas pronto para usar offline 🗺️', r.failed ? 'info' : 'ok');
+    } catch (e: any) { if (e?.name !== 'AbortError') toast(e.message || 'Falhou o download', 'err'); }
+    finally { setProg(null); }
+  };
+  return (
+    <div className="col">
+      <div className="card col">
+        <div className="row"><span className="badge-ic"><Icon name="layers" /></span><div className="grow"><h3>Três Lagoas e arredores</h3><p className="small muted">Ruas, nomes e números de toda a cidade. Uns poucos MB.</p></div></div>
+        {st ? <div className="callout good"><Icon name="checkCircle" /><p>Baixado em {shortDate(st.at.slice(0, 10))} · {st.tiles} partes{st.bytes ? ` · ${num(st.bytes / 1048576)} MB` : ''}. O mapa já abre sem internet.</p></div>
+          : <div className="callout warn"><Icon name="wifiOff" /><p>Ainda não baixado. Sem internet o mapa fica em branco (a lista e a rota continuam a funcionar).</p></div>}
+        {prog ? (
+          <>
+            <div className="bar"><i style={{ width: `${(prog[0] / prog[1]) * 100}%` }} /></div>
+            <p className="small muted">{prog[0]} de {prog[1]}…</p>
+            <button className="btn line" onClick={() => ctl.current?.abort()}>Cancelar</button>
+          </>
+        ) : (
+          <button className="btn lime lg block" onClick={start}><Icon name="download" /> {st ? 'Atualizar mapa' : 'Baixar mapa de Três Lagoas'}</button>
+        )}
+        {st && !prog && <button className="btn ghost sm" onClick={async () => { await clearRegion(); setSt(null); toast('Mapa offline removido', 'info'); }}>Remover mapa do aparelho</button>}
+      </div>
+      <div className="card"><p className="small muted">Dica: otimize a rota do dia ainda com internet. O desenho pelas ruas fica guardado e funciona offline. Sem internet o app ainda ordena as entregas, por estimativa.</p></div>
+    </div>
+  );
+}
+
+function Dados({ data }: { data: Data }) {
+  const [wipe, setWipe] = useState(false);
+  const exportAll = async () => {
+    const recs = (await db.recs.toArray()).filter(r => !r.deleted);
+    downloadText(`b2rota-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'b2-rota', version: 1, at: new Date().toISOString(), recs }, null, 1), 'application/json');
+  };
+  const importAll = async (f?: File) => {
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      const recs: AnyRec[] = j.recs || [];
+      const tid = getSession()?.teamId || 'local';
+      let n = 0;
+      for (const r of recs) {
+        if (!r.kind) continue;
+        const id = r.kind === 'settings' ? 'settings:' + tid : r.kind === 'vehicle' && String(r.id).startsWith('vehicle:') ? 'vehicle:' + tid : r.id;
+        const existing = await db.recs.get(id);
+        if (existing && existing.updated_at >= r.updated_at) continue;
+        await save({ ...(r as any), id }); n++;
+      }
+      toast(`${n} registos importados`);
+    } catch { toast('Ficheiro inválido', 'err'); }
+  };
+  return (
+    <div className="col">
+      <div className="card col">
+        <p className="muted small">{data.deliveries.length} entregas · {data.expenses.length} despesas · {data.bills.length} contas guardadas.</p>
+        <button className="btn soft" onClick={exportAll}><Icon name="download" size={18} /> Exportar cópia (JSON)</button>
+        <label className="btn soft" style={{ cursor: 'pointer' }}><Icon name="upload" size={18} /> Importar cópia<input type="file" accept="application/json,.json" hidden onChange={e => importAll(e.target.files?.[0])} /></label>
+        <p className="hint">Com conta na nuvem os dados já ficam guardados e partilhados. A cópia serve para passar do modo “só neste aparelho” para a conta.</p>
+      </div>
+      <button className="btn danger" onClick={() => setWipe(true)}><Icon name="trash" size={18} /> Limpar dados deste aparelho</button>
+      <Confirm open={wipe} onClose={() => setWipe(false)} title="Limpar este aparelho?" text={getSession()?.mode === 'cloud' ? 'Apaga a cópia local. Os dados na nuvem ficam e voltam ao entrar de novo.' : 'ATENÇÃO: sem conta na nuvem, isto apaga tudo para sempre. Exporte uma cópia antes.'} ok="Limpar" danger onOk={async () => { await wipeLocal(); await signOut(); location.reload(); }} />
+    </div>
+  );
+}
+
+export const _p = patch;
+export type _S = Settings;
