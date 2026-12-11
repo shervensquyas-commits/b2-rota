@@ -17,3 +17,13 @@ export async function POST(req: Request) {
     return json({ error: msg.includes('no_ai_credentials') ? 'IA não configurada' : 'falha' }, msg.includes('no_ai_credentials') ? 503 : 500);
   }
 }
+
+// verificação rápida de saúde da IA (usada no diagnóstico do app)
+export async function GET() {
+  try {
+    const t = await complete('Responda apenas: ok', [{ role: 'user', content: 'ping' }], 5);
+    return json({ ai: true, reply: t.slice(0, 20) });
+  } catch (e: any) {
+    return json({ ai: false, error: String(e?.message || e).slice(0, 160) }, 200);
+  }
+}
