@@ -36,7 +36,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const [perm, setPerm] = useState(notifPermission());
   const [out, setOut] = useState(false);
   const [install, setInstall] = useState<any>(null);
-  const [tut, setTut] = useState(false);
+  const [tut, setTut] = useState<false | 'curto' | 'longo'>(false);
   useEffect(() => { teamMembers().then(setMembers); }, []);
   useEffect(() => {
     const f = (e: any) => { e.preventDefault(); setInstall(e); };
@@ -109,7 +109,8 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
             {perm === 'granted' ? <span className="chip good">Ativas</span> : perm === 'unsupported' ? <span className="chip gray">Indisponível</span> : <button className="btn soft sm" onClick={async () => setPerm(await askNotif() as any)}>Ativar</button>}
           </div>
           <div className="row wrap">
-            <button className="btn soft sm" onClick={() => setTut(true)}><Icon name="play" size={16} /> Tutorial do app (1 min)</button>
+            <button className="btn soft sm" onClick={() => setTut('curto')}><Icon name="play" size={16} /> Tutorial rápido</button>
+            <button className="btn soft sm" onClick={() => setTut('longo')}><Icon name="play" size={16} /> Tutorial completo</button>
             <button className="btn ghost sm" onClick={async () => { await db.meta.delete('welcome:' + s.name); location.reload(); }}>Ver de novo a apresentação do B2-Bot</button>
           </div>
         </div>
@@ -117,8 +118,8 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
         <button className="btn danger" onClick={() => setOut(true)}><Icon name="logout" size={18} /> Sair</button>
         <p className="tiny muted" style={{ textAlign: 'center' }}>B2 Rota · feito para a Bárbara e a Beatriz · Três Lagoas/MS</p>
       </div>
-      <Sheet open={tut} onClose={() => setTut(false)} title="Como usar o B2 Rota" wide>
-        <video src="/media/tutorial-b2-rota.mp4" controls autoPlay playsInline preload="metadata" style={{ width: '100%', borderRadius: 16, background: '#000', maxHeight: '70dvh' }} />
+      <Sheet open={!!tut} onClose={() => setTut(false)} title="Como usar o B2 Rota" wide>
+        <video key={String(tut)} src={tut === 'longo' ? '/media/tutorial-longo-b2-rota.mp4' : '/media/tutorial-b2-rota.mp4'} controls autoPlay playsInline preload="metadata" style={{ width: '100%', borderRadius: 16, background: '#000', maxHeight: '70dvh' }} />
       </Sheet>
       <Confirm open={out} onClose={() => setOut(false)} title="Sair da conta?" text={s.mode === 'local' ? 'Os dados continuam guardados neste aparelho.' : `Os dados ficam guardados na nuvem.${(sync?.pending || 0) > 0 ? ` Atenção: ${sync!.pending} alteração(ões) ainda por enviar.` : ''}`} ok="Sair" danger onOk={async () => { await signOut(); }} />
     </>
