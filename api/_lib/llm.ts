@@ -3,7 +3,7 @@
 type Part = { type: 'text'; text: string } | { type: 'image'; mime: string; data: string };
 export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
 
-export async function complete(system: string, messages: Msg[], maxTokens = 900): Promise<string> {
+export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request): Promise<string> {
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -24,7 +24,7 @@ export async function complete(system: string, messages: Msg[], maxTokens = 900)
     const j: any = await r.json();
     return (j.content || []).map((c: any) => c.text || '').join('');
   }
-  const token = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
+  const token = process.env.AI_GATEWAY_API_KEY || req?.headers.get('x-vercel-oidc-token') || process.env.VERCEL_OIDC_TOKEN;
   if (!token) throw new Error('no_ai_credentials');
   const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
     method: 'POST',

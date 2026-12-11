@@ -13,7 +13,7 @@ export async function POST(req: Request) {
     const text = await complete(SYSTEM, [{ role: 'user', content: [
       { type: 'image', mime: /^image\/(jpeg|png|webp)$/.test(mime) ? mime : 'image/jpeg', data: image },
       { type: 'text', text: 'Extraia os dados do destinatário desta etiqueta.' },
-    ] }], 600);
+    ] }], 600, req);
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return json({ error: 'sem dados' }, 422);
     return json(JSON.parse(m[0]));

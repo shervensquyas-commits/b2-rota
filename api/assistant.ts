@@ -10,7 +10,7 @@ export async function POST(req: Request) {
       .map((m: any) => ({ role: m.role, content: m.content.slice(0, 2000) }));
     if (!history.length || history[history.length - 1].role !== 'user') return json({ error: 'sem pergunta' }, 400);
     const ctx = typeof body.context === 'string' ? body.context.slice(0, 2000) : '';
-    const text = await complete(KB_PROMPT + (ctx ? `\n\nNúmeros atuais delas (use se ajudar):\n${ctx}` : ''), history, 500);
+    const text = await complete(KB_PROMPT + (ctx ? `\n\nNúmeros atuais delas (use se ajudar):\n${ctx}` : ''), history, 500, req);
     return json({ text: text.trim() });
   } catch (e: any) {
     const msg = String(e?.message || e);
@@ -19,9 +19,9 @@ export async function POST(req: Request) {
 }
 
 // verificação rápida de saúde da IA (usada no diagnóstico do app)
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const t = await complete('Responda apenas: ok', [{ role: 'user', content: 'ping' }], 5);
+    const t = await complete('Responda apenas: ok', [{ role: 'user', content: 'ping' }], 5, req);
     return json({ ai: true, reply: t.slice(0, 20) });
   } catch (e: any) {
     return json({ ai: false, error: String(e?.message || e).slice(0, 160) }, 200);
