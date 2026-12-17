@@ -2,7 +2,7 @@ import Dexie, { type Table } from 'dexie';
 
 export type Kind =
   | 'settings' | 'vehicle' | 'supplier' | 'delivery' | 'shift' | 'expense'
-  | 'bill' | 'damage' | 'checklist' | 'plan' | 'profile';
+  | 'bill' | 'damage' | 'checklist' | 'plan' | 'profile' | 'routestop';
 
 export interface Base {
   id: string;
@@ -65,6 +65,9 @@ export type DamageType = 'pneu' | 'arranhao' | 'amassado' | 'vidro' | 'farol' | 
 export interface Damage extends Base { kind: 'damage'; type: DamageType; note: string; cost: number; status: 'aberto' | 'resolvido'; date: string; p: [number, number, number]; n: [number, number, number] }
 export interface Checklist extends Base { kind: 'checklist'; date: string; by: string; items: Record<string, boolean>; note: string }
 export interface Profile extends Base { kind: 'profile'; name: string; photo: string }
+export type StopType = 'abastecer' | 'comer' | 'livre';
+/** Paragem na rota (não é entrega): abastecer, comer, paragem livre. Fica logo depois da entrega `afterId` (vazio = antes da primeira). */
+export interface RouteStop extends Base { kind: 'routestop'; date: string; type: StopType; afterId: string; durMin: number; note: string; doneAt?: string; doneBy?: string }
 export interface Plan extends Base { kind: 'plan'; date: string; count: number; startTime: string; notes: string }
 
 export interface Goals {
@@ -98,7 +101,7 @@ export interface Settings extends Base {
   payMonthDay?: number;
 }
 
-export type AnyRec = Profile | Delivery | Supplier | Vehicle | Shift | Expense | Bill | Damage | Checklist | Plan | Settings;
+export type AnyRec = RouteStop | Profile | Delivery | Supplier | Vehicle | Shift | Expense | Bill | Damage | Checklist | Plan | Settings;
 
 export interface Outbox { id: string; at: number }
 export interface Meta { key: string; value: any }

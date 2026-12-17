@@ -10,12 +10,14 @@ Regras: o endereço costuma vir como "Rua X, 123 / Bairro"; separe rua, número 
 
 export async function POST(req: Request) {
   try {
-    const { images } = await req.json();
+    const { images, page, pages } = await req.json();
     if (!Array.isArray(images) || !images.length || images.length > 6) return json({ error: 'envie de 1 a 6 fotos' }, 400);
     const parts: any[] = images.filter((i: any) => typeof i?.data === 'string' && i.data.length < 7_000_000)
       .map((i: any) => ({ type: 'image', mime: /^image\/(jpeg|png|webp)$/.test(i.mime) ? i.mime : 'image/jpeg', data: i.data }));
-    parts.push({ type: 'text', text: `São ${parts.length} página(s) da mesma lista. Extraia todas as entregas de todas as páginas.` });
-    const text = await complete(SYSTEM, [{ role: 'user', content: parts }], 8000, req);
+    parts.push({ type: 'text', text: page && pages
+      ? `Esta é a página ${page} de ${pages} da mesma lista (as páginas continuam a numeração). Extraia TODAS as linhas desta página, da primeira à última, mesmo as que estão perto do rodapé ou meio cortadas.`
+      : `São ${parts.length} página(s) da mesma lista. Extraia todas as entregas de todas as páginas.` });
+    const text = await complete(SYSTEM, [{ role: 'user', content: parts }], 12000, req);
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return json({ error: 'sem dados' }, 422);
     return json(JSON.parse(m[0]));

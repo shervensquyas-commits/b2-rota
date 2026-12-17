@@ -6,6 +6,8 @@ import { toast } from '../lib/store';
 import { getSession, type Delivery, type Place } from '../lib/db';
 import { dayLabel, dur, num } from '../lib/format';
 import { clock } from '../lib/learn';
+import { STOP_TYPES } from './RouteEdit';
+import type { RouteStop } from '../lib/db';
 
 // ---- formato do link partilhado ------------------------------------------
 // Tudo vai dentro do próprio link (#ver-rota/…), comprimido: quem recebe vê o mapa
@@ -45,9 +47,10 @@ interface Props {
   cache: { source: string; trips: { km: number; min: number }[] } | null;
   etaOf: (d: Delivery) => { at: string; min: number } | null;
   startMs: number | null; totalMin: number; base: Place | null;
+  stops?: { stop: RouteStop; before: number }[];
 }
 
-export function ShareRouteSheet({ open, onClose, date, ordered, cache, etaOf, startMs, totalMin, base }: Props) {
+export function ShareRouteSheet({ open, onClose, date, ordered, cache, etaOf, startMs, totalMin, base, stops = [] }: Props) {
   const [link, setLink] = useState('');
   const [text, setText] = useState('');
   useEffect(() => {
@@ -73,7 +76,12 @@ export function ShareRouteSheet({ open, onClose, date, ordered, cache, etaOf, st
         `${ordered.length} entregas · ${num(km)} km · ≈ ${dur(totalMin)}${trips > 1 ? ` · ${trips} viagens` : ''}`,
         `Saída ${clock(0, start)} → fim ≈ ${clock(totalMin, start)}`,
         '',
-        ...ordered.map((d, i) => { const e = etaOf(d); return `${i + 1}. ${e ? e.at + ' ' : ''}${addrLine(d)}${d.customer ? ` — ${d.customer}` : ''}`; }),
+        ...ordered.flatMap((d, i) => {
+          const e = etaOf(d);
+          const before = stops.filter(x => x.before === i).map(x => `   ${STOP_TYPES[x.stop.type].emoji} ${STOP_TYPES[x.stop.type].label} (${x.stop.durMin} min)${x.stop.note ? ' · ' + x.stop.note : ''}`);
+          return [...before, `${i + 1}. ${e ? e.at + ' ' : ''}${addrLine(d)}${d.customer ? ` — ${d.customer}` : ''}`];
+        }),
+        ...stops.filter(x => x.before >= ordered.length).map(x => `   ${STOP_TYPES[x.stop.type].emoji} ${STOP_TYPES[x.stop.type].label} (${x.stop.durMin} min)`),
         '',
         `🗺️ Ver no mapa: ${url}`,
       ];

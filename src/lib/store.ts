@@ -1,19 +1,20 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type Settings, type Shift, type Supplier, type Vehicle } from './db';
+import { db, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type RouteStop, type Settings, type Shift, type Supplier, type Vehicle } from './db';
 import { defaultSettings, type Ctx } from './calc';
 
 export interface Data extends Ctx {
   ready: boolean;
   checklists: Checklist[];
   plans: Plan[];
+  routeStops: RouteStop[];
   profiles: Profile[];
   vehicles: Vehicle[];
 }
 
 const EMPTY: Data = {
   ready: false, settings: defaultSettings('local') as Settings, vehicle: null, vehicles: [], suppliers: [], deliveries: [],
-  shifts: [], expenses: [], bills: [], damages: [], checklists: [], plans: [], profiles: [],
+  shifts: [], expenses: [], bills: [], damages: [], checklists: [], plans: [], routeStops: [], profiles: [],
 };
 
 export function useData(): Data {
@@ -42,6 +43,7 @@ export function useData(): Data {
     damages: (by.damage || []) as Damage[],
     checklists: ((by.checklist || []) as Checklist[]).sort((a, b) => b.date.localeCompare(a.date)),
     plans: (by.plan || []) as Plan[],
+    routeStops: (by.routestop || []) as RouteStop[],
     profiles: setPhotos((by.profile || []) as Profile[]),
   };
 }

@@ -3,22 +3,51 @@ import { blobToBase64 } from './label';
 
 export interface ManifestRow {
   n: number; tracking: string; customer: string; shipper: string; weight: number;
-  street: string; number: string; complement: string; district: string; city: string; type: string;
+  street: string; number: string; complement: string; district: string; city: string; type: string; page?: number;
 }
-export interface Manifest { date: string; carrier: string; driver: string; total: number; rows: ManifestRow[]; source: 'ia' | 'ocr' }
+export interface Manifest { date: string; carrier: string; driver: string; total: number; rows: ManifestRow[]; source: 'ia' | 'ocr'; failedPages?: number[] }
 
 export async function readManifest(imgs: Blob[], onStage?: (s: string) => void): Promise<Manifest> {
   if (navigator.onLine) {
     try {
-      onStage?.(`A ler ${imgs.length} página(s) com IA…`);
-      const images = await Promise.all(imgs.map(async b => ({ mime: b.type || 'image/jpeg', data: await blobToBase64(b) })));
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 70000);
-      const r = await fetch('/api/manifest', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images }) });
-      clearTimeout(t);
-      if (r.ok) {
-        const j = await r.json();
-        const rows = (j.rows || []).map(clean).filter((x: ManifestRow) => x.street || x.tracking);
-        if (rows.length) return { date: normDate(j.date), carrier: j.carrier || '', driver: j.driver || '', total: Number(j.total) || 0, rows, source: 'ia' };
+      // uma página por pedido (em paralelo, 3 de cada vez): cada folha fica com a resposta inteira
+      // só para si, sem cortar linhas no fim, e as páginas seguintes continuam a numeração.
+      const results: (any | null)[] = new Array(imgs.length).fill(null);
+      let done = 0;
+      onStage?.(`A ler ${imgs.length} ${imgs.length === 1 ? 'página' : 'páginas'} com IA…`);
+      const one = async (i: number) => {
+        const data = await blobToBase64(imgs[i]);
+        for (let tries = 0; tries < 2 && !results[i]; tries++) {
+          try {
+            const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 75000);
+            const r = await fetch('/api/manifest', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: [{ mime: imgs[i].type || 'image/jpeg', data }], page: i + 1, pages: imgs.length }) });
+            clearTimeout(t);
+            if (r.ok) results[i] = await r.json();
+          } catch { /* tenta outra vez */ }
+        }
+        done++; onStage?.(`A ler com IA… ${done} de ${imgs.length}`);
+      };
+      const queue = imgs.map((_, i) => i);
+      await Promise.all([0, 1, 2].map(async () => { while (queue.length) await one(queue.shift()!); }));
+      const ok = results.filter(Boolean) as any[];
+      if (ok.length) {
+        const seen = new Set<string>();
+        const rows: ManifestRow[] = [];
+        results.forEach((j, pi) => {
+          if (!j) return;
+          for (const raw of j.rows || []) {
+            const x = clean(raw);
+            if (!x.street && !x.tracking) continue;
+            const k = x.tracking ? 't:' + x.tracking.toUpperCase() : `n:${x.n}:${x.street}:${x.number}`;
+            if (seen.has(k)) continue; // a mesma linha aparece em duas fotos (sobreposição)
+            seen.add(k); rows.push({ ...x, page: pi + 1 } as ManifestRow);
+          }
+        });
+        rows.sort((a, b) => (a.n || 9999) - (b.n || 9999));
+        const head = ok.find(j => j.date) || ok[0];
+        const total = Math.max(...ok.map(j => Number(j.total) || 0));
+        const failed = results.map((r, i) => (r ? 0 : i + 1)).filter(Boolean);
+        if (rows.length) return { date: normDate(head.date), carrier: ok.find(j => j.carrier)?.carrier || '', driver: ok.find(j => j.driver)?.driver || '', total, rows, source: 'ia', failedPages: failed };
       }
     } catch { /* cai para o OCR local */ }
   }

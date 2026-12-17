@@ -25,7 +25,7 @@ export function ListaRota({ data }: { data: Data }) {
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     const out: { blob: Blob; url: string }[] = [];
-    let room = 6 - pages.length;
+    let room = 10 - pages.length;
     try {
       for (const f of Array.from(files)) {
         if (room <= 0) break;
@@ -39,7 +39,7 @@ export function ListaRota({ data }: { data: Data }) {
       }
     } catch { toast('Não consegui abrir este ficheiro. Tente uma foto ou um print da lista.', 'err'); }
     setStage('');
-    if (Array.from(files).length && room <= 0 && out.length) toast('Máximo de 6 páginas por leitura', 'info');
+    if (Array.from(files).length && room <= 0 && out.length) toast('Máximo de 10 páginas por leitura', 'info');
     setPages(p => [...p, ...out]);
   };
 
@@ -109,7 +109,7 @@ export function ListaRota({ data }: { data: Data }) {
           <>
             <div className="card col">
               <div className="row"><span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="list" /></span>
-                <div className="grow"><h3>Lista do dia</h3><p className="small muted">CAF Consolidada da Total Express, romaneio ou manifesto. Tire foto de cada página ou escolha da galeria as fotos, prints ou o PDF que mandaram no WhatsApp.</p></div></div>
+                <div className="grow"><h3>Lista do dia</h3><p className="small muted">CAF Consolidada da Total Express, romaneio ou manifesto. Junte todas as páginas (até 10): fotos, prints ou o PDF do WhatsApp. O app lê todas como uma lista só, seguindo a numeração.</p></div></div>
               <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
               <input ref={galRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
               {pages.length > 0 && (
@@ -124,8 +124,8 @@ export function ListaRota({ data }: { data: Data }) {
                 </div>
               )}
               <div className="row">
-                <button className="btn soft grow" disabled={pages.length >= 6 || !!stage} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {pages.length ? 'Outra foto' : 'Tirar foto'}</button>
-                <button className="btn soft grow" disabled={pages.length >= 6 || !!stage} onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> {pages.length ? 'Galeria' : 'Galeria / PDF'}</button>
+                <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {pages.length ? 'Outra foto' : 'Tirar foto'}</button>
+                <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> {pages.length ? 'Galeria' : 'Galeria / PDF'}</button>
               </div>
               {pages.length > 0 && <button className="btn lime block lg" disabled={!!stage} onClick={read}><Icon name="scan" size={18} /> {stage || `Ler ${pages.length} ${pages.length === 1 ? 'página' : 'páginas'}`}</button>}
               {stage && <div className="bar"><i style={{ width: '60%', animation: 'sk 1.2s infinite' }} /></div>}
@@ -142,7 +142,21 @@ export function ListaRota({ data }: { data: Data }) {
                   <p className="small muted">{[man.carrier, man.driver, man.source === 'ocr' ? 'lido sem internet, confira com atenção' : ''].filter(Boolean).join(' · ')}</p></div>
                 <span className={'chip ' + (man.total && rows.length < man.total ? 'warn' : 'good')}>{chosen.length} a importar</span>
               </div>
-              {man.total > rows.length && <div className="callout warn"><Icon name="alert" /><p>A lista diz {man.total} mas li {rows.length}. Falta alguma página? Os cartões (CARDS) às vezes vêm noutra folha.</p></div>}
+              {(() => {
+                const ns = rows.map(r => r.n).filter(n => n > 0);
+                const max = Math.max(0, ...ns);
+                const gaps: number[] = []; for (let i = 1; i <= max; i++) if (!ns.includes(i)) gaps.push(i);
+                const fp = man.failedPages || [];
+                if (!fp.length && !gaps.length && !(man.total > rows.length)) return null;
+                return (
+                  <div className="callout warn"><Icon name="alert" /><div className="grow">
+                    {fp.length > 0 && <p><b>Não consegui ler a página {fp.join(', ')}.</b> Tire outra foto dela.</p>}
+                    {gaps.length > 0 && <p>Faltam as linhas nº {gaps.slice(0, 12).join(', ')}{gaps.length > 12 ? '…' : ''} (podem estar cortadas na foto).</p>}
+                    {man.total > rows.length && <p>A lista diz {man.total} e li {rows.length}. Falta alguma página? Os cartões (CARDS) às vezes vêm noutra folha.</p>}
+                    <button className="btn soft sm" style={{ marginTop: 8 }} onClick={() => { setMan(null); setStep('fotos'); }}><Icon name="camera" size={16} /> Juntar mais fotos e ler de novo</button>
+                  </div></div>
+                );
+              })()}
               <div className="form-grid">
                 <Field className="s3" label="Dia das entregas"><input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
                 <Field className="s3" label="Fornecedor" hint={`Paga ${brl(pay)} por entrega · total ${brl(pay * chosen.length)}`}>

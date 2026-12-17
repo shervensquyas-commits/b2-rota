@@ -12,6 +12,8 @@ import { haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/g
 import { offlineStatus } from '../lib/mapOffline';
 import { routeModel, routeRuns, liveEtas, clock } from '../lib/learn';
 import { ShareRouteSheet } from '../components/ShareRoute';
+import { ClearRouteSheet, RowActions, StopSheet, STOP_TYPES, finishStop, stopMinutesBefore, stopSlots } from '../components/RouteEdit';
+import type { RouteStop } from '../lib/db';
 
 interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string; startAt?: string; model?: { stopMin: number; driveFactor: number; samples: number } }
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
@@ -35,6 +37,10 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const model = useMemo(() => routeModel(data.deliveries, s), [data.deliveries, s.stopMin]);
   const runs = useMemo(() => routeRuns(data.deliveries), [data.deliveries]);
   const [share, setShare] = useState(false);
+  const [stopSheet, setStopSheet] = useState<{ edit: RouteStop | null } | null>(null);
+  const [rowAct, setRowAct] = useState<Delivery | null>(null);
+  const [clear, setClear] = useState(false);
+  const dayStops = data.routeStops.filter(x => x.date === date);
 
   useEffect(() => { db.meta.get(key).then(r => setCache(r?.value ?? null)); }, [key]);
   useEffect(() => { offlineStatus().then(st => setMapOk(!!st)); }, []);
@@ -94,13 +100,17 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const fuel = totals.km * fuelPerKm(data);
   const isToday = date === today();
   const live = useMemo(() => liveEtas(ordered, model), [ordered, model]);
+  const slots = useMemo(() => stopSlots(dayStops, ordered), [dayStops, ordered]);
+  const stopsMin = slots.reduce((a, x) => a + x.stop.durMin, 0);
   const etaOf = (d: Delivery) => {
     if (!cache || stale || d.etaMin == null) return null;
-    if (isToday) { const m = live.get(d.id); return m == null ? null : { at: clock(m), min: m }; }
-    return cache.startAt ? { at: clock(d.etaMin, new Date(cache.startAt).getTime()), min: d.etaMin } : null;
+    const i = ordered.findIndex(x => x.id === d.id);
+    const extra = stopMinutesBefore(slots, i);
+    if (isToday) { const m = live.get(d.id); return m == null ? null : { at: clock(m + extra), min: m + extra }; }
+    return cache.startAt ? { at: clock(d.etaMin + extra, new Date(cache.startAt).getTime()), min: d.etaMin + extra } : null;
   };
   const startMs = isToday ? Date.now() : cache?.startAt ? new Date(cache.startAt).getTime() : null;
-  const remainingMin = isToday && cache && !stale && ordered.length ? (live.get(ordered[ordered.length - 1].id) || 0) + model.stopMin : totals.min;
+  const remainingMin = (isToday && cache && !stale && ordered.length ? (live.get(ordered[ordered.length - 1].id) || 0) + model.stopMin : totals.min) + stopsMin;
   const revenue = pending.reduce((a, d) => a + payFor(d, data), 0);
 
   const pins: Pin[] = useMemo(() => {
@@ -168,7 +178,11 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <button className="btn soft grow" disabled={busy || !pending.length} onClick={optimize}><Icon name="sparkle" size={18} /> {busy ? 'A calcular…' : cache && !stale ? 'Otimizar de novo' : 'Otimizar rota'}</button>
                     <button className="btn lime grow" disabled={!pending.length} onClick={async () => { if (!cache || stale) await optimize(); go('rotas/nav'); }}>Iniciar rota <Icon name="play" size={16} /></button>
                   </div>
-                  {cache && !stale && <button className="btn ghost block" style={{ marginTop: 8 }} onClick={() => setShare(true)}><Icon name="share" size={18} /> Partilhar esta rota</button>}
+                  <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
+                    <button className="btn ghost sm grow" disabled={!ordered.length} onClick={() => setStopSheet({ edit: null })}><Icon name="plus" size={16} /> Paragem</button>
+                    {cache && !stale && <button className="btn ghost sm grow" onClick={() => setShare(true)}><Icon name="share" size={16} /> Partilhar</button>}
+                    <button className="btn ghost sm grow" disabled={!all.length} onClick={() => setClear(true)}><Icon name="trash" size={16} /> Apagar rota</button>
+                  </div>
                 </div>
                 {missing.length > 0 && (
                   <div className="callout warn"><Icon name="alert" /><div className="grow"><p><b>{missing.length} sem ponto no mapa</b> {online ? '(a localizar…)' : '(sem internet)'}. Toque para marcar:</p>
@@ -177,7 +191,9 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                 <div className="card pad0">
                   <div className="list">
                     {ordered.map((d, i) => (
-                      <div key={d.id} className="li">
+                      <div key={d.id} style={{ display: 'contents' }}>
+                      {slots.filter(x => x.before === i).map(x => <StopRow key={x.stop.id} s={x.stop} onEdit={() => setStopSheet({ edit: x.stop })} />)}
+                      <div className="li">
                         <span className="seqn" style={d.trip && d.trip > 1 ? { background: TRIP_COLORS[(d.trip - 1) % 5] } : undefined}>{i + 1}</span>
                         <a className="col grow" style={{ gap: 0, textDecoration: 'none', color: 'inherit', minWidth: 0 }} href={'#entregas/ver/' + d.id}>
                           <span className="t">{addrLine(d)}</span>
@@ -187,9 +203,12 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                         <div className="row" style={{ gap: 4 }}>
                           <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Subir" disabled={i === 0} onClick={() => swap(ordered, i, i - 1)}><Icon name="up" size={18} /></button>
                           <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Descer" disabled={i === ordered.length - 1} onClick={() => swap(ordered, i, i + 1)}><Icon name="down" size={18} /></button>
+                          <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Mais opções desta entrega" onClick={() => setRowAct(d)}><Icon name="more" size={18} /></button>
                         </div>
                       </div>
+                      </div>
                     ))}
+                    {slots.filter(x => x.before >= ordered.length).map(x => <StopRow key={x.stop.id} s={x.stop} onEdit={() => setStopSheet({ edit: x.stop })} />)}
                     {all.filter(d => d.status !== 'pendente').map(d => (
                       <a key={d.id} className="li" href={'#entregas/ver/' + d.id} style={{ opacity: .65 }}>
                         <span className={'seqn ' + (d.status === 'entregue' ? 'done' : 'fail')}>{d.status === 'entregue' ? <Icon name="check" size={16} /> : '!'}</span>
@@ -204,8 +223,24 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
           </div>
         </div>
       </div>
-      <ShareRouteSheet open={share} onClose={() => setShare(false)} date={date} ordered={ordered} cache={cache} etaOf={etaOf} startMs={startMs} totalMin={remainingMin} base={s.base} />
+      <StopSheet open={!!stopSheet} onClose={() => setStopSheet(null)} date={date} ordered={ordered} editing={stopSheet?.edit} />
+      <RowActions d={rowAct} onClose={() => setRowAct(null)} />
+      <ClearRouteSheet open={clear} onClose={() => setClear(false)} date={date} deliveries={all} stops={dayStops} cacheKey={key} onCleared={() => setCache(null)} />
+      <ShareRouteSheet stops={slots} open={share} onClose={() => setShare(false)} date={date} ordered={ordered} cache={cache} etaOf={etaOf} startMs={startMs} totalMin={remainingMin} base={s.base} />
     </>
+  );
+}
+
+function StopRow({ s, onEdit }: { s: RouteStop; onEdit: () => void }) {
+  const t = STOP_TYPES[s.type];
+  return (
+    <div className="li" style={{ background: 'var(--lime-50)' }}>
+      <span className="seqn" style={{ background: 'var(--lime)', color: 'var(--lime-ink)', fontSize: 16 }}>{t.emoji}</span>
+      <button className="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, background: 'none', border: 0, padding: 0, textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer' }} onClick={onEdit}>
+        <span className="t">{t.label} · {s.durMin} min</span><span className="s">{s.note || 'Toque para mudar ou tirar'}</span>
+      </button>
+      <button className="btn soft sm" onClick={() => finishStop(s)}>Feito</button>
+    </div>
   );
 }
 
