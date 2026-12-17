@@ -56,7 +56,7 @@ export interface Delivery extends Base {
   returnedBy?: string;
 }
 
-export interface Supplier extends Base { kind: 'supplier'; name: string; pay: number; color: string }
+export interface Supplier extends Base { kind: 'supplier'; name: string; pay: number; color: string; appName?: string; appLink?: string }
 export interface Vehicle extends Base { kind: 'vehicle'; model: string; kmPerL: number; plate: string; year: string; fuel: 'gasolina' | 'etanol' | 'flex' | 'diesel'; odometer?: number; nextServiceKm?: number; nextServiceNote?: string }
 export interface Shift extends Base { kind: 'shift'; date: string; by: string; kmStart?: number; kmEnd?: number; startAt?: string; endAt?: string; pauses?: { from: string; to?: string }[] }
 export type ExpenseCat = 'combustivel' | 'manutencao' | 'estacionamento' | 'alimentacao' | 'perda' | 'outros';

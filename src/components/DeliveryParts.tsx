@@ -214,7 +214,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
 }
 
 // ---- marcar entregue -------------------------------------------------
-export function DeliverSheet({ d, open, onClose, onDone, pay: payValue }: { d: Delivery | null; open: boolean; onClose: () => void; onDone?: () => void; pay?: number }) {
+export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: { d: Delivery | null; open: boolean; onClose: () => void; onDone?: () => void; pay?: number; app?: { url: string; name: string } | null }) {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string>('');
   const [sig, setSig] = useState<string | null>(null);
@@ -231,6 +231,7 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue }: { d: D
     await patch<Delivery>(d.id, { status: 'entregue', doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
     scheduleSync(300);
     celebrate(payValue ?? 0);
+    if (app) setTimeout(() => toast(`Confirme também no app ${app.name}`, 'info', { label: `Abrir ${app.name}`, run: () => { location.href = app.url; } }), 1800);
     onClose(); onDone?.();
   };
   return (

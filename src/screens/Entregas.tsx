@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Confirm, Empty, Sheet, TopBar } from '../components/ui';
 import { DeliveryForm, DeliverSheet, FailSheet, ReturnsSheet, StatusChip, ContactRow, addrLine } from '../components/DeliveryParts';
+import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, back, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Delivery } from '../lib/db';
 import { brl, dayLabel, today, tomorrow, addDays, fmtPhone, hhmm, shortDate } from '../lib/format';
@@ -152,7 +153,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
         </div>
       </Sheet>
       <CsvImport open={csv} onClose={() => setCsv(false)} data={data} day={day} />
-      <DeliverSheet d={deliver} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
+      <DeliverSheet d={deliver} app={confirmApp(deliver, data.suppliers)} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
       <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
       <ReturnsSheet items={toReturn} open={rets} onClose={() => setRets(false)} />
     </>
@@ -217,9 +218,10 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
           {d.status === 'falhou' && !d.returnState && <button className="btn soft" onClick={async () => { await patch<Delivery>(d.id, { returnState: 'devolver' }); toast('Separado para devolução', 'info'); }}><Icon name="undo" size={18} /> Separar para devolver à base</button>}
           <button className="btn soft" onClick={async () => { await patch<Delivery>(d.id, { status: 'pendente', doneAt: undefined, doneBy: undefined, returnState: undefined, returnedAt: undefined, returnedBy: undefined }); toast('Voltou para pendente', 'info'); }}><Icon name="undo" size={18} /> Desfazer (voltar a pendente)</button>
         </>)}
+        {(() => { const ap = confirmApp(d, data.suppliers); return ap ? <a className="btn soft" href={ap.url}><Icon name="check" size={18} /> Abrir app {ap.name}</a> : null; })()}
         <button className="btn danger" onClick={() => setDel(true)}><Icon name="trash" size={18} /> Apagar entrega</button>
       </div>
-      <DeliverSheet d={d} pay={payFor(d, data)} open={deliver} onClose={() => setDeliver(false)} />
+      <DeliverSheet d={d} app={confirmApp(d, data.suppliers)} pay={payFor(d, data)} open={deliver} onClose={() => setDeliver(false)} />
       <FailSheet d={d} open={fail} onClose={() => setFail(false)} />
       <Confirm open={del} onClose={() => setDel(false)} title="Apagar esta entrega?" text="Sai da lista, da rota e dos ganhos. As duas deixam de a ver." ok="Apagar" danger onOk={async () => { await remove(d.id); toast('Entrega apagada'); back('entregas'); }} />
     </>

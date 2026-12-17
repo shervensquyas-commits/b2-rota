@@ -4,6 +4,7 @@ import { Confirm, Field, NumInput, Seg, Sheet, Toggle, TopBar, avatarFor, compre
 import { AddressSearch } from '../components/AddressSearch';
 import { MapView } from '../components/MapView';
 import { type Data, type useRoute as UR, applyTheme, getTheme, go, saveSettings, toast, type Theme } from '../lib/store';
+import { appPackage } from '../lib/appLink';
 import { db, getSession, patch, remove, save, wipeLocal, type AnyRec, type Profile, type Settings, type Supplier, type Vehicle } from '../lib/db';
 import { CARS, FUEL_REGIONS, kmPerLFor } from '../lib/cars';
 import { brl, num, shortDate } from '../lib/format';
@@ -212,8 +213,9 @@ function GanhosCfg({ data }: { data: Data }) {
 function Fornecedores({ data }: { data: Data }) {
   const [edit, setEdit] = useState<Supplier | 'new' | null>(null);
   const [name, setName] = useState(''); const [pay, setPay] = useState<number | undefined>(); const [color, setColor] = useState('#6b21d6');
+  const [appName, setAppName] = useState(''); const [appLink, setAppLink] = useState('');
   const [del, setDel] = useState(false);
-  useEffect(() => { if (edit && edit !== 'new') { setName(edit.name); setPay(edit.pay); setColor(edit.color); } else if (edit) { setName(''); setPay(data.settings.payDefault); setColor('#6b21d6'); } }, [edit]);
+  useEffect(() => { if (edit && edit !== 'new') { setName(edit.name); setPay(edit.pay); setColor(edit.color); setAppName(edit.appName || ''); setAppLink(edit.appLink || ''); } else if (edit) { setName(''); setPay(data.settings.payDefault); setColor('#6b21d6'); setAppName(''); setAppLink(''); } }, [edit]);
   const count = (id: string) => data.deliveries.filter(d => d.supplierId === id).length;
   return (
     <div className="col">
@@ -237,7 +239,14 @@ function Fornecedores({ data }: { data: Data }) {
             <Field className="s4" label="Valor por entrega"><NumInput value={pay} onChange={setPay} prefix="R$" /></Field>
             <Field className="s2" label="Cor"><input className="input" type="color" value={color} onChange={e => setColor(e.target.value)} style={{ padding: 6 }} /></Field>
           </div>
-          <button className="btn lime lg block" onClick={async () => { if (!name.trim()) return; await save<Supplier>({ ...(edit !== 'new' && edit ? edit : {}), kind: 'supplier', name: name.trim(), pay: pay || 0, color } as any); toast('Guardado'); setEdit(null); }}>Guardar</button>
+          <div className="card col" style={{ background: 'var(--surface)' }}>
+            <b>App onde confirmam as entregas</b>
+            <p className="small muted">Ex.: Azul Logística. Na Play Store, abra o app deles → ⋮ → Partilhar → Copiar link, e cole aqui. Depois de cada entrega aparece o botão para o abrir.</p>
+            <Field label="Nome do app"><input className="input" value={appName} onChange={e => setAppName(e.target.value)} placeholder="Azul" /></Field>
+            <Field label="Link da Play Store (ou do app)"><input className="input" value={appLink} onChange={e => setAppLink(e.target.value)} placeholder="https://play.google.com/store/apps/details?id=…" /></Field>
+            {appLink && !appPackage(appLink) && !/^[a-z][\w+.-]*:/i.test(appLink) && <p className="small" style={{ color: 'var(--warn)' }}>Este link não parece da Play Store. Copie pelo botão “Partilhar” da página do app.</p>}
+          </div>
+          <button className="btn lime lg block" onClick={async () => { if (!name.trim()) return; await save<Supplier>({ ...(edit !== 'new' && edit ? edit : {}), kind: 'supplier', name: name.trim(), pay: pay || 0, color, appName: appName.trim() || undefined, appLink: appLink.trim() || undefined } as any); toast('Guardado'); setEdit(null); }}>Guardar</button>
           {edit && edit !== 'new' && <button className="btn danger" onClick={() => setDel(true)}>Apagar</button>}
         </div>
       </Sheet>

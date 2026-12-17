@@ -4,6 +4,7 @@ import { Icon, WhatsIcon } from '../components/Icon';
 import { MapView, type Pin } from '../components/MapView';
 import { Empty, TopBar, Bar } from '../components/ui';
 import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/DeliveryParts';
+import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
@@ -489,6 +490,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
                   {next.phone ? <a className="actbtn" href={telLink(next.phone)}><Icon name="phone" size={20} /> Ligar</a> : <span className="actbtn" style={{ opacity: .4 }}><Icon name="phone" size={20} /> Ligar</span>}
                   {next.phone ? <a className="actbtn wa" href={`${waLink(next.phone)}?text=${encodeURIComponent(waMessage(next))}`} target="_blank" rel="noreferrer"><WhatsIcon size={20} /> WhatsApp</a> : <span className="actbtn" style={{ opacity: .4 }}><WhatsIcon size={20} /> WhatsApp</span>}
                 </div>
+                {(() => { const ap = confirmApp(next, data.suppliers); return ap ? <a className="btn line sm" href={ap.url}><Icon name="check" size={16} /> Abrir app {ap.name}</a> : null; })()}
                 <div className="row">
                   <button className="btn line grow" onClick={() => setFail(next)}><Icon name="x" size={18} /> Não entregue</button>
                   <button className="btn lime grow lg" onClick={() => setDeliver(next)}><Icon name="check" /> Entregue</button>
@@ -520,7 +522,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
           </div>
         </div>
       </div>
-      <DeliverSheet d={deliver} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
+      <DeliverSheet d={deliver} app={confirmApp(deliver, data.suppliers)} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
       <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
     </>
   );
