@@ -8,7 +8,7 @@ import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/sto
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor } from '../lib/calc';
-import { haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
+import { addrKey, haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
 import { offlineStatus } from '../lib/mapOffline';
 import { locateNow } from '../lib/device';
 import { routeModel, routeRuns, liveEtas, clock } from '../lib/learn';
@@ -16,7 +16,7 @@ import { ShareRouteSheet } from '../components/ShareRoute';
 import { ClearRouteSheet, RowActions, StopSheet, STOP_TYPES, finishStop, stopMinutesBefore, stopSlots } from '../components/RouteEdit';
 import type { RouteStop } from '../lib/db';
 
-interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string; startAt?: string; model?: { stopMin: number; driveFactor: number; samples: number } }
+interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string; startAt?: string; start?: { lat: number; lng: number; label?: string } | null; model?: { stopMin: number; driveFactor: number; samples: number } }
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
 
 export default function Rotas({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
@@ -29,6 +29,10 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const missing = all.filter(d => !okPt(d) && d.status === 'pendente');
   const pending = located.filter(d => d.status === 'pendente');
   const ordered = [...pending].sort((a, b) => (a.trip ?? 99) - (b.trip ?? 99) || (a.seq ?? 999) - (b.seq ?? 999));
+  // nº da parada: entregas na mesma morada partilham o número (no mapa é um só pino)
+  const stopNo = new Map<string, number>(); const stopCount = new Map<number, number>();
+  { let k = 0; let prevKey = ''; for (const d of ordered) { const key = addrKey(d).endsWith('|') ? `${d.lat!.toFixed(4)},${d.lng!.toFixed(4)}` : addrKey(d); if (key !== prevKey) k++; prevKey = key; stopNo.set(d.id, k); stopCount.set(k, (stopCount.get(k) || 0) + 1); } }
+  const nStops = stopCount.size;
   const sig = located.map(d => d.id + d.lat!.toFixed(5)).sort().join('|') + (s.base ? s.base.lat.toFixed(5) : '');
   const key = `route:${getSession()?.teamId}:${date}`;
   const [cache, setCache] = useState<Cached | null>(null);
@@ -61,7 +65,16 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     setBusy(true);
     try {
       const sp = await startPoint();
-      const plan = await planRoutes(pending.map(d => ({ id: d.id, lat: d.lat!, lng: d.lng!, packages: d.packages || 1 })), {
+      // mesma morada (ou a menos de ~15 m) = uma só parada, com todos os pacotes juntos
+      const groups = new Map<string, Delivery[]>();
+      for (const d of pending) {
+        const k = addrKey(d).endsWith('|') ? `${d.lat!.toFixed(4)},${d.lng!.toFixed(4)}` : addrKey(d);
+        const near = [...groups.entries()].find(([, g]) => haversine({ lat: g[0].lat!, lng: g[0].lng! }, { lat: d.lat!, lng: d.lng! }) < 0.015);
+        const kk = groups.has(k) ? k : near ? near[0] : k;
+        (groups.get(kk) || groups.set(kk, []).get(kk)!).push(d);
+      }
+      const members = new Map<string, Delivery[]>([...groups.values()].map(g => [g[0].id, g]));
+      const plan = await planRoutes([...members.values()].map(g => ({ id: g[0].id, lat: g[0].lat!, lng: g[0].lng!, packages: g.reduce((a, d) => a + (d.packages || 1), 0) })), {
         base: sp, returnToBase: s.endAtBase && sp === s.base, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor,
       });
       let seq = 0, eta = 0;
@@ -70,18 +83,23 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
         const t = plan.trips[ti];
         for (let k = 0; k < t.stops.length; k++) {
           const leg = t.legsMin[k] ?? 0;
-          eta += leg + model.stopMin;
-          await patch<Delivery>(t.stops[k], { seq: seq++, trip: ti + 1, legMin: +leg.toFixed(2), etaMin: +eta.toFixed(1), planStopMin: model.stopMin });
+          const g = members.get(t.stops[k]) || [];
+          for (let gi = 0; gi < g.length; gi++) {
+            const l = gi === 0 ? leg : 0;              // mesmo sítio: sem carro entre eles
+            const st = gi === 0 ? model.stopMin : Math.min(model.stopMin, 1.5); // pacote extra na mesma porta
+            eta += l + st;
+            await patch<Delivery>(g[gi].id, { seq: seq++, trip: ti + 1, legMin: +l.toFixed(2), etaMin: +eta.toFixed(1), planStopMin: st });
+          }
         }
         eta += t.backMin;
         const pts: LatLng[] = [plan.start, ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
         const closed = s.endAtBase || ti < plan.trips.length - 1;
         if (closed && s.base) pts.push(s.base);
         const geo = await osrmRoute(pts);
-        trips.push({ ids: t.stops, coords: geo?.coords || pts.map(p => [p.lng, p.lat]), km: geo?.km ?? t.km, min: (geo?.min ?? t.driveMin) + t.stopMin });
+        trips.push({ ids: t.stops.flatMap(id => (members.get(id) || []).map(d => d.id)), coords: geo?.coords || pts.map(p => [p.lng, p.lat]), km: geo?.km ?? t.km, min: (geo?.min ?? t.driveMin) + t.stopMin });
       }
       const startAt = date === today() ? new Date().toISOString() : (() => { const pl = data.plans?.find(p => p.date === date); const [h, m] = (pl?.startTime || '08:00').split(':').map(Number); const d = new Date(date + 'T00:00:00'); d.setHours(h || 8, m || 0, 0, 0); return d.toISOString(); })();
-      const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig, startAt, model: { stopMin: model.stopMin, driveFactor: model.driveFactor, samples: model.samples } };
+      const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig, startAt, start: sp && sp !== s.base ? { lat: sp.lat, lng: sp.lng, label: sp.label } : null, model: { stopMin: model.stopMin, driveFactor: model.driveFactor, samples: model.samples } };
       await db.meta.put({ key, value: c });
       setCache(c);
       toast(plan.source === 'osrm' ? 'Rota otimizada pelas ruas ✨' : 'Rota otimizada (estimativa, sem internet)', plan.source === 'osrm' ? 'ok' : 'info');
@@ -128,10 +146,20 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const pins: Pin[] = useMemo(() => {
     const out: Pin[] = [];
     if (s.base) out.push({ id: 'base', lat: s.base.lat, lng: s.base.lng, label: 'B', cls: 'base', title: 'Base: ' + s.base.label });
+    if (cache && !stale && cache.start && !navMode) out.push({ id: 'base', lat: cache.start.lat, lng: cache.start.lng, label: '▶', cls: 'start', title: 'Início: ' + (cache.start.label || '') });
+    const shown = new Set<number>();
     located.forEach(d => {
       const i = ordered.findIndex(x => x.id === d.id);
-      out.push({ id: d.id, lat: d.lat!, lng: d.lng!, label: d.status === 'entregue' ? '✓' : d.status === 'falhou' ? '!' : String(i + 1), cls: d.status === 'entregue' ? 'done' : d.status === 'falhou' ? 'fail' : navMode && i === 0 ? 'next' : '', title: addrLine(d) });
+      if (d.status === 'pendente') {
+        const no = stopNo.get(d.id) || i + 1;
+        if (shown.has(no)) return; shown.add(no); // um pino por parada
+        const cnt = stopCount.get(no) || 1;
+        const pos = no === 1 ? 'first' : no === nStops ? 'last' : '';
+        out.push({ id: d.id, lat: d.lat!, lng: d.lng!, label: String(no) + (cnt > 1 ? '·' + cnt : ''), cls: navMode && i === 0 ? 'next' : pos, title: `Parada ${no}${cnt > 1 ? ` (${cnt} pacotes)` : ''}${no === 1 ? ' · começa aqui' : no === nStops ? ' · termina aqui' : ''} · ${addrLine(d)}` });
+      } else out.push({ id: d.id, lat: d.lat!, lng: d.lng!, label: d.status === 'entregue' ? '✓' : '!', cls: d.status === 'entregue' ? 'done' : 'fail', title: addrLine(d) });
     });
+    // o primeiro e o último ficam por cima dos outros
+    out.sort((a, b) => (a.cls === 'first' || a.cls === 'last' ? 1 : 0) - (b.cls === 'first' || b.cls === 'last' ? 1 : 0));
     return out;
   }, [located, ordered, s.base, navMode]);
 
@@ -157,7 +185,15 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
         </div>
         <div className="two-col">
           <div className="col">
-            <MapView className="tall" pins={pins} lines={lines} animateAlong={cache && !stale ? cache.trips[0]?.coords : null} fitKey={date + ':' + pins.length + ':' + (cache?.at || '')} onPin={id => id !== 'base' && go('entregas/ver/' + id)} />
+            <MapView className="tall" pins={pins} lines={lines} fitKey={date + ':' + pins.length + ':' + (cache?.at || '')} onPin={id => id !== 'base' && go('entregas/ver/' + id)} />
+            {cache && !stale && ordered.length > 0 && (
+              <div className="row wrap small" style={{ gap: 10 }}>
+                <span className="muted" style={{ width: '100%' }}>Os números são a <b>ordem das paradas</b>. “5·3” = parada 5 com 3 pacotes na mesma morada.</span>
+                <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#16a34a' }} /> começa: {addrLine(ordered[0])}</span>
+                <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#e11d48' }} /> termina: {addrLine(ordered[ordered.length - 1])}</span>
+                {s.base && <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#1f0b4d', border: '2px solid var(--lime)' }} /> B = base</span>}
+              </div>
+            )}
             {mapOk === false && <button className="callout info" style={{ border: 0, textAlign: 'left', width: '100%' }} onClick={() => go('perfil/mapa')}><Icon name="download" /><p className="grow">Baixe o mapa de Três Lagoas para usar a rota sem internet.</p><Icon name="right" size={18} /></button>}
           </div>
           <div className="col">
@@ -170,7 +206,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <div className="row"><Icon name="pin" size={18} style={{ color: 'var(--brand)' }} /><h3>{cache && !stale ? 'Rota otimizada' : 'Rota por otimizar'}</h3>{cache && !stale && <span className="chip lime">{cache.source === 'osrm' ? 'pelas ruas' : 'estimada'}</span>}</div>
                   </div>
                   <div className="grid g4 collapse">
-                    <div className="stat"><b>{pending.length}</b><span>Entregas</span></div>
+                    <div className="stat"><b>{pending.length}</b><span>Entregas{cache && !stale && nStops !== pending.length ? ` · ${nStops} paradas` : ''}</span></div>
                     <div className="stat"><b>{num(totals.km)} km</b><span>Distância</span></div>
                     <div className="stat"><b>{dur(remainingMin)}</b><span>Tempo estimado</span></div>
                     <div className="stat"><b>{brl(fuel)}</b><span>Combustível</span></div>
@@ -206,9 +242,9 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                       <div key={d.id} style={{ display: 'contents' }}>
                       {slots.filter(x => x.before === i).map(x => <StopRow key={x.stop.id} s={x.stop} onEdit={() => setStopSheet({ edit: x.stop })} />)}
                       <div className="li">
-                        <span className="seqn" style={d.trip && d.trip > 1 ? { background: TRIP_COLORS[(d.trip - 1) % 5] } : undefined}>{i + 1}</span>
+                        <span className="seqn" style={{ ...(d.trip && d.trip > 1 ? { background: TRIP_COLORS[(d.trip - 1) % 5] } : {}), ...(i > 0 && stopNo.get(d.id) === stopNo.get(ordered[i - 1].id) ? { opacity: .55 } : {}) }} title={`Parada ${stopNo.get(d.id)}`}>{stopNo.get(d.id) || i + 1}</span>
                         <a className="col grow" style={{ gap: 0, textDecoration: 'none', color: 'inherit', minWidth: 0 }} href={'#entregas/ver/' + d.id}>
-                          <span className="t">{addrLine(d)}</span>
+                          <span className="t clamp2">{addrLine(d)}</span>
                           <span className="s">{[d.district, d.customer, d.trip && totals.trips > 1 ? `viagem ${d.trip}` : ''].filter(Boolean).join(' · ')}</span>
                         </a>
                         {(() => { const e = etaOf(d); return e ? <span className="col" style={{ alignItems: 'flex-end', gap: 0, flex: 'none' }}><b className="num small">{e.at}</b><span className="s" style={{ fontSize: '.72rem' }}>{d.legMin != null ? `${Math.max(1, Math.round(d.legMin * model.driveFactor))} min carro` : ''}</span></span> : null; })()}

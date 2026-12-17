@@ -49,7 +49,7 @@ export async function searchAddress(q: string, near: LatLng = TRES_LAGOAS): Prom
 // Problema real: quando a rua não era encontrada, as buscas “soltas” devolviam
 // qualquer coisa com “Três Lagoas” no nome (ex.: o aeroporto). Agora só aceitamos
 // um resultado se estiver dentro da cidade E se o nome da rua bater com o pedido.
-export type GeoPrecision = 'num' | 'rua' | 'cep' | 'manual';
+export type GeoPrecision = 'num' | 'interp' | 'rua' | 'cep' | 'manual';
 export interface GeoHit extends LatLng { precision: GeoPrecision }
 
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -87,7 +87,24 @@ export function insideCity(p: LatLng) {
 }
 const BAD_CLASS = new Set(['aeroway', 'boundary', 'railway', 'waterway', 'natural', 'landuse']);
 
+// o Nominatim pede no máximo 1 pedido por segundo: fila única para o app inteiro
+let nomQueue: Promise<unknown> = Promise.resolve();
+let nomLast = 0;
+function nomSlot<T>(fn: () => Promise<T>): Promise<T> {
+  const run = nomQueue.then(async () => {
+    const wait = nomLast + 1100 - Date.now();
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    nomLast = Date.now();
+    return fn();
+  });
+  nomQueue = run.catch(() => {});
+  return run;
+}
+
 async function nominatim(params: Record<string, string>) {
+  return nomSlot(() => nominatimRaw(params));
+}
+async function nominatimRaw(params: Record<string, string>) {
   const [w, s, e, n] = TL_BBOX;
   const qs = new URLSearchParams({ format: 'jsonv2', limit: '8', countrycodes: 'br', addressdetails: '1', viewbox: `${w},${n},${e},${s}`, bounded: '1', ...params });
   const j = await getJSON('https://nominatim.openstreetmap.org/search?' + qs.toString());
@@ -131,10 +148,82 @@ async function photonValidated(street: string, number: string): Promise<GeoHit |
   return best?.h || null;
 }
 
+// ---- posição pelo número da casa ------------------------------------------
+// No Brasil a numeração é, em regra, a distância em metros desde o início da rua.
+// Quando o mapa só conhece a rua (sem o número), puxamos o traçado da rua (OpenStreetMap)
+// e colocamos o ponto a "número" metros do começo, em vez de no meio da rua.
+interface StreetLine { pts: LatLng[]; cum: number[]; len: number }
+const toXY = (p: LatLng) => ({ x: (p.lng - TRES_LAGOAS.lng) * 111320 * Math.cos(TRES_LAGOAS.lat * Math.PI / 180), y: (p.lat - TRES_LAGOAS.lat) * 110540 });
+
+async function streetLine(street: string): Promise<StreetLine | null> {
+  const key = 'street2:' + fold(street);
+  const c = await db.meta.get(key);
+  if (c && (c.value || Date.now() - ((c as any).at || 0) < 24 * 3600e3)) return c.value;
+  const core = coreTokens(street).sort((a, b) => b.length - a.length)[0];
+  if (!core) return null;
+  const [w, s, e, n] = TL_BBOX;
+  const q = `[out:json][timeout:20];way["highway"]["name"~"${core.replace(/[^a-z0-9]/g, '.')}",i](${s},${w},${n},${e});out geom;`;
+  let line: StreetLine | null = null;
+  try {
+    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    if (!r.ok) throw new Error('overpass ' + r.status);
+    const j = await r.json();
+    const ways = (j.elements || []).filter((el: any) => el.geometry && streetMatch(street, el.tags?.name || '') >= 0.6);
+    const pts: LatLng[] = ways.flatMap((el: any) => el.geometry.map((g: any) => ({ lat: g.lat, lng: g.lon })));
+    if (pts.length >= 2) {
+      // eixo principal da rua; ordena os pontos ao longo dele (junta troços e pistas duplas)
+      const xy = pts.map(toXY);
+      const mx = xy.reduce((a, p) => a + p.x, 0) / xy.length, my = xy.reduce((a, p) => a + p.y, 0) / xy.length;
+      let sxx = 0, syy = 0, sxy = 0; for (const p of xy) { sxx += (p.x - mx) ** 2; syy += (p.y - my) ** 2; sxy += (p.x - mx) * (p.y - my); }
+      const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy); const ux = Math.cos(ang), uy = Math.sin(ang);
+      const order = pts.map((p, i) => ({ p, t: (xy[i].x - mx) * ux + (xy[i].y - my) * uy })).sort((a, b) => a.t - b.t);
+      const kept: LatLng[] = []; let lastT = -Infinity;
+      for (const o of order) if (o.t - lastT >= 12) { kept.push(o.p); lastT = o.t; }
+      const cum = [0]; for (let i = 1; i < kept.length; i++) cum.push(cum[i - 1] + haversine(kept[i - 1], kept[i]) * 1000);
+      if (kept.length >= 2) line = { pts: kept, cum, len: cum[cum.length - 1] };
+    }
+  } catch { await db.meta.put({ key, value: null, at: Date.now() } as any); return null; }
+  await db.meta.put({ key, value: line, at: Date.now() } as any);
+  return line;
+}
+function along(line: StreetLine, d: number): LatLng {
+  const x = Math.max(0, Math.min(line.len, d));
+  let i = line.cum.findIndex(c => c >= x); if (i <= 0) return line.pts[0];
+  const f = (x - line.cum[i - 1]) / Math.max(1e-6, line.cum[i] - line.cum[i - 1]);
+  return { lat: line.pts[i - 1].lat + (line.pts[i].lat - line.pts[i - 1].lat) * f, lng: line.pts[i - 1].lng + (line.pts[i].lng - line.pts[i - 1].lng) * f };
+}
+/** Âncoras: moradas da mesma rua com número exato já conhecido (melhoram o sentido e a escala). */
+async function anchorsFor(street: string): Promise<{ n: number; p: LatLng }[]> {
+  const rows = await db.meta.where('key').startsWith('geo4:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
+  return rows.filter((r: any) => r.value?.precision === 'num').map((r: any) => ({ n: +r.key.split('|')[1], p: r.value })).filter((a: any) => a.n > 0);
+}
+async function interpolate(street: string, number: string): Promise<GeoHit | null> {
+  const num = +number; if (!num) return null;
+  const line = await streetLine(street); if (!line || line.len < 80) return null;
+  // sentido da numeração: pelas âncoras; senão começa na ponta mais perto do centro
+  const anchors = await anchorsFor(street);
+  const proj = (p: LatLng) => { let best = 0, bd = Infinity; for (let i = 0; i < line.pts.length; i++) { const d = haversine(p, line.pts[i]); if (d < bd) { bd = d; best = line.cum[i]; } } return best; };
+  let fwd = haversine(line.pts[0], TRES_LAGOAS) <= haversine(line.pts[line.pts.length - 1], TRES_LAGOAS);
+  let scale = 1, offset = 0;
+  if (anchors.length >= 1) {
+    const errF = anchors.reduce((a, x) => a + Math.abs(proj(x.p) - x.n), 0), errB = anchors.reduce((a, x) => a + Math.abs(line.len - proj(x.p) - x.n), 0);
+    fwd = errF <= errB;
+    if (anchors.length >= 2) { // ajusta escala/origem com duas âncoras afastadas
+      const s2 = [...anchors].sort((a, b) => a.n - b.n); const a = s2[0], b = s2[s2.length - 1];
+      const ta = fwd ? proj(a.p) : line.len - proj(a.p), tb = fwd ? proj(b.p) : line.len - proj(b.p);
+      if (b.n - a.n > 100 && tb - ta > 50) { scale = (tb - ta) / (b.n - a.n); offset = ta - a.n * scale; }
+    }
+  }
+  const d = num * scale + offset;
+  if (d > line.len * 1.25 + 200) return null; // número não cabe nesta rua: não arrisca
+  const pos = along(line, fwd ? d : line.len - d);
+  return insideCity(pos) ? { ...pos, precision: 'interp' } : null;
+}
+
 export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<GeoHit | null> {
   const street = normStreet(p.street);
   const number = onlyNum(p.number);
-  const key = 'geo3:' + [street, number, p.cep].join('|').toLowerCase();
+  const key = 'geo4:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
   const cached = await db.meta.get(key);
   if (cached) {
     if (cached.value) return cached.value;
@@ -145,19 +234,18 @@ export async function geocodeParts(p: { street: string; number: string; district
   let hit: GeoHit | null = null;
   let online = false;
   try {
+    // 1) Nominatim estruturado (com número); 2) texto livre só se não achou a rua
     for (const v of variants) {
       if (hit) break;
-      const tries: Record<string, string>[] = [];
-      if (number) tries.push({ street: `${number} ${v}`, city, state: 'Mato Grosso do Sul' });
-      tries.push({ street: v, city, state: 'Mato Grosso do Sul' });
-      tries.push({ q: `${v}, ${city}` });
-      for (const t of tries) {
-        const list = await nominatim(t); online = true;
-        hit = pickNominatim(list, v, number);
-        if (hit) break;
-      }
+      const list = await nominatim(number ? { street: `${number} ${v}`, city, state: 'Mato Grosso do Sul' } : { street: v, city, state: 'Mato Grosso do Sul' }); online = true;
+      hit = pickNominatim(list, v, number);
     }
-    if (!hit && street) { hit = await photonValidated(street, number); online = true; }
+    if (!hit) { const list = await nominatim({ q: `${variants[variants.length - 1]}, ${city}` }); online = true; hit = pickNominatim(list, street, number); }
+    // 3) Photon costuma ter mais números de casa
+    if ((!hit || hit.precision !== 'num') && street) { const ph = await photonValidated(street, number).catch(() => null); online = true; if (ph && (!hit || ph.precision === 'num')) hit = ph; }
+    // 4) só a rua: põe o ponto pelo número (metros desde o início da rua)
+    if (hit && hit.precision === 'rua' && number) { const ip = await interpolate(street, number).catch(() => null); if (ip && haversine(ip, hit) < 6) hit = ip; }
+    if (!hit && street && number) hit = await interpolate(street, number).catch(() => null);
     if (!hit && p.cep && onlyNum(p.cep).length === 8 && !/^79600000$/.test(onlyNum(p.cep))) {
       const list = await nominatim({ postalcode: onlyNum(p.cep) }); online = true;
       const r = list.find((x: any) => insideCity({ lat: +x.lat, lng: +x.lon }));
@@ -168,6 +256,9 @@ export async function geocodeParts(p: { street: string; number: string; district
   else if (online) await db.meta.put({ key, value: null, at: Date.now() } as any);
   return hit;
 }
+
+/** Chave para juntar moradas iguais (mesma rua e número). */
+export function addrKey(d: { street: string; number: string }) { return fold(normStreet(d.street)).toLowerCase().replace(/[^a-z0-9]/g, '') + '|' + onlyNum(d.number); }
 
 export async function reverse(p: LatLng): Promise<Partial<AddrHit> | null> {
   try {
@@ -252,17 +343,45 @@ export function solveOrder(m: number[][], closed: boolean): number[] {
     if (closed) c += m[p[p.length - 1]][p[0]];
     return c;
   };
-  let improved = true, guard = 0, best = cost(path);
-  while (improved && guard++ < 60) {
-    improved = false;
-    for (let i = 1; i < n - 1; i++) {
-      for (let k = i + 1; k < n; k++) {
-        const cand = path.slice(0, i).concat(path.slice(i, k + 1).reverse(), path.slice(k + 1));
-        const c = cost(cand);
-        if (c < best - 1e-9) { path.splice(0, n, ...cand); best = c; improved = true; }
+  let best = cost(path);
+  const twoOpt = () => {
+    let improved = true, guard = 0, any = false;
+    while (improved && guard++ < 60) {
+      improved = false;
+      for (let i = 1; i < n - 1; i++) {
+        for (let k = i + 1; k < n; k++) {
+          const cand = path.slice(0, i).concat(path.slice(i, k + 1).reverse(), path.slice(k + 1));
+          const c = cost(cand);
+          if (c < best - 1e-9) { path.splice(0, n, ...cand); best = c; improved = true; any = true; }
+        }
       }
     }
-  }
+    return any;
+  };
+  // or-opt: muda blocos de 1 a 3 paradas para outro sítio da rota (corrige “ir e voltar”)
+  const orOpt = () => {
+    let any = false;
+    for (let len = 1; len <= 3; len++) {
+      for (let i = 1; i + len <= n; i++) {
+        const seg = path.slice(i, i + len);
+        const rest = path.slice(0, i).concat(path.slice(i + len));
+        for (let j = 1; j <= rest.length; j++) {
+          if (j === i) continue;
+          for (const s2 of [seg, [...seg].reverse()]) {
+            const cand = rest.slice(0, j).concat(s2, rest.slice(j));
+            const c = cost(cand);
+            if (c < best - 1e-9) { path.splice(0, n, ...cand); best = c; any = true; break; }
+          }
+          if (any) break;
+        }
+        if (any) break;
+      }
+      if (any) break;
+    }
+    return any;
+  };
+  twoOpt();
+  for (let r = 0; r < 200 && orOpt(); r++) twoOpt();
   return path;
 }
 

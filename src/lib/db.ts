@@ -46,7 +46,7 @@ export interface Delivery extends Base {
   proofId?: string;          // foto da prova (blob local / storage)
   signature?: string;        // dataURL pequeno
   receiver?: string;
-  geo?: 'num' | 'rua' | 'cep' | 'manual'; // precisão do ponto no mapa
+  geo?: 'num' | 'interp' | 'rua' | 'cep' | 'manual'; // precisão do ponto no mapa
   legMin?: number;          // previsão: minutos de carro desde a parada anterior (ao otimizar)
   etaMin?: number;          // previsão: minutos desde o início da rota até esta entrega (com paradas)
   planStopMin?: number;     // previsão usada para o tempo na porta

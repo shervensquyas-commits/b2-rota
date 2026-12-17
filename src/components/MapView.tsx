@@ -59,7 +59,13 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
       setLoaded(true);
       m.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       m.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': 0.9 } });
-      m.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['coalesce', ['get', 'color'], '#6b21d6'], 'line-width': 5, 'line-dasharray': ['case', ['get', 'dashed'], ['literal', [1.5, 1.5]], ['literal', [1, 0]]] as any } });
+      // (o tracejado não aceita valor por linha: duas camadas, uma cheia e outra tracejada)
+      m.addLayer({ id: 'route-line', type: 'line', source: 'route', filter: ['!', ['get', 'dashed']], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['coalesce', ['get', 'color'], '#6b21d6'], 'line-width': 5 } });
+      m.addLayer({ id: 'route-dash', type: 'line', source: 'route', filter: ['get', 'dashed'], layout: { 'line-join': 'round', 'line-cap': 'butt' }, paint: { 'line-color': ['coalesce', ['get', 'color'], '#6b21d6'], 'line-width': 4, 'line-dasharray': [2, 1.5] } });
+      // setas do sentido da rota
+      try {
+        m.addLayer({ id: 'route-arrows', type: 'symbol', source: 'route', layout: { 'symbol-placement': 'line', 'symbol-spacing': 70, 'text-field': '›', 'text-size': 22, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, -0.1] }, paint: { 'text-color': '#ffffff', 'text-halo-color': ['coalesce', ['get', 'color'], '#6b21d6'], 'text-halo-width': 1.5 } });
+      } catch { /* estilo sem fontes: fica sem setas */ }
     });
     m.on('error', (e) => { if (!m.isStyleLoaded() && String(e?.error?.message || '').match(/fetch|network|Failed/i)) setFailed(true); });
     m.on('click', (e) => { pickRef.current?.({ lat: e.lngLat.lat, lng: e.lngLat.lng }); });

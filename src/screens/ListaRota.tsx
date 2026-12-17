@@ -5,7 +5,7 @@ import { type Data, go, toast } from '../lib/store';
 import { patch, save, type Delivery, type Supplier } from '../lib/db';
 import { pdfToImages } from '../lib/pdfPages';
 import { readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
-import { geocodeParts } from '../lib/geo';
+import { addrKey, geocodeParts } from '../lib/geo';
 import { brl, dayLabel, today } from '../lib/format';
 
 type Step = 'fotos' | 'conferir' | 'importar';
@@ -93,12 +93,11 @@ export function ListaRota({ data }: { data: Data }) {
     setProg({ done: 0, total: saved.length, found: 0 });
     for (let i = 0; i < saved.length; i++) {
       const d = saved[i];
-      const k = `${d.street}|${d.number}|${d.district}`.toLowerCase();
+      const k = addrKey(d);
       let g = cache.get(k);
       if (g === undefined && navigator.onLine) {
         g = await geocodeParts({ street: d.street, number: d.number, district: d.district, city: d.city });
         cache.set(k, g);
-        await new Promise(r => setTimeout(r, 700));
       }
       if (g) { await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision }); found++; }
       setProg({ done: i + 1, total: saved.length, found });

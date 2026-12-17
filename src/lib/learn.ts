@@ -32,7 +32,7 @@ function samples(deliveries: Delivery[]): Sample[] {
     list.sort((a, b) => t(a.doneAt) - t(b.doneAt));
     for (let i = 1; i < list.length; i++) {
       const gap = (t(list[i].doneAt) - t(list[i - 1].doneAt)) / 60000;
-      if (gap < 0.3 || gap > 60) continue; // pausa, almoço ou marcação em lote: não serve para aprender
+      if (gap < 0.3 || gap > 60 || list[i].legMin === 0) continue; // pausa, almoço ou marcação em lote: não serve para aprender
       // só quando seguiu a ordem prevista (a previsão do trajeto é da parada anterior da rota)
       if (list[i].seq != null && list[i - 1].seq != null && list[i].seq !== list[i - 1].seq! + 1) continue;
       const cur = list[i];
@@ -105,7 +105,7 @@ export function liveEtas(ordered: Delivery[], m: RouteModel): Map<string, number
   for (const d of ordered) {
     acc += (d.legMin ?? 5) * m.driveFactor;
     out.set(d.id, acc);
-    acc += m.stopMin;
+    acc += d.legMin === 0 ? Math.min(m.stopMin, 1.5) : m.stopMin; // 2º pacote na mesma porta é rápido
   }
   return out;
 }
