@@ -1,5 +1,5 @@
 // Converte um PDF (ex.: CAF enviada pelo WhatsApp) em imagens de página, no próprio telemóvel.
-export async function pdfToImages(file: Blob, maxPages = 6, width = 2000): Promise<Blob[]> {
+export async function pdfToImages(file: Blob, maxPages = 6, width = 2000, onPage?: (done: number, total: number) => void): Promise<Blob[]> {
   const pdfjs = await import('pdfjs-dist');
   const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
   pdfjs.GlobalWorkerOptions.workerSrc = worker;
@@ -13,6 +13,7 @@ export async function pdfToImages(file: Blob, maxPages = 6, width = 2000): Promi
     const ctx = c.getContext('2d')!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
     await page.render({ canvasContext: ctx, viewport: vp }).promise;
     out.push(await new Promise<Blob>((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('pdf'))), 'image/jpeg', 0.88)));
+    onPage?.(i, Math.min(doc.numPages, maxPages));
   }
   await doc.destroy();
   return out;

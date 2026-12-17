@@ -39,10 +39,10 @@
   ],
   "functions": {
     "api/manifest.ts": {
-      "maxDuration": 60
+      "maxDuration": 300
     },
     "api/label.ts": {
-      "maxDuration": 30
+      "maxDuration": 60
     }
   }
 }

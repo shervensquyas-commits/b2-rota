@@ -4,7 +4,7 @@ type Part = { type: 'text'; text: string } | { type: 'image'; mime: string; data
 export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
 
 // Google Gemini (plano grátis do AI Studio): basta GEMINI_API_KEY nas variáveis da Vercel.
-async function gemini(key: string, system: string, messages: Msg[], maxTokens: number): Promise<string> {
+async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false): Promise<string> {
   const models = [process.env.GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-flash-latest'].filter(Boolean) as string[];
   const body = {
     systemInstruction: { parts: [{ text: system }] },
@@ -14,7 +14,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
         ? { text: p.text }
         : { inline_data: { mime_type: p.mime, data: p.data } }),
     })),
-    generationConfig: { maxOutputTokens: Math.max(64, maxTokens), temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } },
+    generationConfig: { maxOutputTokens: Math.max(64, maxTokens), temperature: 0.1, thinkingConfig: { thinkingBudget: 0 }, ...(jsonOut ? { responseMimeType: 'application/json' } : {}) },
   };
   let last = '';
   for (const model of [...new Set(models)]) {
@@ -31,9 +31,9 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
   throw new Error(last);
 }
 
-export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request): Promise<string> {
+export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request, jsonOut = false): Promise<string> {
   const geminiKey = process.env.GEMINI_API_KEY;
-  if (geminiKey) return gemini(geminiKey, system, messages, maxTokens);
+  if (geminiKey) return gemini(geminiKey, system, messages, maxTokens, jsonOut);
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {

@@ -1,12 +1,12 @@
 import { complete, json } from './_lib/llm.js';
 
 // Lê fotos de romaneios / listas de rota (CAF Consolidada da Total Express, Loggi, Shopee SPX, Amazon...)
-const SYSTEM = `Você lê fotos de listas de entregas de transportadoras brasileiras (ex.: "CAF Consolidada" da Total Express, romaneios, manifestos).
-Cada linha da tabela é UMA entrega. Extraia TODAS as linhas, na ordem, sem pular nenhuma.
-Responda só com JSON, sem texto à volta:
-{"date":"YYYY-MM-DD ou vazio","carrier":"Total Express | Loggi | ... ou vazio","driver":"nome do motorista ou vazio","total":número de entregas indicado no cabeçalho ou 0,
- "rows":[{"n":número da linha,"tracking":"código AWB/rastreio","customer":"destinatário (como está, mesmo abreviado)","shipper":"embarcador/loja","weight":peso em kg ou 0,"street":"logradouro sem número","number":"número","complement":"complemento/referência","district":"bairro","city":"cidade ou vazio","type":"B2C/B2B/CARD..."}]}
-Regras: o endereço costuma vir como "Rua X, 123 / Bairro"; separe rua, número e bairro. Leia "Av." como "Avenida". Não invente: se algo estiver ilegível, deixe vazio. Datas como 17/12/26 viram 2026-12-17.`;
+const SYSTEM = `Você lê fotos (ou partes de fotos) de listas de entregas de transportadoras brasileiras (ex.: "CAF Consolidada" da Total Express, romaneios, manifestos).
+Cada linha da tabela é UMA entrega. Extraia TODAS as linhas visíveis e completas, na ordem, sem pular nenhuma.
+Responda só com JSON compacto, neste formato exato (cada linha é uma lista, para ser rápido):
+{"d":"YYYY-MM-DD ou vazio","c":"transportadora ou vazio","m":"motorista ou vazio","t":total de entregas do cabeçalho ou 0,
+ "r":[[nº da linha,"AWB/rastreio","destinatário","embarcador",peso kg,"rua sem número","número","complemento","bairro"]]}
+Regras: o endereço vem como "Rua X, 123 / Bairro"; separe rua, número e bairro. "Av." = "Avenida". Copie o destinatário como está (mesmo abreviado). Linha cortada pela borda da foto: ignore. Ilegível: string vazia. Não invente. 17/12/26 = 2026-12-17.`;
 
 export async function POST(req: Request) {
   try {
@@ -15,12 +15,15 @@ export async function POST(req: Request) {
     const parts: any[] = images.filter((i: any) => typeof i?.data === 'string' && i.data.length < 7_000_000)
       .map((i: any) => ({ type: 'image', mime: /^image\/(jpeg|png|webp)$/.test(i.mime) ? i.mime : 'image/jpeg', data: i.data }));
     parts.push({ type: 'text', text: page && pages
-      ? `Esta é a página ${page} de ${pages} da mesma lista (as páginas continuam a numeração). Extraia TODAS as linhas desta página, da primeira à última, mesmo as que estão perto do rodapé ou meio cortadas.`
+      ? `Esta imagem é a parte ${page} de ${pages} da mesma lista (a numeração continua entre partes). Extraia TODAS as linhas completas desta parte.`
       : `São ${parts.length} página(s) da mesma lista. Extraia todas as entregas de todas as páginas.` });
-    const text = await complete(SYSTEM, [{ role: 'user', content: parts }], 12000, req);
+    const text = await complete(SYSTEM, [{ role: 'user', content: parts }], 8000, req, true);
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return json({ error: 'sem dados' }, 422);
-    return json(JSON.parse(m[0]));
+    const j = JSON.parse(m[0]);
+    // formato compacto → formato do app
+    const rows = Array.isArray(j.r) ? j.r.filter(Array.isArray).map((a: any[]) => ({ n: a[0], tracking: a[1], customer: a[2], shipper: a[3], weight: a[4], street: a[5], number: a[6], complement: a[7], district: a[8], city: '', type: '' })) : (j.rows || []);
+    return json({ date: j.d ?? j.date ?? '', carrier: j.c ?? j.carrier ?? '', driver: j.m ?? j.driver ?? '', total: j.t ?? j.total ?? 0, rows });
   } catch (e: any) {
     const msg = String(e?.message || e);
     return json({ error: msg.includes('no_ai_credentials') ? 'IA não configurada' : 'falha ao ler', detail: msg.slice(0, 200) }, msg.includes('no_ai_credentials') ? 503 : 500);

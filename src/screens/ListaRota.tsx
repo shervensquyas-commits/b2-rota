@@ -14,6 +14,8 @@ export function ListaRota({ data }: { data: Data }) {
   const [step, setStep] = useState<Step>('fotos');
   const [pages, setPages] = useState<{ blob: Blob; url: string }[]>([]);
   const [stage, setStage] = useState('');
+  const [pct, setPct] = useState(0);
+  const progress = (p: number, label: string) => { setPct(Math.round(p)); setStage(label); };
   const [man, setMan] = useState<Manifest | null>(null);
   const [skip, setSkip] = useState<Set<number>>(new Set());
   const [date, setDate] = useState(today());
@@ -27,25 +29,30 @@ export function ListaRota({ data }: { data: Data }) {
     const out: { blob: Blob; url: string }[] = [];
     let room = 10 - pages.length;
     try {
-      for (const f of Array.from(files)) {
+      const list = Array.from(files);
+      for (let fi = 0; fi < list.length; fi++) {
+        const f = list[fi];
         if (room <= 0) break;
         if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-          setStage('A abrir o PDF…');
-          const imgs = await pdfToImages(f, room);
+          progress((fi / list.length) * 100, `A abrir o PDF ${fi + 1} de ${list.length}…`);
+          const imgs = await pdfToImages(f, room, 2000, (i, n) => progress(((fi + i / n) / list.length) * 100, `PDF: página ${i} de ${n} carregada`));
           for (const b of imgs) { out.push({ blob: b, url: URL.createObjectURL(b) }); room--; }
         } else if (f.type.startsWith('image/') || !f.type) {
+          progress((fi / list.length) * 100, `A carregar foto ${fi + 1} de ${list.length}…`);
           const b = await compressImage(f, 2000, 0.85); out.push({ blob: b, url: URL.createObjectURL(b) }); room--;
         }
       }
+      progress(100, `${out.length} ${out.length === 1 ? 'página carregada' : 'páginas carregadas'}`);
     } catch { toast('Não consegui abrir este ficheiro. Tente uma foto ou um print da lista.', 'err'); }
-    setStage('');
+    setTimeout(() => setStage(''), 700);
     if (Array.from(files).length && room <= 0 && out.length) toast('Máximo de 10 páginas por leitura', 'info');
     setPages(p => [...p, ...out]);
   };
 
   const read = async () => {
     try {
-      const m = await readManifest(pages.map(p => p.blob), setStage);
+      progress(0, 'A começar a leitura…');
+      const m = await readManifest(pages.map(p => p.blob), p => progress(p.pct, p.label));
       setStage('');
       if (!m.rows.length) { toast('Não encontrei entregas nas fotos. Tente fotos mais nítidas, de frente e com boa luz.', 'err'); return; }
       setMan(m);
@@ -127,8 +134,13 @@ export function ListaRota({ data }: { data: Data }) {
                 <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {pages.length ? 'Outra foto' : 'Tirar foto'}</button>
                 <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> {pages.length ? 'Galeria' : 'Galeria / PDF'}</button>
               </div>
-              {pages.length > 0 && <button className="btn lime block lg" disabled={!!stage} onClick={read}><Icon name="scan" size={18} /> {stage || `Ler ${pages.length} ${pages.length === 1 ? 'página' : 'páginas'}`}</button>}
-              {stage && <div className="bar"><i style={{ width: '60%', animation: 'sk 1.2s infinite' }} /></div>}
+              {pages.length > 0 && !stage && <button className="btn lime block lg" onClick={read}><Icon name="scan" size={18} /> {`Ler ${pages.length} ${pages.length === 1 ? 'página' : 'páginas'}`}</button>}
+              {stage && (
+                <div className="col" style={{ gap: 6 }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={stage}>
+                  <div className="row between"><span className="small">{stage}</span><b className="num">{pct}%</b></div>
+                  <div className="bar" style={{ height: 10 }}><i style={{ width: pct + '%', transition: 'width .4s ease' }} /></div>
+                </div>
+              )}
             </div>
             <p className="small muted">O app lê cada linha (rastreio, destinatário, rua, número e bairro), mostra tudo para conferir e depois monta a rota mais curta.</p>
           </>

@@ -7,28 +7,58 @@ export interface ManifestRow {
 }
 export interface Manifest { date: string; carrier: string; driver: string; total: number; rows: ManifestRow[]; source: 'ia' | 'ocr'; failedPages?: number[] }
 
-export async function readManifest(imgs: Blob[], onStage?: (s: string) => void): Promise<Manifest> {
+export interface Progress { pct: number; label: string }
+
+/** Corta a foto em duas partes com sobreposição: cada pedido à IA fica com metade das linhas (2× mais rápido). */
+async function halves(b: Blob): Promise<Blob[]> {
+  try {
+    const bmp = await createImageBitmap(b);
+    const { width: w, height: h } = bmp;
+    if (h < 900) return [b];
+    const cut = async (y0: number, y1: number) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = Math.round(y1 - y0);
+      c.getContext('2d')!.drawImage(bmp, 0, y0, w, y1 - y0, 0, 0, w, y1 - y0);
+      return new Promise<Blob>((res, rej) => c.toBlob(x => (x ? res(x) : rej(new Error('crop'))), 'image/jpeg', 0.88));
+    };
+    const out = [await cut(0, h * 0.58), await cut(h * 0.42, h)];
+    bmp.close?.();
+    return out;
+  } catch { return [b]; }
+}
+
+export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => void): Promise<Manifest> {
+  const report = (pct: number, label: string) => onProgress?.({ pct: Math.max(0, Math.min(100, Math.round(pct))), label });
   if (navigator.onLine) {
     try {
-      // uma página por pedido (em paralelo, 3 de cada vez): cada folha fica com a resposta inteira
-      // só para si, sem cortar linhas no fim, e as páginas seguintes continuam a numeração.
-      const results: (any | null)[] = new Array(imgs.length).fill(null);
-      let done = 0;
-      onStage?.(`A ler ${imgs.length} ${imgs.length === 1 ? 'página' : 'páginas'} com IA…`);
+      report(2, 'A preparar as páginas…');
+      const parts: { blob: Blob; page: number }[] = [];
+      for (let i = 0; i < imgs.length; i++) for (const h of await halves(imgs[i])) parts.push({ blob: h, page: i + 1 });
+      const results: (any | null)[] = new Array(parts.length).fill(null);
+      const started: number[] = new Array(parts.length).fill(0);
+      const finished: boolean[] = new Array(parts.length).fill(false);
+      const EXPECT = 22000; // ms típicos por parte; serve só para a barra andar
+      const tick = setInterval(() => {
+        const now = Date.now();
+        const sum = parts.reduce((a, _, i) => a + (finished[i] ? 1 : started[i] ? Math.min(0.92, (now - started[i]) / EXPECT) : 0), 0);
+        const doneN = finished.filter(Boolean).length;
+        report(5 + (sum / parts.length) * 90, `A ler com IA · ${imgs.length} ${imgs.length === 1 ? 'página' : 'páginas'} · ${doneN} de ${parts.length} partes prontas`);
+      }, 400);
       const one = async (i: number) => {
-        const data = await blobToBase64(imgs[i]);
+        started[i] = Date.now();
+        const data = await blobToBase64(parts[i].blob);
         for (let tries = 0; tries < 2 && !results[i]; tries++) {
           try {
-            const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 75000);
-            const r = await fetch('/api/manifest', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: [{ mime: imgs[i].type || 'image/jpeg', data }], page: i + 1, pages: imgs.length }) });
+            const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 170000);
+            const r = await fetch('/api/manifest', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: [{ mime: 'image/jpeg', data }], page: i + 1, pages: parts.length }) });
             clearTimeout(t);
             if (r.ok) results[i] = await r.json();
           } catch { /* tenta outra vez */ }
         }
-        done++; onStage?.(`A ler com IA… ${done} de ${imgs.length}`);
+        finished[i] = true;
       };
-      const queue = imgs.map((_, i) => i);
-      await Promise.all([0, 1, 2].map(async () => { while (queue.length) await one(queue.shift()!); }));
+      const queue = parts.map((_, i) => i);
+      try { await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await one(queue.shift()!); })); }
+      finally { clearInterval(tick); }
       const ok = results.filter(Boolean) as any[];
       if (ok.length) {
         const seen = new Set<string>();
@@ -39,23 +69,26 @@ export async function readManifest(imgs: Blob[], onStage?: (s: string) => void):
             const x = clean(raw);
             if (!x.street && !x.tracking) continue;
             const k = x.tracking ? 't:' + x.tracking.toUpperCase() : `n:${x.n}:${x.street}:${x.number}`;
-            if (seen.has(k)) continue; // a mesma linha aparece em duas fotos (sobreposição)
-            seen.add(k); rows.push({ ...x, page: pi + 1 } as ManifestRow);
+            if (seen.has(k)) continue; // a mesma linha aparece em duas partes (sobreposição)
+            seen.add(k); rows.push({ ...x, page: parts[pi].page });
           }
         });
         rows.sort((a, b) => (a.n || 9999) - (b.n || 9999));
         const head = ok.find(j => j.date) || ok[0];
         const total = Math.max(...ok.map(j => Number(j.total) || 0));
-        const failed = results.map((r, i) => (r ? 0 : i + 1)).filter(Boolean);
+        const failed = [...new Set(results.map((r, i) => (r ? 0 : parts[i].page)).filter(Boolean))];
+        report(100, `${rows.length} entregas lidas`);
         if (rows.length) return { date: normDate(head.date), carrier: ok.find(j => j.carrier)?.carrier || '', driver: ok.find(j => j.driver)?.driver || '', total, rows, source: 'ia', failedPages: failed };
       }
     } catch { /* cai para o OCR local */ }
   }
   const { createWorker } = await import('tesseract.js');
-  const w = await createWorker('por');
+  let page = 0;
+  const w = await createWorker('por', 1, { logger: (m: any) => { if (m.status === 'recognizing text') report(((page + (m.progress || 0)) / imgs.length) * 100, `Sem internet: a ler página ${page + 1} de ${imgs.length} no telemóvel`); } });
   try {
     let text = '';
-    for (let i = 0; i < imgs.length; i++) { onStage?.(`A ler página ${i + 1} de ${imgs.length} no telemóvel…`); text += '\n' + (await w.recognize(imgs[i])).data.text; }
+    for (page = 0; page < imgs.length; page++) { report((page / imgs.length) * 100, `Sem internet: a ler página ${page + 1} de ${imgs.length} no telemóvel`); text += '\n' + (await w.recognize(imgs[page])).data.text; }
+    report(100, 'Leitura terminada');
     return parseManifestText(text);
   } finally { await w.terminate(); }
 }
