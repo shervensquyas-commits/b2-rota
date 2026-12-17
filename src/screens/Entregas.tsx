@@ -1,3 +1,4 @@
+import { ListaRota } from './ListaRota';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Confirm, Empty, Sheet, TopBar } from '../components/ui';
@@ -10,6 +11,7 @@ import { navLinks, geocodeParts } from '../lib/geo';
 import { proofUrl } from '../lib/sync';
 
 export function Entregas({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
+  if (route.sub === 'lista') return <ListaRota data={data} />;
   if (route.sub === 'nova') return <Nova data={data} photo={route.id === 'foto'} />;
   if (route.sub === 'editar' && route.id) return <Editar data={data} id={route.id} />;
   if (route.sub === 'ver' && route.id) return <Detalhe data={data} id={route.id} />;
@@ -94,7 +96,7 @@ function Lista({ data }: { data: Data }) {
         {list.length === 0 ? (
           q ? <p className="muted">Nada encontrado para “{q}”.</p> :
             <Empty title={`Sem entregas ${dayLabel(day).toLowerCase() === 'hoje' ? 'para hoje' : 'neste dia'}`} text="Adicione pela foto da etiqueta, pela morada ou importe uma lista."
-              action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Foto da etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}>Escrever</button></div>} />
+              action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Foto da etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}>Escrever</button></div>} />
         ) : (
           <div className="card pad0">
             <div className="list">

@@ -131,7 +131,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           </div>
         ) : todays.length === 0 ? (
           <Empty title="Ainda sem entregas para hoje" text="Fotografe a etiqueta ou escreva a morada. O app monta a rota mais curta sozinho."
-            action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Fotografar etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={16} /> Escrever</button></div>} />
+            action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Ler lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={16} /> Escrever</button></div>} />
         ) : (
           <div className="callout good"><Icon name="checkCircle" /><p><b>Tudo entregue hoje!</b> Ótimo trabalho. Não se esqueçam de terminar a jornada com o km final.</p></div>
         )}

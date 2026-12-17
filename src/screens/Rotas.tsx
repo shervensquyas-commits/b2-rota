@@ -15,7 +15,7 @@ interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: stri
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
 
 export default function Rotas({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(() => { try { return sessionStorage.getItem('b2-auto-opt') || today(); } catch { return today(); } });
   const online = useOnline();
   const s = data.settings;
   const all = data.deliveries.filter(d => d.date === date);
@@ -59,6 +59,16 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       toast('Não consegui otimizar agora. Tente de novo.', 'err');
     } finally { setBusy(false); }
   };
+
+  // depois de importar uma lista: otimiza sozinha quando as entregas já estão no mapa
+  const autoRan = useRef(false);
+  useEffect(() => {
+    let flag: string | null = null; try { flag = sessionStorage.getItem('b2-auto-opt'); } catch { /* */ }
+    if (autoRan.current || flag !== date || busy || pending.length < 2) return;
+    if (missing.length && navigator.onLine && pending.length < all.filter(d => d.status === 'pendente').length * 0.8) return; // ainda a localizar
+    autoRan.current = true; try { sessionStorage.removeItem('b2-auto-opt'); } catch { /* */ }
+    void optimize();
+  }, [date, pending.length, missing.length]);
 
   const stale = cache && cache.sig !== sig;
   const totals = useMemo(() => {
@@ -109,7 +119,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
           </div>
           <div className="col">
             {all.length === 0 ? (
-              <Empty title={`Sem entregas ${dayLabel(date).toLowerCase()}`} text="Adicione as entregas e o app desenha a rota mais curta." action={<button className="btn lime sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={16} /> Adicionar entrega</button>} />
+              <Empty title={`Sem entregas ${dayLabel(date).toLowerCase()}`} text="Adicione as entregas e o app desenha a rota mais curta." action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Ler lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={16} /> Adicionar entrega</button></div>} />
             ) : (
               <>
                 <div className="card">

@@ -5,7 +5,7 @@ import { AddressSearch } from './AddressSearch';
 import { SignaturePad } from './Signature';
 import { MapView } from './MapView';
 import { db, getSession, patch, save, uid, type Delivery, type LatLng } from '../lib/db';
-import { type Data, toast } from '../lib/store';
+import { type Data, go, toast } from '../lib/store';
 import { readLabel, type LabelFields } from '../lib/label';
 import { geocodeParts, viaCep, reverse } from '../lib/geo';
 import { addDays, fmtCep, fmtPhone, onlyDigits, telLink, today, tomorrow, waLink, brl } from '../lib/format';
@@ -115,6 +115,13 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
 
   return (
     <div className="col" style={{ gap: 14 }}>
+      {!initial && (
+        <button type="button" className="card row" style={{ textAlign: 'left', width: '100%', cursor: 'pointer', borderColor: 'var(--lime-600)' }} onClick={() => go('entregas/lista')}>
+          <span className="badge-ic" style={{ background: 'var(--brand)', color: '#fff' }}><Icon name="list" /></span>
+          <span className="grow"><h3>Ler a lista da rota inteira</h3><span className="small muted">Foto da CAF / romaneio: importa todas as entregas e monta a rota.</span></span>
+          <Icon name="right" size={18} />
+        </button>
+      )}
       {!initial && (
         <div className="card" style={{ background: 'linear-gradient(140deg, var(--brand-50), var(--surface))' }}>
           <div className="row">

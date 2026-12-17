@@ -140,7 +140,7 @@ function Main() {
           </a>
         ))}
       </nav>
-      {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar') && <Assistant />}
+      {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
       <InstallBanner />
       <MascotFX />
       <Toasts />
