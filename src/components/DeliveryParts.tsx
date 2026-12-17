@@ -46,6 +46,10 @@ const EMPTY_FORM = { customer: '', phone: '', street: '', number: '', complement
 
 export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { data: Data; initial?: Delivery; autoPhoto?: boolean; onSaved: (d: Delivery, another: boolean) => void; onCancel: () => void }) {
   const [f, setF] = useState(() => initial ? { ...EMPTY_FORM, ...initial, supplierId: initial.supplierId || '' } : { ...EMPTY_FORM });
+  // morada para a qual o ponto atual foi obtido; se a morada mudar, volta a localizar
+  const addrKey = (x: { street?: string; number?: string; district?: string; cep?: string }) => [x.street, x.number, x.district, onlyDigits(x.cep || '')].map(v => (v || '').trim().toLowerCase()).join('|');
+  const geoFor = useRef<string | null>(initial && initial.lat != null ? addrKey(initial) : null);
+  const geoKind = useRef<Delivery['geo']>(initial?.geo);
   const [reading, setReading] = useState('');
   const [labelInfo, setLabelInfo] = useState<LabelFields | null>(null);
   const [pick, setPick] = useState(false);
@@ -94,17 +98,18 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
     setErr('');
     if (!f.street.trim() && !(f.lat != null)) return setErr('Indique a rua (ou marque o ponto no mapa).');
     setBusy(true);
-    let lat = f.lat, lng = f.lng;
+    let lat = f.lat, lng = f.lng, geo = geoKind.current;
+    if (lat != null && geo !== 'manual' && geoFor.current !== null && geoFor.current !== addrKey(f)) { lat = undefined; lng = undefined; geo = undefined; }
     if (lat == null && navigator.onLine) {
       const g = await geocodeParts({ street: f.street, number: f.number, district: f.district, city: f.city, cep: f.cep });
-      if (g) { lat = g.lat; lng = g.lng; }
+      if (g) { lat = g.lat; lng = g.lng; geo = g.precision; }
     }
     const rec = await save<Delivery>({
       ...(initial || {}),
       kind: 'delivery', date: f.date, status: initial?.status || 'pendente',
       customer: f.customer.trim(), phone: f.phone.trim(), street: f.street.trim(), number: f.number.trim(), complement: f.complement.trim(),
       district: f.district.trim(), city: f.city.trim(), cep: onlyDigits(f.cep), product: f.product.trim(), tracking: f.tracking.trim(),
-      supplierId: f.supplierId || undefined, packages: Math.max(1, Math.round(f.packages || 1)), notes: f.notes.trim(), lat, lng,
+      supplierId: f.supplierId || undefined, packages: Math.max(1, Math.round(f.packages || 1)), notes: f.notes.trim(), lat, lng, geo: lat != null ? geo : undefined,
       seq: initial && initial.lat === lat && initial.lng === lng ? initial.seq : undefined,
     } as any);
     setBusy(false);
@@ -143,7 +148,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
 
       <div className="card col">
         <h3>Morada</h3>
-        <AddressSearch onPick={h => set({ street: h.street || h.label, number: h.number || f.number, district: h.district || f.district, city: h.city || f.city, cep: h.cep || f.cep, lat: Number.isFinite(h.lat) ? h.lat : undefined, lng: Number.isFinite(h.lng) ? h.lng : undefined })} />
+        <AddressSearch onPick={h => { geoFor.current = addrKey({ street: h.street || h.label, number: h.number || f.number, district: h.district || f.district, cep: h.cep || f.cep }); geoKind.current = 'num'; set({ street: h.street || h.label, number: h.number || f.number, district: h.district || f.district, city: h.city || f.city, cep: h.cep || f.cep, lat: Number.isFinite(h.lat) ? h.lat : undefined, lng: Number.isFinite(h.lng) ? h.lng : undefined }); }} />
         <div className="form-grid">
           <Field className="s4" label="Rua"><input className="input" value={f.street} onChange={e => set({ street: e.target.value, lat: undefined, lng: undefined })} autoComplete="off" /></Field>
           <Field className="s2" label="Número"><input className="input" value={f.number} onChange={e => set({ number: e.target.value, lat: undefined, lng: undefined })} inputMode="text" /></Field>
@@ -198,6 +203,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
         <MapView className="tall" pins={f.lat != null ? [{ id: 'x', lat: f.lat, lng: f.lng!, label: '•', cls: 'draft' }] : data.settings.base ? [{ id: 'b', ...data.settings.base, label: 'B', cls: 'base' }] : []}
           fitKey={'pick' + pick} pickMode
           onPick={async p => {
+            geoKind.current = 'manual';
             set({ lat: p.lat, lng: p.lng });
             if (!f.street && navigator.onLine) { const r = await reverse(p); if (r) set({ lat: p.lat, lng: p.lng, street: r.street || '', number: r.number || '', district: r.district || f.district, cep: r.cep ? onlyDigits(r.cep) : f.cep }); }
           }} />

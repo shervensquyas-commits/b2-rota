@@ -45,33 +45,128 @@ export async function searchAddress(q: string, near: LatLng = TRES_LAGOAS): Prom
   });
 }
 
-export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<LatLng | null> {
-  const key = 'geo:' + [p.street, p.number, p.district, p.city, p.cep].join('|').toLowerCase();
+// ---- geocodificação de moradas (com validação) --------------------------
+// Problema real: quando a rua não era encontrada, as buscas “soltas” devolviam
+// qualquer coisa com “Três Lagoas” no nome (ex.: o aeroporto). Agora só aceitamos
+// um resultado se estiver dentro da cidade E se o nome da rua bater com o pedido.
+export type GeoPrecision = 'num' | 'rua' | 'cep' | 'manual';
+export interface GeoHit extends LatLng { precision: GeoPrecision }
+
+const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const ABBR: [RegExp, string][] = [
+  [/^av\.?\s/i, 'Avenida '], [/^r\.\s?/i, 'Rua '], [/^tv\.?\s/i, 'Travessa '], [/^al\.?\s/i, 'Alameda '], [/^pc\.?\s|^pça\.?\s/i, 'Praça '], [/^rod\.?\s/i, 'Rodovia '],
+  [/\bdr\.?\s/gi, 'Doutor '], [/\bdra\.?\s/gi, 'Doutora '], [/\bcel\.?\s/gi, 'Coronel '], [/\bprof\.?\s/gi, 'Professor '], [/\bprofa\.?\s/gi, 'Professora '],
+  [/\beng\.?\s/gi, 'Engenheiro '], [/\bpres\.?\s/gi, 'Presidente '], [/\bsto\.?\s/gi, 'Santo '], [/\bsta\.?\s/gi, 'Santa '], [/\bgal\.?\s|\bgen\.?\s/gi, 'General '],
+  [/\bmal\.?\s/gi, 'Marechal '], [/\bcap\.?\s/gi, 'Capitão '], [/\bten\.?\s/gi, 'Tenente '], [/\bsen\.?\s/gi, 'Senador '], [/\bdep\.?\s/gi, 'Deputado '], [/\bver\.?\s/gi, 'Vereador '],
+];
+const TYPE_WORDS = new Set(['rua', 'avenida', 'travessa', 'alameda', 'praca', 'rodovia', 'estrada', 'r', 'av', 'tv']);
+const STOP = new Set(['de', 'da', 'do', 'dos', 'das', 'e', 'doutor', 'doutora', 'coronel', 'professor', 'professora', 'engenheiro', 'presidente', 'santo', 'santa', 'general', 'marechal', 'capitao', 'tenente', 'senador', 'deputado', 'vereador', 'dr', 'cel', 'prof']);
+
+/** Tira complemento (“- Casa Cinza…”, “/ Centro”) e expande abreviaturas. */
+export function normStreet(raw: string) {
+  let t = (raw || '').split(/\s[-–]\s|\s\/\s|\(/)[0].replace(/\s+/g, ' ').trim();
+  for (const [re, rep] of ABBR) t = t.replace(re, rep);
+  return t.replace(/\s+/g, ' ').trim();
+}
+function coreTokens(name: string) {
+  return fold(normStreet(name)).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !TYPE_WORDS.has(w) && !STOP.has(w) && w.length > 1);
+}
+/** 0..1: quanto do nome pedido aparece no nome encontrado. */
+export function streetMatch(wanted: string, found: string) {
+  const a = coreTokens(wanted), b = coreTokens(found);
+  if (!a.length || !b.length) return 0;
+  const hit = a.filter(w => b.some(x => x === w || (w.length >= 5 && (x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))));
+  if (!hit.some(w => w.length >= 4)) return 0;
+  // “Av. Dr Eloy M Chaves Terrace Business Center” vs “Avenida Doutor Eloy Chaves”: o nome todo da rua encontrada aparece
+  const allOfFound = b.length >= 2 && b.every(x => a.some(w => w === x || (w.length >= 5 && x.startsWith(w.slice(0, 5)))));
+  return Math.max(hit.length / a.length, allOfFound ? 0.9 : 0);
+}
+export function insideCity(p: LatLng) {
+  const [w, s, e, n] = TL_BBOX;
+  return p.lat >= s && p.lat <= n && p.lng >= w && p.lng <= e;
+}
+const BAD_CLASS = new Set(['aeroway', 'boundary', 'railway', 'waterway', 'natural', 'landuse']);
+
+async function nominatim(params: Record<string, string>) {
+  const [w, s, e, n] = TL_BBOX;
+  const qs = new URLSearchParams({ format: 'jsonv2', limit: '8', countrycodes: 'br', addressdetails: '1', viewbox: `${w},${n},${e},${s}`, bounded: '1', ...params });
+  const j = await getJSON('https://nominatim.openstreetmap.org/search?' + qs.toString());
+  return Array.isArray(j) ? j : [];
+}
+
+function pickNominatim(list: any[], street: string, number: string): GeoHit | null {
+  let best: { h: GeoHit; score: number } | null = null;
+  for (const r of list) {
+    const pt = { lat: +r.lat, lng: +r.lon };
+    if (!insideCity(pt) || BAD_CLASS.has(r.category || r.class)) continue;
+    const a = r.address || {};
+    const road = a.road || a.pedestrian || a.footway || (((r.category || r.class) === 'highway') ? r.name : '') || '';
+    const m = streetMatch(street, road);
+    if (m < 0.6) continue;
+    const exact = !!number && !!a.house_number && onlyNum(a.house_number) === onlyNum(number);
+    const score = m + (exact ? 1 : 0);
+    if (!best || score > best.score) best = { h: { ...pt, precision: exact ? 'num' : 'rua' }, score };
+  }
+  return best?.h || null;
+}
+const onlyNum = (t: string) => (t || '').replace(/\D/g, '');
+
+async function photonValidated(street: string, number: string): Promise<GeoHit | null> {
+  const [w, s, e, n] = TL_BBOX;
+  // sem “Três Lagoas” no texto: era isso que puxava o aeroporto
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent([street, number].filter(Boolean).join(' '))}&lat=${TRES_LAGOAS.lat}&lon=${TRES_LAGOAS.lng}&limit=10&bbox=${w},${s},${e},${n}`;
+  const j = await getJSON(url);
+  let best: { h: GeoHit; score: number } | null = null;
+  for (const f of j.features || []) {
+    const p = f.properties || {};
+    const [lng, lat] = f.geometry.coordinates; const pt = { lat, lng };
+    if (!insideCity(pt) || BAD_CLASS.has(p.osm_key)) continue;
+    const road = p.street || (p.osm_key === 'highway' ? p.name : '') || '';
+    const m = streetMatch(street, road);
+    if (m < 0.6) continue;
+    const exact = !!number && !!p.housenumber && onlyNum(p.housenumber) === onlyNum(number);
+    const score = m + (exact ? 1 : 0);
+    if (!best || score > best.score) best = { h: { ...pt, precision: exact ? 'num' : 'rua' }, score };
+  }
+  return best?.h || null;
+}
+
+export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<GeoHit | null> {
+  const street = normStreet(p.street);
+  const number = onlyNum(p.number);
+  const key = 'geo3:' + [street, number, p.cep].join('|').toLowerCase();
   const cached = await db.meta.get(key);
-  if (cached) return cached.value;
-  const city = p.city || 'Três Lagoas';
-  const tries: string[] = [];
-  if (p.street) {
-    tries.push(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&street=${encodeURIComponent(`${p.number || ''} ${p.street}`.trim())}&city=${encodeURIComponent(city)}&state=Mato%20Grosso%20do%20Sul`);
-    tries.push(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=${encodeURIComponent([p.street, p.number, p.district, city, 'MS'].filter(Boolean).join(', '))}`);
+  if (cached) {
+    if (cached.value) return cached.value;
+    if (cached.value === null && Date.now() - (cached as any).at < 6 * 3600e3) return null; // falhou há pouco: não insiste
   }
-  if (p.cep) tries.push(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&postalcode=${encodeURIComponent(p.cep)}`);
-  for (const u of tries) {
-    try {
-      const j = await getJSON(u);
-      if (j && j[0]) {
-        const v = { lat: +j[0].lat, lng: +j[0].lon };
-        await db.meta.put({ key, value: v });
-        return v;
-      }
-    } catch { /* tenta a próxima */ }
-  }
-  // último recurso: Photon com o texto todo
+  const city = p.city && !/tr[eê]s lagoas/i.test(p.city) ? p.city : 'Três Lagoas';
+  const variants = Array.from(new Set([street, street.replace(/\b[A-Z]\.\s?/g, '').replace(/\s+/g, ' ').trim()])).filter(Boolean);
+  let hit: GeoHit | null = null;
+  let online = false;
   try {
-    const hits = await searchAddress([p.street, p.number, p.district, city].filter(Boolean).join(' '));
-    if (hits[0]) { const v = { lat: hits[0].lat, lng: hits[0].lng }; await db.meta.put({ key, value: v }); return v; }
-  } catch { /* offline */ }
-  return null;
+    for (const v of variants) {
+      if (hit) break;
+      const tries: Record<string, string>[] = [];
+      if (number) tries.push({ street: `${number} ${v}`, city, state: 'Mato Grosso do Sul' });
+      tries.push({ street: v, city, state: 'Mato Grosso do Sul' });
+      tries.push({ q: `${v}, ${city}` });
+      for (const t of tries) {
+        const list = await nominatim(t); online = true;
+        hit = pickNominatim(list, v, number);
+        if (hit) break;
+      }
+    }
+    if (!hit && street) { hit = await photonValidated(street, number); online = true; }
+    if (!hit && p.cep && onlyNum(p.cep).length === 8 && !/^79600000$/.test(onlyNum(p.cep))) {
+      const list = await nominatim({ postalcode: onlyNum(p.cep) }); online = true;
+      const r = list.find((x: any) => insideCity({ lat: +x.lat, lng: +x.lon }));
+      if (r) hit = { lat: +r.lat, lng: +r.lon, precision: 'cep' };
+    }
+  } catch { /* sem rede ou serviço fora: tenta de novo mais tarde */ }
+  if (hit) await db.meta.put({ key, value: hit });
+  else if (online) await db.meta.put({ key, value: null, at: Date.now() } as any);
+  return hit;
 }
 
 export async function reverse(p: LatLng): Promise<Partial<AddrHit> | null> {

@@ -81,7 +81,7 @@ export function ListaRota({ data }: { data: Data }) {
       } as any));
     }
     // localizar no mapa (mesma morada = uma só consulta)
-    const cache = new Map<string, { lat: number; lng: number } | null>();
+    const cache = new Map<string, Awaited<ReturnType<typeof geocodeParts>>>();
     let found = 0;
     setProg({ done: 0, total: saved.length, found: 0 });
     for (let i = 0; i < saved.length; i++) {
@@ -93,7 +93,7 @@ export function ListaRota({ data }: { data: Data }) {
         cache.set(k, g);
         await new Promise(r => setTimeout(r, 700));
       }
-      if (g) { await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng }); found++; }
+      if (g) { await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision }); found++; }
       setProg({ done: i + 1, total: saved.length, found });
     }
     try { sessionStorage.setItem('b2-auto-opt', date); } catch { /* */ }

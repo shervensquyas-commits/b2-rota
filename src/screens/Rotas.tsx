@@ -8,7 +8,7 @@ import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/sto
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor } from '../lib/calc';
-import { haversine, navLinks, osrmRoute, planRoutes } from '../lib/geo';
+import { haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
 import { offlineStatus } from '../lib/mapOffline';
 
 interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string }
@@ -19,8 +19,9 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const online = useOnline();
   const s = data.settings;
   const all = data.deliveries.filter(d => d.date === date);
-  const located = all.filter(d => d.lat != null && d.lng != null);
-  const missing = all.filter(d => d.lat == null && d.status === 'pendente');
+  const okPt = (d: Delivery) => d.lat != null && d.lng != null && insideCity({ lat: d.lat, lng: d.lng });
+  const located = all.filter(okPt);
+  const missing = all.filter(d => !okPt(d) && d.status === 'pendente');
   const pending = located.filter(d => d.status === 'pendente');
   const ordered = [...pending].sort((a, b) => (a.trip ?? 99) - (b.trip ?? 99) || (a.seq ?? 999) - (b.seq ?? 999));
   const sig = located.map(d => d.id + d.lat!.toFixed(5)).sort().join('|') + (s.base ? s.base.lat.toFixed(5) : '');

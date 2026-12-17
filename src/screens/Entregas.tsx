@@ -60,7 +60,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
     (async () => {
       for (const d of missing) {
         const g = await geocodeParts(d);
-        if (g) await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng });
+        if (g) await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision });
         await new Promise(r => setTimeout(r, 1100)); // respeita o limite do Nominatim
       }
     })();
@@ -120,6 +120,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
                       <StatusChip d={d} />
                       {sup(d.supplierId) && <span className="chip gray">{sup(d.supplierId)!.name}</span>}
                       {d.lat == null && <span className="chip warn">sem mapa</span>}
+                      {d.lat != null && (d.geo === 'rua' || d.geo === 'cep') && <span className="chip gray" title="Ponto no meio da rua: confira no mapa">local aprox.</span>}
                     </div>
                   </div>
                   <div className="r col" style={{ gap: 6, alignItems: 'flex-end' }}>

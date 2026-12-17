@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { revalidateGeo } from './lib/geoFix';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
 import { cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
@@ -97,6 +98,7 @@ function Main() {
     if (online) { toast('Internet de volta: a sincronizar tudo… ☁️'); void syncNow(); }
     else toast('Sem internet: modo offline ligado. Pode continuar, fica tudo guardado.', 'info');
   }, [online]);
+  useEffect(() => { if (data.ready) void revalidateGeo(data.deliveries); }, [data.ready]);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
   if (!data.ready) return <Splash text="A abrir os seus dados…" />;

@@ -46,6 +46,7 @@ export interface Delivery extends Base {
   proofId?: string;          // foto da prova (blob local / storage)
   signature?: string;        // dataURL pequeno
   receiver?: string;
+  geo?: 'num' | 'rua' | 'cep' | 'manual'; // precisão do ponto no mapa
   returnState?: 'devolver' | 'devolvido'; // devolução à base / transportadora
   returnedAt?: string;
   returnedBy?: string;
