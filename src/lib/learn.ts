@@ -17,7 +17,7 @@ const median = (a: number[]) => { if (!a.length) return NaN; const s = [...a].so
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const t = (iso?: string) => (iso ? new Date(iso).getTime() : NaN);
 
-interface Sample { gap: number; leg: number }
+interface Sample { gap: number; leg: number; door?: number; drive?: number }
 
 /** Pares de entregas seguidas (mesmo dia, mesma pessoa) com previsão e hora real. */
 function samples(deliveries: Delivery[]): Sample[] {
@@ -35,7 +35,12 @@ function samples(deliveries: Delivery[]): Sample[] {
       if (gap < 0.3 || gap > 60) continue; // pausa, almoço ou marcação em lote: não serve para aprender
       // só quando seguiu a ordem prevista (a previsão do trajeto é da parada anterior da rota)
       if (list[i].seq != null && list[i - 1].seq != null && list[i].seq !== list[i - 1].seq! + 1) continue;
-      out.push({ gap, leg: list[i].legMin! });
+      const cur = list[i];
+      // com a hora de chegada (GPS) separamos o carro do tempo na porta
+      const arr = t(cur.arrivedAt);
+      const door = Number.isFinite(arr) ? (t(cur.doneAt) - arr) / 60000 : undefined;
+      const drive = Number.isFinite(arr) ? (arr - t(list[i - 1].doneAt)) / 60000 : undefined;
+      out.push({ gap, leg: cur.legMin!, door: door != null && door >= 0 && door < 40 ? door : undefined, drive: drive != null && drive >= 0 && drive < 60 ? drive : undefined });
     }
   }
   return out.slice(-400);
@@ -46,11 +51,13 @@ export function routeModel(deliveries: Delivery[], s: Pick<Settings, 'stopMin'>)
   const base = { stopMin: s.stopMin || 4, driveFactor: 1, samples: sm.length, learned: false };
   if (sm.length < 8) return base;
   // tempo na porta: o que sobra depois do carro, nas paradas curtas (o carro pesa pouco)
+  const doors = sm.filter(x => x.door != null).map(x => x.door!);
   const shortLegs = sm.filter(x => x.leg <= 2);
-  const stopRaw = median((shortLegs.length >= 5 ? shortLegs : sm).map(x => x.gap - x.leg));
+  const stopRaw = doors.length >= 5 ? median(doors) : median((shortLegs.length >= 5 ? shortLegs : sm).map(x => x.gap - x.leg));
   const stopMin = clamp(stopRaw, 0.5, 20);
+  const drives = sm.filter(x => x.drive != null && x.leg >= 1);
   const longLegs = sm.filter(x => x.leg >= 2);
-  const fRaw = longLegs.length >= 5 ? median(longLegs.map(x => (x.gap - stopMin) / x.leg)) : 1;
+  const fRaw = drives.length >= 5 ? median(drives.map(x => x.drive! / x.leg)) : longLegs.length >= 5 ? median(longLegs.map(x => (x.gap - stopMin) / x.leg)) : 1;
   const driveFactor = clamp(fRaw, 0.6, 2.5);
   // mistura com o valor de partida enquanto há poucos dados
   const w = sm.length / (sm.length + 15);

@@ -50,6 +50,7 @@ export interface Delivery extends Base {
   legMin?: number;          // previsão: minutos de carro desde a parada anterior (ao otimizar)
   etaMin?: number;          // previsão: minutos desde o início da rota até esta entrega (com paradas)
   planStopMin?: number;     // previsão usada para o tempo na porta
+  arrivedAt?: string;       // real: chegou à porta (GPS a menos de ~60 m)
   returnState?: 'devolver' | 'devolvido'; // devolução à base / transportadora
   returnedAt?: string;
   returnedBy?: string;

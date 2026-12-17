@@ -16,6 +16,7 @@ export interface SharedRoute {
   v: 1; d: string; w: string; at: string; km: number; min: number; src: string;
   b: [number, number] | null;
   p: [number, number, string, number | null, number][]; // lat, lng, morada · cliente, eta (min desde a saída), viagem
+  s?: [number, string, number, string][]; // paragens: antes da entrega nº (índice), tipo, minutos, nota
 }
 
 const b64u = (u8: Uint8Array) => { let s = ''; u8.forEach(c => (s += String.fromCharCode(c))); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -66,6 +67,7 @@ export function ShareRouteSheet({ open, onClose, date, ordered, cache, etaOf, st
         const lbl = [addrLine(d), d.customer].filter(Boolean).join(' · ').slice(0, 70);
         return [+d.lat!.toFixed(5), +d.lng!.toFixed(5), lbl, e ? Math.round((e.min) * 10) / 10 : null, d.trip || 1];
       }),
+      s: stops.map(x => [x.before, x.stop.type, x.stop.durMin, (x.stop.note || '').slice(0, 40)]),
     };
     void encodeRoute(r).then(code => {
       const url = `${location.origin}/#ver-rota/${code}`;

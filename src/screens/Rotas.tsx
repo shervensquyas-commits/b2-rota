@@ -10,6 +10,7 @@ import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../li
 import { fuelPerKm, payFor } from '../lib/calc';
 import { haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
 import { offlineStatus } from '../lib/mapOffline';
+import { locateNow } from '../lib/device';
 import { routeModel, routeRuns, liveEtas, clock } from '../lib/learn';
 import { ShareRouteSheet } from '../components/ShareRoute';
 import { ClearRouteSheet, RowActions, StopSheet, STOP_TYPES, finishStop, stopMinutesBefore, stopSlots } from '../components/RouteEdit';
@@ -45,12 +46,23 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   useEffect(() => { db.meta.get(key).then(r => setCache(r?.value ?? null)); }, [key]);
   useEffect(() => { offlineStatus().then(st => setMapOk(!!st)); }, []);
 
+  // a meio do dia, otimiza a partir da última entrega feita (não da base)
+  // sem base definida, hoje: parte de onde ela está (GPS)
+  const startPoint = async () => {
+    if (date !== today()) return s.base;
+    const last = all.filter(d => d.status !== 'pendente' && d.doneAt && d.lat != null).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''))[0];
+    if (last) return { lat: last.lat!, lng: last.lng!, label: 'Última entrega' };
+    if (s.base) return s.base;
+    const here = await locateNow(6000);
+    return here && insideCity(here) ? { lat: here.lat, lng: here.lng, label: 'Onde está agora' } : null;
+  };
   const optimize = async () => {
     if (!pending.length) return;
     setBusy(true);
     try {
+      const sp = await startPoint();
       const plan = await planRoutes(pending.map(d => ({ id: d.id, lat: d.lat!, lng: d.lng!, packages: d.packages || 1 })), {
-        base: s.base, returnToBase: s.endAtBase, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor,
+        base: sp, returnToBase: s.endAtBase && sp === s.base, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor,
       });
       let seq = 0, eta = 0;
       const trips: Cached['trips'] = [];
@@ -132,7 +144,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     return [{ coords: pts, color: '#9b8ac9', dashed: true }];
   }, [cache, stale, ordered, s.base]);
 
-  if (navMode) return <NavMode data={data} ordered={ordered} pins={pins} lines={lines} date={date} />;
+  if (navMode) return <NavMode data={data} ordered={ordered} pins={pins} lines={lines} date={date} model={model} slots={slots} />;
 
   return (
     <>
@@ -173,7 +185,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                   <div className="divider" style={{ margin: '12px 0' }} />
                   <p className="small muted">Ganho previsto <b style={{ color: 'var(--ink)' }}>{brl(revenue)}</b> · lucro ≈ <b style={{ color: 'var(--good)' }}>{brl(revenue - fuel - totals.km * s.maintPerKm)}</b>{totals.trips > 1 ? ` · ${totals.trips} viagens (carro leva ${s.tripCapacity})` : ''}</p>
                   {stale && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>As entregas mudaram: otimize de novo.</p>}
-                  {!s.base && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Sem ponto de partida definido: a rota começa pela entrega mais afastada. <a href="#perfil/rota">Definir base</a></p>}
+                  {!s.base && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Sem base definida: hoje a rota parte de onde estiver (GPS). <a href="#perfil/rota">Definir base</a></p>}
                   <div className="row" style={{ marginTop: 12 }}>
                     <button className="btn soft grow" disabled={busy || !pending.length} onClick={optimize}><Icon name="sparkle" size={18} /> {busy ? 'A calcular…' : cache && !stale ? 'Otimizar de novo' : 'Otimizar rota'}</button>
                     <button className="btn lime grow" disabled={!pending.length} onClick={async () => { if (!cache || stale) await optimize(); go('rotas/nav'); }}>Iniciar rota <Icon name="play" size={16} /></button>
@@ -271,7 +283,11 @@ async function swap(list: Delivery[], a: number, b: number) {
   await patch<Delivery>(B.id, { seq: A.seq ?? a, trip: A.trip });
 }
 
-function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: Delivery[]; pins: Pin[]; lines: any[]; date: string }) {
+function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Data; ordered: Delivery[]; pins: Pin[]; lines: any[]; date: string; model: ReturnType<typeof routeModel>; slots: ReturnType<typeof stopSlots> }) {
+  const live = useMemo(() => liveEtas(ordered, model), [ordered, model]);
+  const etaAt = (d: Delivery) => { const i = ordered.findIndex(x => x.id === d.id); const m = live.get(d.id); return m == null ? null : clock(m + stopMinutesBefore(slots, i)); };
+  const nextStop = slots.find(x => x.before === 0)?.stop || null;
+  const summarized = useRef(false);
   const [me, setMe] = useState<LatLng | null>(null);
   const [heading, setHeading] = useState(0);
   const [deliver, setDeliver] = useState<Delivery | null>(null);
@@ -299,6 +315,18 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
     return () => { navigator.geolocation.clearWatch(id); lock?.release?.(); speechSynthesis?.cancel?.(); };
   }, []);
 
+  // chegou à porta: guarda a hora (separa o tempo de carro do tempo na porta, para aprender)
+  useEffect(() => {
+    if (!me || !next || next.lat == null || next.arrivedAt) return;
+    if (haversine(me, { lat: next.lat, lng: next.lng! }) < 0.06) void patch<Delivery>(next.id, { arrivedAt: new Date().toISOString() });
+  }, [me?.lat, me?.lng, next?.id]);
+
+  // paragem a seguir (abastecer, comer…): avisa por voz uma vez
+  const stopSaid = useRef('');
+  useEffect(() => {
+    if (nextStop && stopSaid.current !== nextStop.id && (inApp || done > 0)) { stopSaid.current = nextStop.id; speak(`Agora é hora de ${nextStop.type === 'abastecer' ? 'abastecer' : nextStop.type === 'comer' ? 'comer' : 'uma paragem'}: ${nextStop.durMin} minutos.`); }
+  }, [nextStop?.id, done]);
+
   // origem: GPS → entrega anterior → base
   const origin = (): LatLng | null => {
     if (me && !sim) return me;
@@ -315,7 +343,10 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
     const r = await navRoute(o, { lat: next.lat, lng: next.lng! });
     setBusy(false);
     spoken.current = new Set(); setNav(r); setInApp(true); setSim(simulate); setSimAlong(0);
-    speak(r.steps[0]?.text + (r.steps[1] ? `. Depois, ${r.steps[1].text.toLowerCase()}` : ''));
+    const last = ordered[ordered.length - 1];
+    const intro = !summarized.current && last ? `Faltam ${ordered.length} entregas, fim previsto às ${etaAt(last) || ''}. ` : '';
+    summarized.current = true;
+    speak(intro + r.steps[0]?.text + (r.steps[1] ? `. Depois, ${r.steps[1].text.toLowerCase()}` : ''));
   };
   const stopInApp = () => { setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.(); };
 
@@ -386,7 +417,7 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
             {inApp && nav && (
               <div className="navbottom">
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <b className="num">{fmtDist(remain)}</b> <span className="small muted">· {dur((remain / 1000 / 28) * 60 + 1)}{sim ? ' · simulação' : ''}{!nav.online ? ' · sem internet' : ''}</span>
+                  <b className="num">{fmtDist(remain)}</b> <span className="small muted">· {dur((remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1)} · chega ≈ {clock((remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1)}{sim ? ' · simulação' : ''}{!nav.online ? ' · sem internet' : ''}</span>
                 </div>
                 <button className="iconbtn" aria-label={voice ? 'Desligar voz' : 'Ligar voz'} onClick={() => { setVoice(!voice); setVoiceS(!voice); }}><Icon name={voice ? 'bell' : 'x'} size={18} /></button>
                 <button className="btn line sm" onClick={stopInApp}>Sair</button>
@@ -394,9 +425,19 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
             )}
           </MapView>
           <div className="col">
+            {nextStop && (
+              <div className="card col" style={{ borderColor: 'var(--lime-600)', background: 'var(--lime-50)' }}>
+                <div className="row"><span style={{ fontSize: 30 }}>{STOP_TYPES[nextStop.type].emoji}</span>
+                  <div className="grow"><h3>Agora: {STOP_TYPES[nextStop.type].label}</h3><p className="small muted">{nextStop.durMin} min{nextStop.note ? ` · ${nextStop.note}` : ''} · os horários seguintes já contam com isto</p></div></div>
+                <div className="row wrap">
+                  {nextStop.type !== 'livre' && <a className="btn soft sm grow" href={`https://www.google.com/maps/search/${encodeURIComponent(nextStop.type === 'abastecer' ? 'posto de combustível' : 'restaurante')}/@${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lat},${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lng},15z`} target="_blank" rel="noreferrer"><Icon name="search" size={16} /> {nextStop.type === 'abastecer' ? 'Postos perto' : 'Onde comer perto'}</a>}
+                  <button className="btn lime sm grow" onClick={() => finishStop(nextStop)}><Icon name="check" size={16} /> Feito</button>
+                </div>
+              </div>
+            )}
             {next ? (
               <div className="nowcard">
-                <div className="row between"><span className="eyebrow" style={{ color: '#cbb8ff' }}>Próxima · nº {all.length - ordered.length + 1}</span>{distNext != null && <span className="chip lime">{num(distNext * data.settings.detour)} km</span>}</div>
+                <div className="row between"><span className="eyebrow" style={{ color: '#cbb8ff' }}>Próxima · nº {all.length - ordered.length + 1}{etaAt(next) ? ` · chega ≈ ${etaAt(next)}` : ''}</span>{distNext != null && <span className="chip lime">{num(distNext * data.settings.detour)} km</span>}</div>
                 <div className="addr">{addrLine(next)}</div>
                 <p style={{ color: '#d9ccff' }}>{[next.district, next.customer, next.product].filter(Boolean).join(' · ')}</p>
                 {next.notes && <p className="small" style={{ background: 'rgba(255,255,255,.1)', padding: 8, borderRadius: 10 }}>📝 {next.notes}</p>}
@@ -432,7 +473,8 @@ function NavMode({ data, ordered, pins, lines, date }: { data: Data; ordered: De
                   {ordered.slice(1, 8).map((d, i) => (
                     <a key={d.id} className="li" href={'#entregas/ver/' + d.id}>
                       <span className="seqn">{all.length - ordered.length + i + 2}</span>
-                      <span className="col grow" style={{ gap: 0 }}><span className="t">{addrLine(d)}</span><span className="s">{[d.district, d.customer].filter(Boolean).join(' · ')}</span></span>
+                      <span className="col grow" style={{ gap: 0, minWidth: 0 }}><span className="t">{addrLine(d)}</span><span className="s">{[d.district, d.customer].filter(Boolean).join(' · ')}</span></span>
+                      {etaAt(d) && <b className="num small" style={{ flex: 'none' }}>{etaAt(d)}</b>}
                     </a>
                   ))}
                   {ordered.length > 8 && <div className="li muted small">+ {ordered.length - 8} entregas</div>}

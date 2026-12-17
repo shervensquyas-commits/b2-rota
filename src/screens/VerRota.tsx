@@ -5,6 +5,7 @@ import { decodeRoute, type SharedRoute } from '../components/ShareRoute';
 import { clock } from '../lib/learn';
 import { dur, num } from '../lib/format';
 import { osrmRoute } from '../lib/geo';
+import { STOP_TYPES } from '../components/RouteEdit';
 
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
 
@@ -64,12 +65,17 @@ export default function VerRota({ code }: { code: string }) {
           <div className="card pad0">
             <div className="list">
               {r.p.map((p, i) => (
-                <div key={i} className="li">
+                <div key={i} style={{ display: 'contents' }}>
+                {(r.s || []).filter(x => x[0] === i).map((x, k) => { const t = STOP_TYPES[x[1] as keyof typeof STOP_TYPES] || STOP_TYPES.livre; return (
+                  <div key={'s' + k} className="li" style={{ background: 'var(--lime-50)' }}><span className="seqn" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}>{t.emoji}</span><span className="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><span className="t">{t.label} · {x[2]} min</span>{x[3] && <span className="s">{x[3]}</span>}</span></div>); })}
+                <div className="li">
                   <span className="seqn" style={p[4] > 1 ? { background: TRIP_COLORS[(p[4] - 1) % 5] } : undefined}>{i + 1}</span>
                   <span className="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><span className="t">{p[2].split(' · ')[0]}</span><span className="s">{p[2].split(' · ').slice(1).join(' · ')}{p[4] > 1 ? ` · viagem ${p[4]}` : ''}</span></span>
                   {p[3] != null && <b className="num small">{clock(p[3], start)}</b>}
                 </div>
+                </div>
               ))}
+              {(r.s || []).filter(x => x[0] >= r.p.length).map((x, k) => { const t = STOP_TYPES[x[1] as keyof typeof STOP_TYPES] || STOP_TYPES.livre; return <div key={'e' + k} className="li" style={{ background: 'var(--lime-50)' }}><span className="seqn" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}>{t.emoji}</span><span className="t grow">{t.label} · {x[2]} min</span></div>; })}
             </div>
           </div>
         </div>
