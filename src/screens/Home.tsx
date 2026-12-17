@@ -128,7 +128,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
             <p style={{ color: '#d9ccff' }}>{[next.district, next.customer].filter(Boolean).join(' · ')}</p>
             <div className="row">
               <button className="btn lime grow" onClick={() => go('rotas/nav')}><Icon name="nav" size={18} /> Continuar rota</button>
-              {next.lat != null && <a className="btn line" href={navLinks({ lat: next.lat, lng: next.lng! }).waze} target="_blank" rel="noreferrer">Waze</a>}
+              {next.lat != null && <a className="btn line" href={navLinks({ lat: next.lat, lng: next.lng! }, undefined, next).waze} target="_blank" rel="noreferrer">Waze</a>}
             </div>
           </div>
         ) : todays.length === 0 ? (

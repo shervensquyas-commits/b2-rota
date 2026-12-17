@@ -194,7 +194,7 @@ function along(line: StreetLine, d: number): LatLng {
 }
 /** Âncoras: moradas da mesma rua com número exato já conhecido (melhoram o sentido e a escala). */
 async function anchorsFor(street: string): Promise<{ n: number; p: LatLng }[]> {
-  const rows = await db.meta.where('key').startsWith('geo4:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
+  const rows = await db.meta.where('key').startsWith('geo5:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
   return rows.filter((r: any) => r.value?.precision === 'num').map((r: any) => ({ n: +r.key.split('|')[1], p: r.value })).filter((a: any) => a.n > 0);
 }
 async function interpolate(street: string, number: string): Promise<GeoHit | null> {
@@ -220,10 +220,37 @@ async function interpolate(street: string, number: string): Promise<GeoHit | nul
   return insideCity(pos) ? { ...pos, precision: 'interp' } : null;
 }
 
+let googleOff = false;
+async function googleGeocode(address: string): Promise<GeoHit | null> {
+  if (googleOff || !navigator.onLine) return null;
+  try {
+    const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'geocode', address }) });
+    if (r.status === 501) { googleOff = true; return null; }
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j.hit && insideCity(j.hit) ? { lat: j.hit.lat, lng: j.hit.lng, precision: j.hit.precision } : null;
+  } catch { return null; }
+}
+/** Tempo do Google para uma viagem (para comparar com a previsão do app). null se não houver chave. */
+export async function googleRouteTime(points: LatLng[]): Promise<{ min: number; km: number } | null> {
+  if (googleOff || !navigator.onLine || points.length < 2) return null;
+  let min = 0, km = 0;
+  for (let i = 0; i < points.length - 1; i += 26) {
+    const chunk = points.slice(i, i + 27);
+    try {
+      const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'route', points: chunk }) });
+      if (r.status === 501) { googleOff = true; return null; }
+      if (!r.ok) return null;
+      const j = await r.json(); min += j.min; km += j.km;
+    } catch { return null; }
+  }
+  return { min, km };
+}
+
 export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<GeoHit | null> {
   const street = normStreet(p.street);
   const number = onlyNum(p.number);
-  const key = 'geo4:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
+  const key = 'geo5:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
   const cached = await db.meta.get(key);
   if (cached) {
     if (cached.value) return cached.value;
@@ -234,6 +261,8 @@ export async function geocodeParts(p: { street: string; number: string; district
   let hit: GeoHit | null = null;
   let online = false;
   try {
+    // 0) Google (se a chave estiver configurada na Vercel): o melhor para números de casa no Brasil
+    if (number) { const g = await googleGeocode(`${street}, ${number}, ${city} - MS`); if (g) { online = true; if (g.precision === 'num') hit = g; } }
     // 1) Nominatim estruturado (com número); 2) texto livre só se não achou a rua
     for (const v of variants) {
       if (hit) break;
@@ -445,10 +474,16 @@ export function splitTrips(stops: Stop[], base: LatLng, capacity: number): Stop[
   return out;
 }
 
-export function navLinks(p: LatLng, label?: string) {
+/** Links para Google Maps / Waze. Com morada (rua + número), mandamos o TEXTO da morada:
+ * o Google acha o número certo melhor do que um ponto aproximado. Ponto marcado à mão vai por coordenadas. */
+export function navLinks(p: LatLng, label?: string, addr?: { street?: string; number?: string; district?: string; city?: string; geo?: string }) {
+  const useText = addr?.street && addr.number && addr.geo !== 'manual';
+  const text = useText ? `${normStreet(addr!.street!)}, ${addr!.number}, ${addr!.city && !/^\s*$/.test(addr!.city) ? addr!.city : 'Três Lagoas'} - MS` : '';
   return {
-    google: `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`,
-    waze: `https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes`,
+    google: useText
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(text)}&travelmode=driving`
+      : `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`,
+    waze: useText ? `https://waze.com/ul?q=${encodeURIComponent(text)}&navigate=yes` : `https://waze.com/ul?ll=${p.lat},${p.lng}&navigate=yes`,
     label,
   };
 }

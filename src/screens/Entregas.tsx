@@ -169,7 +169,7 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
   useEffect(() => { if (d?.proofId) proofUrl(d.proofId).then(setProof); }, [d?.proofId]);
   if (!d) return <><TopBar title="Entrega" /><div className="page"><p>Entrega não encontrada (pode ter sido apagada).</p></div></>;
   const sup = data.suppliers.find(s => s.id === d.supplierId);
-  const nav = d.lat != null ? navLinks({ lat: d.lat, lng: d.lng! }) : null;
+  const nav = d.lat != null ? navLinks({ lat: d.lat, lng: d.lng! }, undefined, d) : null;
   return (
     <>
       <TopBar title="Detalhe da entrega" right={<button className="iconbtn" aria-label="Editar" onClick={() => go('entregas/editar/' + d.id)}><Icon name="edit" /></button>} />
