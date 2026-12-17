@@ -85,7 +85,7 @@ p { margin: 0; }
 /* ---------- shell ---------- */
 .shell { min-height: 100dvh; display: flex; }
 .main { flex: 1; min-width: 0; padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px); }
-.page { max-width: 1180px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 16px; }
+.page { max-width: 1180px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 84px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 16px; }
 .page.wide { max-width: none; }
 
 .topbar {
@@ -510,4 +510,12 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 @keyframes twinkle { from { transform: scale(.7); opacity: .6; } to { transform: scale(1.15); opacity: 1; } }
 
 .heroinfo .wx .wx-place { font-size: .68rem; color: #bfaef0; }
-.perm-card { display: flex; align-items: center; gap: 12px; }
+.perm-card { display: flex; align-items: flex-start; gap: 12px; }
+
+/* escolha em lista (rádio grande, fácil de tocar no carro) */
+.pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--card); color: inherit; font: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
+.pick .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); flex: none; transition: all .15s; }
+.pick.on { border-color: var(--brand); background: var(--brand-50); }
+.pick.on .dot { border: 6px solid var(--brand); }
+.pick:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
+.callout.returns { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }

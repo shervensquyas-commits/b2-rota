@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon';
 import { Bar, Field, TopBar, compressImage } from '../components/ui';
 import { type Data, go, toast } from '../lib/store';
 import { patch, save, type Delivery, type Supplier } from '../lib/db';
+import { pdfToImages } from '../lib/pdfPages';
 import { readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
 import { geocodeParts } from '../lib/geo';
 import { brl, dayLabel, today } from '../lib/format';
@@ -20,10 +21,25 @@ export function ListaRota({ data }: { data: Data }) {
   const [prog, setProg] = useState<{ done: number; total: number; found: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const galRef = useRef<HTMLInputElement>(null);
   const addFiles = async (files: FileList | null) => {
-    if (!files) return;
+    if (!files?.length) return;
     const out: { blob: Blob; url: string }[] = [];
-    for (const f of Array.from(files).slice(0, 6 - pages.length)) { const b = await compressImage(f, 2000, 0.85); out.push({ blob: b, url: URL.createObjectURL(b) }); }
+    let room = 6 - pages.length;
+    try {
+      for (const f of Array.from(files)) {
+        if (room <= 0) break;
+        if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+          setStage('A abrir o PDF…');
+          const imgs = await pdfToImages(f, room);
+          for (const b of imgs) { out.push({ blob: b, url: URL.createObjectURL(b) }); room--; }
+        } else if (f.type.startsWith('image/') || !f.type) {
+          const b = await compressImage(f, 2000, 0.85); out.push({ blob: b, url: URL.createObjectURL(b) }); room--;
+        }
+      }
+    } catch { toast('Não consegui abrir este ficheiro. Tente uma foto ou um print da lista.', 'err'); }
+    setStage('');
+    if (Array.from(files).length && room <= 0 && out.length) toast('Máximo de 6 páginas por leitura', 'info');
     setPages(p => [...p, ...out]);
   };
 
@@ -93,8 +109,9 @@ export function ListaRota({ data }: { data: Data }) {
           <>
             <div className="card col">
               <div className="row"><span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="list" /></span>
-                <div className="grow"><h3>Fotografe a lista do dia</h3><p className="small muted">CAF Consolidada da Total Express, romaneio ou manifesto. Tire uma foto de cada página, de frente e com boa luz.</p></div></div>
-              <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
+                <div className="grow"><h3>Lista do dia</h3><p className="small muted">CAF Consolidada da Total Express, romaneio ou manifesto. Tire foto de cada página ou escolha da galeria as fotos, prints ou o PDF que mandaram no WhatsApp.</p></div></div>
+              <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
+              <input ref={galRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
               {pages.length > 0 && (
                 <div className="hscroll">
                   {pages.map((p, i) => (
@@ -106,10 +123,11 @@ export function ListaRota({ data }: { data: Data }) {
                   ))}
                 </div>
               )}
-              <div className="row wrap">
-                <button className="btn soft grow" disabled={pages.length >= 6 || !!stage} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {pages.length ? 'Adicionar página' : 'Fotografar página 1'}</button>
-                {pages.length > 0 && <button className="btn lime grow lg" disabled={!!stage} onClick={read}><Icon name="scan" size={18} /> {stage || `Ler ${pages.length} página(s)`}</button>}
+              <div className="row">
+                <button className="btn soft grow" disabled={pages.length >= 6 || !!stage} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {pages.length ? 'Outra foto' : 'Tirar foto'}</button>
+                <button className="btn soft grow" disabled={pages.length >= 6 || !!stage} onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> {pages.length ? 'Galeria' : 'Galeria / PDF'}</button>
               </div>
+              {pages.length > 0 && <button className="btn lime block lg" disabled={!!stage} onClick={read}><Icon name="scan" size={18} /> {stage || `Ler ${pages.length} ${pages.length === 1 ? 'página' : 'páginas'}`}</button>}
               {stage && <div className="bar"><i style={{ width: '60%', animation: 'sk 1.2s infinite' }} /></div>}
             </div>
             <p className="small muted">O app lê cada linha (rastreio, destinatário, rua, número e bairro), mostra tudo para conferir e depois monta a rota mais curta.</p>

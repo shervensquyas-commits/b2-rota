@@ -46,6 +46,9 @@ export interface Delivery extends Base {
   proofId?: string;          // foto da prova (blob local / storage)
   signature?: string;        // dataURL pequeno
   receiver?: string;
+  returnState?: 'devolver' | 'devolvido'; // devolução à base / transportadora
+  returnedAt?: string;
+  returnedBy?: string;
 }
 
 export interface Supplier extends Base { kind: 'supplier'; name: string; pay: number; color: string }

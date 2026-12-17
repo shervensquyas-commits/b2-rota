@@ -36,14 +36,14 @@ export function PermsCard() {
             ? 'Foi recusado antes. Ative nas definições do telemóvel: Definições → Apps/Safari → B2 Rota → Localização e Notificações.'
             : 'O clima, o mapa e a navegação usam onde vocês estão. Os avisos dizem se é bom dia para entregas, se vem chuva e lembram do plano.'}
         </p>
-        <div className="row wrap" style={{ marginTop: 8 }}>
+        <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
           {!geoOk && <span className="chip gray"><Icon name="pin" size={12} /> Localização</span>}
           {!notifOk && <span className="chip gray"><Icon name="bell" size={12} /> Notificações</span>}
         </div>
-      </div>
-      <div className="col" style={{ gap: 6, flex: 'none' }}>
-        {!denied && <button className="btn lime sm" onClick={allow}>Permitir</button>}
-        <button className="btn ghost sm" onClick={() => { setHidden(true); try { localStorage.setItem('b2-perms-ok', '1'); } catch { /* */ } }}>Agora não</button>
+        <div className="row wrap" style={{ gap: 8, marginTop: 12 }}>
+          {!denied && <button className="btn lime sm" onClick={allow}>Permitir</button>}
+          <button className="btn ghost sm" onClick={() => { setHidden(true); try { localStorage.setItem('b2-perms-ok', '1'); } catch { /* */ } }}>Agora não</button>
+        </div>
       </div>
     </div>
   );

@@ -14,6 +14,8 @@ import { celebrate, mourn } from './MascotFX';
 
 export function StatusChip({ d }: { d: Delivery }) {
   if (d.status === 'entregue') return <span className="chip good"><Icon name="check" size={12} /> Entregue</span>;
+  if (d.returnState === 'devolver') return <span className="chip warn"><Icon name="undo" size={12} /> A devolver</span>;
+  if (d.returnState === 'devolvido') return <span className="chip gray"><Icon name="check" size={12} /> Devolvido</span>;
   if (d.status === 'falhou') return <span className="chip bad">Não entregue</span>;
   if (d.rescheduledFrom) return <span className="chip warn">Reagendada</span>;
   return <span className="chip purple">Pendente</span>;
@@ -50,6 +52,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const galRef = useRef<HTMLInputElement>(null);
   const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }));
 
   useEffect(() => { if (autoPhoto) setTimeout(() => fileRef.current?.click(), 300); }, [autoPhoto]);
@@ -129,8 +132,10 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
             <div className="grow"><h3>Fotografar etiqueta</h3><p className="small muted">Shopee, TikTok, Total Express, Amazon… preenche tudo sozinho.</p></div>
           </div>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { void onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-          <div className="row" style={{ marginTop: 12 }}>
+          <input ref={galRef} type="file" accept="image/*" hidden onChange={e => { void onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+          <div className="row wrap" style={{ marginTop: 12 }}>
             <button type="button" className="btn lime grow" disabled={!!reading} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {reading || 'Tirar foto da etiqueta'}</button>
+            {!reading && <button type="button" className="btn soft" onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> Da galeria</button>}
           </div>
           {labelInfo && <p className="small" style={{ marginTop: 8 }}><span className={'chip ' + (labelInfo.confidence === 'alta' ? 'good' : labelInfo.confidence === 'media' ? 'warn' : 'bad')}>Leitura {labelInfo.confidence}</span> {labelInfo.supplier && <> · {labelInfo.supplier}</>}</p>}
         </div>
@@ -242,29 +247,74 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue }: { d: D
 }
 
 const REASONS = ['Cliente ausente', 'Endereço não encontrado', 'Recusou o pacote', 'Local fechado', 'Área de risco', 'Pacote danificado', 'Outro'];
+type FailAction = 'reagendar' | 'devolver' | 'so';
 export function FailSheet({ d, open, onClose, onDone }: { d: Delivery | null; open: boolean; onClose: () => void; onDone?: () => void }) {
   const [reason, setReason] = useState(REASONS[0]);
-  const [resched, setResched] = useState(true);
+  const [act, setAct] = useState<FailAction>('reagendar');
   const [date, setDate] = useState(tomorrow());
   const [note, setNote] = useState('');
-  useEffect(() => { if (open && d) { setReason(REASONS[0]); setResched(true); setDate(addDays(d.date > today() ? d.date : today(), 1)); setNote(''); } }, [open]);
+  useEffect(() => { if (open && d) { setReason(REASONS[0]); setAct('reagendar'); setDate(addDays(d.date > today() ? d.date : today(), 1)); setNote(''); } }, [open]);
+  // recusa, pacote danificado e área de risco normalmente voltam para a base
+  useEffect(() => { if (['Recusou o pacote', 'Pacote danificado', 'Área de risco'].includes(reason)) setAct('devolver'); }, [reason]);
   if (!d) return null;
   const ok = async () => {
     const why = reason + (note.trim() ? `: ${note.trim()}` : '');
-    if (resched) await patch<Delivery>(d.id, { status: 'pendente', rescheduledFrom: d.date, date, failReason: why, seq: undefined, trip: undefined });
-    else await patch<Delivery>(d.id, { status: 'falhou', failReason: why, doneAt: new Date().toISOString(), doneBy: getSession()?.name });
-    mourn(resched ? `Reagendada para ${date.split('-').reverse().slice(0, 2).join('/')}. Bora para a próxima! 💪` : 'Marcada como não entregue. Acontece, bora para a próxima! 💪');
+    const who = getSession()?.name;
+    if (act === 'reagendar') await patch<Delivery>(d.id, { status: 'pendente', rescheduledFrom: d.date, date, failReason: why, seq: undefined, trip: undefined });
+    else await patch<Delivery>(d.id, { status: 'falhou', failReason: why, doneAt: new Date().toISOString(), doneBy: who, returnState: act === 'devolver' ? 'devolver' : undefined });
+    mourn(act === 'reagendar' ? `Reagendada para ${date.split('-').reverse().slice(0, 2).join('/')}. Bora para a próxima! 💪`
+      : act === 'devolver' ? 'Separada para devolver à base. Bora para a próxima! 💪' : 'Marcada como não entregue. Acontece, bora para a próxima! 💪');
     onClose(); onDone?.();
   };
+  const opts: { k: FailAction; t: string; s: string; ic: string }[] = [
+    { k: 'reagendar', t: 'Tentar outro dia', s: 'Volta para a lista do dia escolhido', ic: 'calendar' },
+    { k: 'devolver', t: 'Devolver à base', s: 'Fica na lista de devoluções até entregar o pacote na base', ic: 'undo' },
+    { k: 'so', t: 'Só marcar não entregue', s: 'Sem nova tentativa nem devolução', ic: 'x' },
+  ];
   return (
     <Sheet open={open} onClose={onClose} title="Não foi possível entregar">
       <div className="col">
         <div className="row wrap">{REASONS.map(r => <button key={r} className={'chip ' + (reason === r ? 'lime' : 'gray')} style={{ padding: '8px 12px', border: 0 }} onClick={() => setReason(r)}>{r}</button>)}</div>
         <Field label="Detalhe (opcional)"><input className="input" value={note} onChange={e => setNote(e.target.value)} /></Field>
-        <label className="row between"><span><b>Reagendar</b><br /><span className="small muted">Volta para a lista desse dia</span></span>
-          <input type="checkbox" checked={resched} onChange={e => setResched(e.target.checked)} style={{ width: 22, height: 22, accentColor: 'var(--brand)' }} /></label>
-        {resched && <Field label="Nova data"><input className="input" type="date" value={date} min={today()} onChange={e => setDate(e.target.value)} /></Field>}
-        <button className="btn purple lg block" onClick={ok}>{resched ? 'Reagendar entrega' : 'Marcar não entregue'}</button>
+        <p className="eyebrow">E agora?</p>
+        <div className="col" style={{ gap: 8 }} role="radiogroup">
+          {opts.map(o => (
+            <button key={o.k} role="radio" aria-checked={act === o.k} className={'pick' + (act === o.k ? ' on' : '')} onClick={() => setAct(o.k)}>
+              <span className="badge-ic"><Icon name={o.ic as any} size={18} /></span>
+              <span className="grow" style={{ textAlign: 'left' }}><b>{o.t}</b><br /><span className="small muted">{o.s}</span></span>
+              <span className="dot" />
+            </button>
+          ))}
+        </div>
+        {act === 'reagendar' && <Field label="Nova data"><input className="input" type="date" value={date} min={today()} onChange={e => setDate(e.target.value)} /></Field>}
+        <button className="btn purple lg block" onClick={ok}>{act === 'reagendar' ? 'Reagendar entrega' : act === 'devolver' ? 'Separar para devolução' : 'Marcar não entregue'}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Lista de pacotes a devolver na base, com “Devolvi”. */
+export function ReturnsSheet({ items, open, onClose }: { items: Delivery[]; open: boolean; onClose: () => void }) {
+  const mark = async (ds: Delivery[]) => {
+    const now = new Date().toISOString(); const who = getSession()?.name;
+    for (const d of ds) await patch<Delivery>(d.id, { returnState: 'devolvido', returnedAt: now, returnedBy: who });
+    toast(ds.length > 1 ? `${ds.length} pacotes devolvidos` : 'Pacote devolvido', 'ok');
+    if (ds.length === items.length) onClose();
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={`Devoluções · ${items.length}`}>
+      <div className="col">
+        <p className="small muted">Pacotes que voltam para a base. Entregue-os no balcão e toque em “Devolvi” para fechar.</p>
+        <div className="list" style={{ margin: '0 -16px' }}>
+          {items.map(d => (
+            <div key={d.id} className="li">
+              <span className="badge-ic" style={{ background: 'var(--warn-50)', color: 'var(--warn)' }}><Icon name="box" size={18} /></span>
+              <span className="grow" style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}><span className="t">{d.customer || addrLine(d)}</span><span className="s">{[d.tracking, d.failReason].filter(Boolean).join(' · ')}</span></span>
+              <button className="btn soft sm" onClick={() => mark([d])}>Devolvi</button>
+            </div>
+          ))}
+        </div>
+        {items.length > 1 && <button className="btn lime lg block" onClick={() => mark(items)}><Icon name="check" /> Devolvi todos ({items.length})</button>}
       </div>
     </Sheet>
   );

@@ -2,9 +2,9 @@ import { ListaRota } from './ListaRota';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Confirm, Empty, Sheet, TopBar } from '../components/ui';
-import { DeliveryForm, DeliverSheet, FailSheet, StatusChip, ContactRow, addrLine } from '../components/DeliveryParts';
+import { DeliveryForm, DeliverSheet, FailSheet, ReturnsSheet, StatusChip, ContactRow, addrLine } from '../components/DeliveryParts';
 import { type Data, type useRoute as UR, go, back, toast } from '../lib/store';
-import { patch, remove, save, type Delivery } from '../lib/db';
+import { getSession, patch, remove, save, type Delivery } from '../lib/db';
 import { brl, dayLabel, today, tomorrow, addDays, fmtPhone, hhmm, shortDate } from '../lib/format';
 import { payFor } from '../lib/calc';
 import { navLinks, geocodeParts } from '../lib/geo';
@@ -15,7 +15,7 @@ export function Entregas({ data, route }: { data: Data; route: ReturnType<typeof
   if (route.sub === 'nova') return <Nova data={data} photo={route.id === 'foto'} />;
   if (route.sub === 'editar' && route.id) return <Editar data={data} id={route.id} />;
   if (route.sub === 'ver' && route.id) return <Detalhe data={data} id={route.id} />;
-  return <Lista data={data} />;
+  return <Lista data={data} openReturns={route.sub === 'devolucoes'} />;
 }
 
 function Nova({ data, photo }: { data: Data; photo: boolean }) {
@@ -41,7 +41,7 @@ function Editar({ data, id }: { data: Data; id: string }) {
   );
 }
 
-function Lista({ data }: { data: Data }) {
+function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
   const [day, setDay] = useState(today());
   const [filter, setFilter] = useState<'todas' | 'pendente' | 'entregue' | 'falhou'>('todas');
   const [q, setQ] = useState('');
@@ -49,6 +49,9 @@ function Lista({ data }: { data: Data }) {
   const [csv, setCsv] = useState(false);
   const [deliver, setDeliver] = useState<Delivery | null>(null);
   const [fail, setFail] = useState<Delivery | null>(null);
+  const [rets, setRets] = useState(false);
+  const toReturn = useMemo(() => data.deliveries.filter(d => d.returnState === 'devolver'), [data.deliveries]);
+  useEffect(() => { if (openReturns && toReturn.length) setRets(true); }, [openReturns]);
 
   // geocodifica em segundo plano o que ficou sem ponto (ex.: guardado offline)
   useEffect(() => {
@@ -89,6 +92,13 @@ function Lista({ data }: { data: Data }) {
           <label className="chip gray" style={{ padding: '6px 10px' }}><Icon name="calendar" size={14} /><input type="date" value={day} onChange={e => e.target.value && setDay(e.target.value)} style={{ border: 0, background: 'transparent', font: 'inherit', width: 120 }} aria-label="Escolher dia" /></label>
         </div>
         <div className="input-wrap"><Icon name="search" size={18} /><input className="input" placeholder="Buscar nome, rua, rastreio… (todas as datas)" value={q} onChange={e => setQ(e.target.value)} /></div>
+        {toReturn.length > 0 && (
+          <button className="callout warn returns" onClick={() => setRets(true)}>
+            <Icon name="undo" />
+            <span className="grow"><b>{toReturn.length} {toReturn.length === 1 ? 'pacote' : 'pacotes'} para devolver à base</b><br /><span className="small">Toque para ver e marcar como devolvidos</span></span>
+            <Icon name="right" size={18} />
+          </button>
+        )}
         <div className="seg">
           {(['todas', 'pendente', 'entregue', 'falhou'] as const).map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{{ todas: 'Todas', pendente: 'Pendentes', entregue: 'Feitas', falhou: 'Falharam' }[k]} {counts[k]}</button>)}
         </div>
@@ -103,10 +113,10 @@ function Lista({ data }: { data: Data }) {
               {list.map((d, i) => (
                 <div key={d.id} className="li" style={{ cursor: 'pointer' }} onClick={() => go('entregas/ver/' + d.id)}>
                   <span className={'seqn ' + (d.status === 'entregue' ? 'done' : d.status === 'falhou' ? 'fail' : '')}>{d.status === 'entregue' ? <Icon name="check" size={16} /> : d.seq != null ? d.seq + 1 : i + 1}</span>
-                  <div className="col grow" style={{ gap: 2 }}>
+                  <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
                     <span className="t">{addrLine(d) || 'Sem morada'}</span>
                     <span className="s">{[d.district, d.customer, q ? shortDate(d.date) : ''].filter(Boolean).join(' · ')}</span>
-                    <div className="row" style={{ gap: 6 }}>
+                    <div className="row wrap" style={{ gap: 6, marginTop: 2 }}>
                       <StatusChip d={d} />
                       {sup(d.supplierId) && <span className="chip gray">{sup(d.supplierId)!.name}</span>}
                       {d.lat == null && <span className="chip warn">sem mapa</span>}
@@ -143,6 +153,7 @@ function Lista({ data }: { data: Data }) {
       <CsvImport open={csv} onClose={() => setCsv(false)} data={data} day={day} />
       <DeliverSheet d={deliver} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
       <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
+      <ReturnsSheet items={toReturn} open={rets} onClose={() => setRets(false)} />
     </>
   );
 }
@@ -185,6 +196,8 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
           {d.rescheduledFrom && <div className="kv"><span>Reagendada de</span><span>{shortDate(d.rescheduledFrom)}{d.failReason ? ` (${d.failReason})` : ''}</span></div>}
           {d.status !== 'pendente' && <div className="kv"><span>{d.status === 'entregue' ? 'Entregue por' : 'Tentativa por'}</span><span>{d.doneBy || '—'} às {hhmm(d.doneAt)}</span></div>}
           {d.status === 'falhou' && <div className="kv"><span>Motivo</span><span>{d.failReason}</span></div>}
+          {d.returnState === 'devolver' && <div className="kv"><span>Devolução</span><span>Falta devolver à base</span></div>}
+          {d.returnState === 'devolvido' && <div className="kv"><span>Devolvido</span><span>{d.returnedBy || '—'} · {shortDate((d.returnedAt || '').slice(0, 10))} às {hhmm(d.returnedAt)}</span></div>}
           {d.receiver && <div className="kv"><span>Recebido por</span><span>{d.receiver}</span></div>}
         </div>
         {(proof || d.signature) && (
@@ -198,9 +211,11 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
             <button className="btn line grow" onClick={() => setFail(true)}><Icon name="calendarX" size={18} /> Não entregue</button>
             <button className="btn lime grow lg" onClick={() => setDeliver(true)}><Icon name="check" /> Marcar como entregue</button>
           </div>
-        ) : (
-          <button className="btn soft" onClick={async () => { await patch<Delivery>(d.id, { status: 'pendente', doneAt: undefined, doneBy: undefined }); toast('Voltou para pendente', 'info'); }}><Icon name="undo" size={18} /> Desfazer (voltar a pendente)</button>
-        )}
+        ) : (<>
+          {d.returnState === 'devolver' && <button className="btn lime lg" onClick={async () => { await patch<Delivery>(d.id, { returnState: 'devolvido', returnedAt: new Date().toISOString(), returnedBy: getSession()?.name }); toast('Pacote devolvido', 'ok'); }}><Icon name="check" /> Devolvi à base</button>}
+          {d.status === 'falhou' && !d.returnState && <button className="btn soft" onClick={async () => { await patch<Delivery>(d.id, { returnState: 'devolver' }); toast('Separado para devolução', 'info'); }}><Icon name="undo" size={18} /> Separar para devolver à base</button>}
+          <button className="btn soft" onClick={async () => { await patch<Delivery>(d.id, { status: 'pendente', doneAt: undefined, doneBy: undefined, returnState: undefined, returnedAt: undefined, returnedBy: undefined }); toast('Voltou para pendente', 'info'); }}><Icon name="undo" size={18} /> Desfazer (voltar a pendente)</button>
+        </>)}
         <button className="btn danger" onClick={() => setDel(true)}><Icon name="trash" size={18} /> Apagar entrega</button>
       </div>
       <DeliverSheet d={d} pay={payFor(d, data)} open={deliver} onClose={() => setDeliver(false)} />

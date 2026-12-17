@@ -33,6 +33,8 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
     const out: { tone: 'warn' | 'bad' | 'info'; icon: string; text: string; go: string }[] = [];
     const soon = data.bills.filter(b => !b.paidAt && daysBetween(t, b.due) <= 3);
     if (soon.length) out.push({ tone: soon.some(b => b.due < t) ? 'bad' : 'warn', icon: 'receipt', text: `${soon.length} conta(s) a vencer: ${soon.slice(0, 2).map(b => b.name).join(', ')}`, go: 'financeiro/contas' });
+    const ret = data.deliveries.filter(d => d.returnState === 'devolver').length;
+    if (ret) out.push({ tone: 'warn', icon: 'undo', text: `${ret} ${ret === 1 ? 'pacote' : 'pacotes'} para devolver à base`, go: 'entregas/devolucoes' });
     const dmg = data.damages.filter(d => d.status === 'aberto');
     if (dmg.length) out.push({ tone: 'warn', icon: 'wrench', text: `${dmg.length} problema(s) no carro por resolver`, go: 'carro' });
     const v = data.vehicle;
