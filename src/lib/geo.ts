@@ -267,18 +267,20 @@ export function solveOrder(m: number[][], closed: boolean): number[] {
 }
 
 export interface Stop extends LatLng { id: string; packages: number }
-export interface TripPlan { stops: string[]; km: number; driveMin: number; stopMin: number; legsKm: number[] }
+export interface TripPlan { stops: string[]; km: number; driveMin: number; stopMin: number; legsKm: number[]; legsMin: number[]; backMin: number }
 export interface RoutePlan { trips: TripPlan[]; km: number; min: number; source: 'osrm' | 'estimativa'; start: LatLng }
 
 export async function planRoutes(
   stops: Stop[],
-  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean },
+  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number },
 ): Promise<RoutePlan> {
   const start: LatLng = opt.base ?? (stops.length ? centroidStart(stops) : TRES_LAGOAS);
   const groups = splitTrips(stops, start, Math.max(1, opt.capacity));
   const allPts = [start, ...stops];
   let M: Matrix | null = opt.online === false ? null : await osrmMatrix(allPts);
   if (!M) M = estimateMatrix(allPts, opt.detour, opt.speedKmh);
+  const f = opt.driveFactor || 1; // aprendido: trânsito real face ao mapa
+  if (f !== 1) M = { ...M, min: M.min.map(r => r.map(v => v * f)) };
   const idx = new Map(stops.map((s, i) => [s.id, i + 1]));
   const trips: TripPlan[] = [];
   let km = 0, min = 0;
@@ -288,12 +290,12 @@ export async function planRoutes(
     const closed = opt.returnToBase || gi < groups.length - 1;
     const order = solveOrder(sub, closed);
     const seq = order.map(o => ids[o]);
-    const legsKm: number[] = [];
-    let tk = 0, tm = 0;
-    for (let i = 0; i < seq.length - 1; i++) { legsKm.push(M!.km[seq[i]][seq[i + 1]]); tk += M!.km[seq[i]][seq[i + 1]]; tm += M!.min[seq[i]][seq[i + 1]]; }
-    if (closed && seq.length > 1) { tk += M!.km[seq[seq.length - 1]][0]; tm += M!.min[seq[seq.length - 1]][0]; }
+    const legsKm: number[] = [], legsMin: number[] = [];
+    let tk = 0, tm = 0, backMin = 0;
+    for (let i = 0; i < seq.length - 1; i++) { legsKm.push(M!.km[seq[i]][seq[i + 1]]); legsMin.push(M!.min[seq[i]][seq[i + 1]]); tk += M!.km[seq[i]][seq[i + 1]]; tm += M!.min[seq[i]][seq[i + 1]]; }
+    if (closed && seq.length > 1) { tk += M!.km[seq[seq.length - 1]][0]; backMin = M!.min[seq[seq.length - 1]][0]; tm += backMin; }
     const stopMin = g.length * opt.stopMin;
-    trips.push({ stops: seq.slice(1).map(i => stops[i - 1].id), km: tk, driveMin: tm, stopMin, legsKm });
+    trips.push({ stops: seq.slice(1).map(i => stops[i - 1].id), km: tk, driveMin: tm, stopMin, legsKm, legsMin, backMin });
     km += tk; min += tm + stopMin;
   });
   return { trips, km, min, source: M.source, start };

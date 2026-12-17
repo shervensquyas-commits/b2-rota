@@ -10,8 +10,10 @@ import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../li
 import { fuelPerKm, payFor } from '../lib/calc';
 import { haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
 import { offlineStatus } from '../lib/mapOffline';
+import { routeModel, routeRuns, liveEtas, clock } from '../lib/learn';
+import { ShareRouteSheet } from '../components/ShareRoute';
 
-interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string }
+interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string; startAt?: string; model?: { stopMin: number; driveFactor: number; samples: number } }
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
 
 export default function Rotas({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
@@ -30,6 +32,9 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const [busy, setBusy] = useState(false);
   const [mapOk, setMapOk] = useState<boolean | null>(null);
   const navMode = route.sub === 'nav';
+  const model = useMemo(() => routeModel(data.deliveries, s), [data.deliveries, s.stopMin]);
+  const runs = useMemo(() => routeRuns(data.deliveries), [data.deliveries]);
+  const [share, setShare] = useState(false);
 
   useEffect(() => { db.meta.get(key).then(r => setCache(r?.value ?? null)); }, [key]);
   useEffect(() => { offlineStatus().then(st => setMapOk(!!st)); }, []);
@@ -39,20 +44,26 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     setBusy(true);
     try {
       const plan = await planRoutes(pending.map(d => ({ id: d.id, lat: d.lat!, lng: d.lng!, packages: d.packages || 1 })), {
-        base: s.base, returnToBase: s.endAtBase, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: s.stopMin,
+        base: s.base, returnToBase: s.endAtBase, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor,
       });
-      let seq = 0;
+      let seq = 0, eta = 0;
       const trips: Cached['trips'] = [];
       for (let ti = 0; ti < plan.trips.length; ti++) {
         const t = plan.trips[ti];
-        for (const id of t.stops) await patch<Delivery>(id, { seq: seq++, trip: ti + 1 });
+        for (let k = 0; k < t.stops.length; k++) {
+          const leg = t.legsMin[k] ?? 0;
+          eta += leg + model.stopMin;
+          await patch<Delivery>(t.stops[k], { seq: seq++, trip: ti + 1, legMin: +leg.toFixed(2), etaMin: +eta.toFixed(1), planStopMin: model.stopMin });
+        }
+        eta += t.backMin;
         const pts: LatLng[] = [plan.start, ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
         const closed = s.endAtBase || ti < plan.trips.length - 1;
         if (closed && s.base) pts.push(s.base);
         const geo = await osrmRoute(pts);
         trips.push({ ids: t.stops, coords: geo?.coords || pts.map(p => [p.lng, p.lat]), km: geo?.km ?? t.km, min: (geo?.min ?? t.driveMin) + t.stopMin });
       }
-      const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig };
+      const startAt = date === today() ? new Date().toISOString() : (() => { const pl = data.plans?.find(p => p.date === date); const [h, m] = (pl?.startTime || '08:00').split(':').map(Number); const d = new Date(date + 'T00:00:00'); d.setHours(h || 8, m || 0, 0, 0); return d.toISOString(); })();
+      const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig, startAt, model: { stopMin: model.stopMin, driveFactor: model.driveFactor, samples: model.samples } };
       await db.meta.put({ key, value: c });
       setCache(c);
       toast(plan.source === 'osrm' ? 'Rota otimizada pelas ruas ✨' : 'Rota otimizada (estimativa, sem internet)', plan.source === 'osrm' ? 'ok' : 'info');
@@ -81,6 +92,15 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     return { km, min: (km / s.speedKmh) * 60 + ordered.length * s.stopMin, trips: Math.max(1, Math.ceil(ordered.reduce((a, d) => a + (d.packages || 1), 0) / s.tripCapacity)) };
   }, [cache, stale, ordered, s]);
   const fuel = totals.km * fuelPerKm(data);
+  const isToday = date === today();
+  const live = useMemo(() => liveEtas(ordered, model), [ordered, model]);
+  const etaOf = (d: Delivery) => {
+    if (!cache || stale || d.etaMin == null) return null;
+    if (isToday) { const m = live.get(d.id); return m == null ? null : { at: clock(m), min: m }; }
+    return cache.startAt ? { at: clock(d.etaMin, new Date(cache.startAt).getTime()), min: d.etaMin } : null;
+  };
+  const startMs = isToday ? Date.now() : cache?.startAt ? new Date(cache.startAt).getTime() : null;
+  const remainingMin = isToday && cache && !stale && ordered.length ? (live.get(ordered[ordered.length - 1].id) || 0) + model.stopMin : totals.min;
   const revenue = pending.reduce((a, d) => a + payFor(d, data), 0);
 
   const pins: Pin[] = useMemo(() => {
@@ -130,9 +150,16 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                   <div className="grid g4 collapse">
                     <div className="stat"><b>{pending.length}</b><span>Entregas</span></div>
                     <div className="stat"><b>{num(totals.km)} km</b><span>Distância</span></div>
-                    <div className="stat"><b>{dur(totals.min)}</b><span>Tempo estimado</span></div>
+                    <div className="stat"><b>{dur(remainingMin)}</b><span>Tempo estimado</span></div>
                     <div className="stat"><b>{brl(fuel)}</b><span>Combustível</span></div>
                   </div>
+                  {cache && !stale && startMs && (
+                    <div className="row wrap" style={{ gap: 8, marginTop: 10 }}>
+                      <span className="chip purple"><Icon name="clock" size={12} /> {isToday ? 'Agora' : 'Saída'} {clock(0, startMs)} → fim ≈ {clock(remainingMin, startMs)}</span>
+                      <span className="chip gray">≈ {num(model.stopMin, 1)} min por entrega na porta{model.learned ? ' (aprendido)' : ''}</span>
+                      {model.learned && Math.abs(model.driveFactor - 1) > 0.03 && <span className="chip gray">trânsito {model.driveFactor > 1 ? '+' : ''}{Math.round((model.driveFactor - 1) * 100)}% face ao mapa</span>}
+                    </div>
+                  )}
                   <div className="divider" style={{ margin: '12px 0' }} />
                   <p className="small muted">Ganho previsto <b style={{ color: 'var(--ink)' }}>{brl(revenue)}</b> · lucro ≈ <b style={{ color: 'var(--good)' }}>{brl(revenue - fuel - totals.km * s.maintPerKm)}</b>{totals.trips > 1 ? ` · ${totals.trips} viagens (carro leva ${s.tripCapacity})` : ''}</p>
                   {stale && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>As entregas mudaram: otimize de novo.</p>}
@@ -141,6 +168,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <button className="btn soft grow" disabled={busy || !pending.length} onClick={optimize}><Icon name="sparkle" size={18} /> {busy ? 'A calcular…' : cache && !stale ? 'Otimizar de novo' : 'Otimizar rota'}</button>
                     <button className="btn lime grow" disabled={!pending.length} onClick={async () => { if (!cache || stale) await optimize(); go('rotas/nav'); }}>Iniciar rota <Icon name="play" size={16} /></button>
                   </div>
+                  {cache && !stale && <button className="btn ghost block" style={{ marginTop: 8 }} onClick={() => setShare(true)}><Icon name="share" size={18} /> Partilhar esta rota</button>}
                 </div>
                 {missing.length > 0 && (
                   <div className="callout warn"><Icon name="alert" /><div className="grow"><p><b>{missing.length} sem ponto no mapa</b> {online ? '(a localizar…)' : '(sem internet)'}. Toque para marcar:</p>
@@ -155,6 +183,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                           <span className="t">{addrLine(d)}</span>
                           <span className="s">{[d.district, d.customer, d.trip && totals.trips > 1 ? `viagem ${d.trip}` : ''].filter(Boolean).join(' · ')}</span>
                         </a>
+                        {(() => { const e = etaOf(d); return e ? <span className="col" style={{ alignItems: 'flex-end', gap: 0, flex: 'none' }}><b className="num small">{e.at}</b><span className="s" style={{ fontSize: '.72rem' }}>{d.legMin != null ? `${Math.max(1, Math.round(d.legMin * model.driveFactor))} min carro` : ''}</span></span> : null; })()}
                         <div className="row" style={{ gap: 4 }}>
                           <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Subir" disabled={i === 0} onClick={() => swap(ordered, i, i - 1)}><Icon name="up" size={18} /></button>
                           <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Descer" disabled={i === ordered.length - 1} onClick={() => swap(ordered, i, i + 1)}><Icon name="down" size={18} /></button>
@@ -169,12 +198,35 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     ))}
                   </div>
                 </div>
+                <LearnCard runs={runs} model={model} />
               </>
             )}
           </div>
         </div>
       </div>
+      <ShareRouteSheet open={share} onClose={() => setShare(false)} date={date} ordered={ordered} cache={cache} etaOf={etaOf} startMs={startMs} totalMin={remainingMin} base={s.base} />
     </>
+  );
+}
+
+function LearnCard({ runs, model }: { runs: ReturnType<typeof routeRuns>; model: ReturnType<typeof routeModel> }) {
+  return (
+    <div className="card col">
+      <div className="row"><span className="badge-ic"><Icon name="chart" size={18} /></span><div className="grow"><h3>O app a aprender</h3>
+        <p className="small muted">{model.learned
+          ? `Com ${model.samples} entregas medidas: ${num(model.stopMin, 1)} min na porta e o carro ${model.driveFactor >= 1 ? Math.round((model.driveFactor - 1) * 100) + '% mais lento' : Math.round((1 - model.driveFactor) * 100) + '% mais rápido'} que o mapa. As próximas rotas já usam isto.`
+          : `Ainda a medir (${model.samples}/8 entregas). Basta marcar “Entregue” na hora em cada porta, seguindo a rota otimizada.`}</p></div></div>
+      {runs.length > 0 && (
+        <div className="list" style={{ margin: '0 -16px' }}>
+          {runs.slice(0, 5).map(r => (
+            <div key={r.date + r.who} className="li">
+              <span className="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><span className="t">{dayLabel(r.date)} · {r.who || '—'}</span><span className="s">{r.n} entregas · previsto {dur(r.predictedMin)} · real {dur(r.actualMin)}</span></span>
+              <span className={'chip ' + (Math.abs(r.errPct) <= 0.1 ? 'good' : Math.abs(r.errPct) <= 0.25 ? 'warn' : 'bad')}>{r.errPct >= 0 ? '+' : ''}{Math.round(r.errPct * 100)}%</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
