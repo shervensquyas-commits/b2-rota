@@ -242,19 +242,19 @@ async function googleGeocode(address: string): Promise<GeoHit | null> {
   } catch { return null; }
 }
 /** Tempo do Google para uma viagem (para comparar com a previsão do app). null se não houver chave. */
-export async function googleRouteTime(points: LatLng[]): Promise<{ min: number; km: number } | null> {
+export async function googleRouteTime(points: LatLng[]): Promise<{ min: number; km: number; via?: string } | null> {
   if (googleOff || !navigator.onLine || points.length < 2) return null;
-  let min = 0, km = 0;
+  let min = 0, km = 0, via = 'Google';
   for (let i = 0; i < points.length - 1; i += 26) {
     const chunk = points.slice(i, i + 27);
     try {
       const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'route', points: chunk }) });
       if (r.status === 501) { googleOff = true; return null; }
       if (!r.ok) return null;
-      const j = await r.json(); min += j.min; km += j.km;
+      const j = await r.json(); min += j.min; km += j.km; if (j.via === 'geoapify') via = 'Geoapify';
     } catch { return null; }
   }
-  return { min, km };
+  return { min, km, via };
 }
 
 export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<GeoHit | null> {

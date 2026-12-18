@@ -6,11 +6,47 @@ import { json } from './_lib/llm.js';
 const BBOX = { w: -51.86, s: -20.9, e: -51.58, n: -20.66 };
 const inside = (lat: number, lng: number) => lat >= BBOX.s && lat <= BBOX.n && lng >= BBOX.w && lng <= BBOX.e;
 
+// ---- Geoapify (chave grátis, sem cartão) — usada primeiro se existir GEOAPIFY_API_KEY ----
+async function geoapify(key: string, body: any) {
+  const rect = `rect:${BBOX.w},${BBOX.s},${BBOX.e},${BBOX.n}`;
+  if (body.action === 'geocode') {
+    const address = String(body.address || '').slice(0, 200);
+    const u = new URL('https://api.geoapify.com/v1/geocode/search');
+    u.searchParams.set('text', address); u.searchParams.set('filter', rect); u.searchParams.set('bias', 'proximity:-51.7007,-20.7849');
+    u.searchParams.set('lang', 'pt'); u.searchParams.set('limit', '5'); u.searchParams.set('format', 'json'); u.searchParams.set('apiKey', key);
+    const r = await fetch(u);
+    if (r.status === 401 || r.status === 403) return json({ error: 'chave_recusada', status: r.status }, 501);
+    const j: any = await r.json();
+    const res = (j.results || []).filter((x: any) => inside(x.lat, x.lon));
+    if (!res.length) return json({ hit: null, status: 'ZERO_RESULTS' });
+    const x = res[0];
+    const precision = x.housenumber && (x.result_type === 'building' || x.result_type === 'amenity' || x.rank?.match_type === 'full_match') ? 'num' : x.result_type === 'street' ? 'rua' : 'cep';
+    return json({ hit: { lat: x.lat, lng: x.lon, precision, label: x.formatted, route: x.street || '', number: x.housenumber || '' }, via: 'geoapify' });
+  }
+  if (body.action === 'route') {
+    const pts: { lat: number; lng: number }[] = (body.points || []).slice(0, 50);
+    if (pts.length < 2) return json({ error: 'poucos pontos' }, 400);
+    const u = new URL('https://api.geoapify.com/v1/routing');
+    u.searchParams.set('waypoints', pts.map(p => `${(+p.lat).toFixed(6)},${(+p.lng).toFixed(6)}`).join('|'));
+    u.searchParams.set('mode', 'drive'); u.searchParams.set('apiKey', key);
+    const r = await fetch(u);
+    if (r.status === 401 || r.status === 403) return json({ error: 'chave_recusada', status: r.status }, 501);
+    const j: any = await r.json();
+    const f = j.features?.[0]?.properties;
+    if (!f) return json({ error: 'sem rota' }, 502);
+    return json({ min: f.time / 60, km: f.distance / 1000, legsMin: (f.legs || []).map((l: any) => l.time / 60), via: 'geoapify' });
+  }
+  return json({ error: 'ação desconhecida' }, 400);
+}
+
 export async function POST(req: Request) {
+  const geo = process.env.GEOAPIFY_API_KEY;
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key) return json({ error: 'sem_chave' }, 501);
+  if (!geo && !key) return json({ error: 'sem_chave' }, 501);
   try {
     const body = await req.json();
+    if (geo) return await geoapify(geo, body);
+    if (!key) return json({ error: 'sem_chave' }, 501);
     if (body.action === 'geocode') {
       const address = String(body.address || '').slice(0, 200);
       if (!address) return json({ error: 'morada vazia' }, 400);

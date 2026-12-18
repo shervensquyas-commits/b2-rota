@@ -18,7 +18,7 @@ import { StartSheet, ZoneSheet, circleCoords, inZone, loadStart, loadZone, saveS
 import { ClearRouteSheet, RowActions, StopSheet, STOP_TYPES, finishStop, stopMinutesBefore, stopSlots } from '../components/RouteEdit';
 import type { RouteStop } from '../lib/db';
 
-interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string; startAt?: string; start?: { lat: number; lng: number; label?: string } | null; model?: { stopMin: number; driveFactor: number; samples: number }; google?: { min: number; km: number } | null; driveMin?: number }
+interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string; startAt?: string; start?: { lat: number; lng: number; label?: string } | null; model?: { stopMin: number; driveFactor: number; samples: number }; google?: { min: number; km: number; via?: string } | null; driveMin?: number }
 const TRES_LAGOAS_PT = { lat: -20.7849, lng: -51.7007 };
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
 
@@ -117,16 +117,16 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
         trips.push({ ids: t.stops.flatMap(id => (members.get(id) || []).map(d => d.id)), coords: geo?.coords || pts.map(p => [p.lng, p.lat]), km: geo?.km ?? t.km, min: (geo?.min ?? t.driveMin) + t.stopMin });
       }
       // compara com o Google (se houver chave): só o tempo de carro, sem as paradas
-      let google: { min: number; km: number } | null = null;
+      let google: { min: number; km: number; via?: string } | null = null;
       try {
-        let gm = 0, gk = 0, ok = true;
+        let gm = 0, gk = 0, ok = true, via = 'Google';
         for (let ti = 0; ti < plan.trips.length && ok; ti++) {
           const t = plan.trips[ti];
           const pts: LatLng[] = [plan.start, ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
           if ((s.endAtBase || ti < plan.trips.length - 1) && s.base) pts.push(s.base);
-          const g = await googleRouteTime(pts); if (!g) ok = false; else { gm += g.min; gk += g.km; }
+          const g = await googleRouteTime(pts); if (!g) ok = false; else { gm += g.min; gk += g.km; via = g.via || via; }
         }
-        if (ok) google = { min: gm, km: gk };
+        if (ok) google = { min: gm, km: gk, via };
       } catch { /* sem Google */ }
       const driveMin = plan.trips.reduce((a, t) => a + t.driveMin, 0);
       const startAt = date === today() ? new Date().toISOString() : (() => { const pl = data.plans?.find(p => p.date === date); const [h, m] = (pl?.startTime || '08:00').split(':').map(Number); const d = new Date(date + 'T00:00:00'); d.setHours(h || 8, m || 0, 0, 0); return d.toISOString(); })();
@@ -276,7 +276,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <div className="row wrap" style={{ gap: 8, marginTop: 10 }}>
                       <span className="chip purple"><Icon name="clock" size={12} /> {isToday ? 'Agora' : 'Saída'} {clock(0, startMs)} → fim ≈ {clock(remainingMin, startMs)}</span>
                       <span className="chip gray">≈ {num(model.stopMin, 1)} min por entrega na porta{model.learned ? ' (aprendido)' : ''}</span>
-                      {cache.google && cache.driveMin != null && <span className="chip gray" title="Só o tempo de carro, sem paradas">carro: app {dur(cache.driveMin)} · Google {dur(cache.google.min)} ({num(cache.google.km)} km)</span>}
+                      {cache.google && cache.driveMin != null && <span className="chip gray" title="Só o tempo de carro, sem paradas">carro: app {dur(cache.driveMin)} · {cache.google.via || 'Google'} {dur(cache.google.min)} ({num(cache.google.km)} km)</span>}
                       {model.learned && Math.abs(model.driveFactor - 1) > 0.03 && <span className="chip gray">trânsito {model.driveFactor > 1 ? '+' : ''}{Math.round((model.driveFactor - 1) * 100)}% face ao mapa</span>}
                     </div>
                   )}
