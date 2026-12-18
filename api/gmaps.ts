@@ -19,6 +19,7 @@ export async function POST(req: Request) {
       u.searchParams.set('components', 'country:BR|administrative_area:MS|locality:Três Lagoas');
       u.searchParams.set('region', 'br'); u.searchParams.set('language', 'pt-BR'); u.searchParams.set('key', key);
       const j: any = await (await fetch(u)).json();
+      if (j.status === 'REQUEST_DENIED' || j.status === 'OVER_DAILY_LIMIT') return json({ error: 'chave_recusada', status: j.status, detail: j.error_message }, 501);
       if (j.status !== 'OK') return json({ hit: null, status: j.status });
       const r = j.results.find((x: any) => inside(x.geometry.location.lat, x.geometry.location.lng));
       if (!r) return json({ hit: null, status: 'FORA_DA_CIDADE' });
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
       if (pts.length > 2) u.searchParams.set('waypoints', pts.slice(1, -1).map(f).join('|'));
       u.searchParams.set('mode', 'driving'); u.searchParams.set('departure_time', 'now'); u.searchParams.set('key', key);
       const j: any = await (await fetch(u)).json();
+      if (j.status === 'REQUEST_DENIED' || j.status === 'OVER_DAILY_LIMIT') return json({ error: 'chave_recusada', status: j.status, detail: j.error_message }, 501);
       if (j.status !== 'OK') return json({ error: j.status }, 502);
       const legs = j.routes[0].legs;
       const sec = legs.reduce((a: number, l: any) => a + (l.duration_in_traffic?.value ?? l.duration.value), 0);
