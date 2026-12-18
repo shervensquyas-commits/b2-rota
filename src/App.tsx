@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
-import { revalidateGeo } from './lib/geoFix';
+import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
 import { cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
@@ -99,6 +99,11 @@ function Main() {
     else toast('Sem internet: modo offline ligado. Pode continuar, fica tudo guardado.', 'info');
   }, [online]);
   useEffect(() => { if (data.ready) void revalidateGeo(data.deliveries); }, [data.ready]);
+  // entregas sem ponto no mapa: localiza todas em segundo plano
+  const dataRef = useRef(data); dataRef.current = data;
+  const missingCount = data.deliveries.filter(d => d.status === 'pendente' && d.lat == null && d.street).length;
+  useEffect(() => { if (data.ready && missingCount) void geocodeMissing(() => dataRef.current.deliveries); }, [data.ready, missingCount]);
+  useEffect(() => { const on = () => void geocodeMissing(() => dataRef.current.deliveries); addEventListener('online', on); return () => removeEventListener('online', on); }, []);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
   if (!data.ready) return <Splash text="A abrir os seus dados…" />;

@@ -54,18 +54,6 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
   const toReturn = useMemo(() => data.deliveries.filter(d => d.returnState === 'devolver'), [data.deliveries]);
   useEffect(() => { if (openReturns && toReturn.length) setRets(true); }, [openReturns]);
 
-  // geocodifica em segundo plano o que ficou sem ponto (ex.: guardado offline)
-  useEffect(() => {
-    if (!navigator.onLine) return;
-    const missing = data.deliveries.filter(d => d.status === 'pendente' && d.lat == null && d.street).slice(0, 8);
-    (async () => {
-      for (const d of missing) {
-        const g = await geocodeParts(d); // a fila do Nominatim já respeita o limite de 1/s
-        if (g) await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision });
-      }
-    })();
-  }, [data.deliveries.length]);
-
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     return data.deliveries

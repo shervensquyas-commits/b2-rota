@@ -165,7 +165,7 @@ async function streetLine(street: string): Promise<StreetLine | null> {
   const q = `[out:json][timeout:20];way["highway"]["name"~"${core.replace(/[^a-z0-9]/g, '.')}",i](${s},${w},${n},${e});out geom;`;
   let line: StreetLine | null = null;
   try {
-    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
     if (!r.ok) throw new Error('overpass ' + r.status);
     const j = await r.json();
     const ways = (j.elements || []).filter((el: any) => el.geometry && streetMatch(street, el.tags?.name || '') >= 0.6);
@@ -229,7 +229,7 @@ let googleOff = false;
 async function googleGeocode(address: string): Promise<GeoHit | null> {
   if (googleOff || !navigator.onLine) return null;
   try {
-    const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'geocode', address }) });
+    const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'geocode', address }), signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
     if (r.status === 501) { googleOff = true; return null; }
     if (!r.ok) return null;
     const j = await r.json();

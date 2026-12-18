@@ -22,3 +22,21 @@ export async function revalidateGeo(deliveries: Delivery[]) {
     }
   } finally { running = false; }
 }
+
+// Localiza em segundo plano TODAS as entregas pendentes sem ponto (uma a uma, sem parar a meio).
+let locating = false;
+const tried = new Map<string, number>();
+export async function geocodeMissing(getDeliveries: () => Delivery[]) {
+  if (locating || !navigator.onLine) return;
+  locating = true;
+  try {
+    for (;;) {
+      const now = Date.now();
+      const next = getDeliveries().find(d => d.status === 'pendente' && d.lat == null && d.street && now - (tried.get(d.id) || 0) > 10 * 60e3);
+      if (!next || !navigator.onLine) break;
+      tried.set(next.id, now);
+      const g = await geocodeParts(next).catch(() => null);
+      if (g) await patch<Delivery>(next.id, { lat: g.lat, lng: g.lng, geo: g.precision, seq: undefined, trip: undefined });
+    }
+  } finally { locating = false; }
+}
