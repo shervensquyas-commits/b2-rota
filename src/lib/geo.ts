@@ -341,7 +341,7 @@ export async function osrmMatrix(pts: LatLng[]): Promise<Matrix | null> {
     const j = await getJSON(`https://router.project-osrm.org/table/v1/driving/${coords}?annotations=duration,distance`, 15000);
     if (j.code !== 'Ok') return null;
     const km = j.distances.map((r: number[]) => r.map(v => (v ?? 0) / 1000));
-    const min = j.durations.map((r: number[]) => r.map(v => ((v ?? 0) / 60) * 1.15)); // trânsito urbano
+    const min = j.durations.map((r: number[]) => r.map(v => (v ?? 0) / 60)); // o trânsito real é aprendido (driveFactor)
     return { km, min, source: 'osrm' };
   } catch { return null; }
 }
@@ -432,7 +432,8 @@ export async function planRoutes(
   opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number },
 ): Promise<RoutePlan> {
   const start: LatLng = opt.base ?? (stops.length ? centroidStart(stops) : TRES_LAGOAS);
-  const groups = splitTrips(stops, start, Math.max(1, opt.capacity));
+  // viagens só fazem sentido com base (voltar para recarregar); sem base é uma rota só, aberta
+  const groups = opt.base ? splitTrips(stops, start, Math.max(1, opt.capacity)) : [stops];
   const allPts = [start, ...stops];
   let M: Matrix | null = opt.online === false ? null : await osrmMatrix(allPts);
   if (!M) M = estimateMatrix(allPts, opt.detour, opt.speedKmh);
@@ -444,7 +445,7 @@ export async function planRoutes(
   groups.forEach((g, gi) => {
     const ids = [0, ...g.map(s => idx.get(s.id)!)];
     const sub = ids.map(a => ids.map(b => M!.km[a][b] * 0.6 + M!.min[a][b] * 0.4));
-    const closed = opt.returnToBase || gi < groups.length - 1;
+    const closed = !!opt.base && (opt.returnToBase || gi < groups.length - 1);
     const order = solveOrder(sub, closed);
     const seq = order.map(o => ids[o]);
     const legsKm: number[] = [], legsMin: number[] = [];

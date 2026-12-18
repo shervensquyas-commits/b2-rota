@@ -11,7 +11,7 @@ export function defaultSettings(teamId: string): Omit<Settings, 'updated_at'> {
   return {
     id: 'settings:' + teamId, kind: 'settings', team_id: teamId, onboarded: false,
     fuelPrice: 6.52, fuelRegion: 'Três Lagoas', maintPerKm: 0.25, payDefault: 3,
-    speedKmh: 28, stopMin: 4, detour: 1.3, tripCapacity: 40, endAtBase: true, base: null,
+    speedKmh: 28, stopMin: 4, detour: 1.3, tripCapacity: 80, endAtBase: true, base: null,
     goals: { ...DEFAULT_GOALS }, hoursPerDay: 8, daysPerWeek: 6, minPerHour: 12, splitMode: 'entregas',
     fuelAuto: true, payCycle: 'semanal', payWeekday: 3, payMonthDay: 5,
   };
