@@ -255,6 +255,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                 {s.base && <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#1f0b4d', border: '2px solid var(--lime)' }} /> B = base</span>}
               </div>
             )}
+            <p className="small muted" style={{ margin: 0 }}>Moradas e tempos: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a> · © OpenStreetMap</p>
             {mapOk === false && <button className="callout info" style={{ border: 0, textAlign: 'left', width: '100%' }} onClick={() => go('perfil/mapa')}><Icon name="download" /><p className="grow">Baixe o mapa de Três Lagoas para usar a rota sem internet.</p><Icon name="right" size={18} /></button>}
           </div>
           <div className="col">
