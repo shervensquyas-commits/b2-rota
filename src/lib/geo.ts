@@ -156,7 +156,7 @@ interface StreetLine { pts: LatLng[]; cum: number[]; len: number }
 const toXY = (p: LatLng) => ({ x: (p.lng - TRES_LAGOAS.lng) * 111320 * Math.cos(TRES_LAGOAS.lat * Math.PI / 180), y: (p.lat - TRES_LAGOAS.lat) * 110540 });
 
 async function streetLine(street: string): Promise<StreetLine | null> {
-  const key = 'street2:' + fold(street);
+  const key = 'street3:' + fold(street);
   const c = await db.meta.get(key);
   if (c && (c.value || Date.now() - ((c as any).at || 0) < 24 * 3600e3)) return c.value;
   const core = coreTokens(street).sort((a, b) => b.length - a.length)[0];
@@ -180,7 +180,12 @@ async function streetLine(street: string): Promise<StreetLine | null> {
       const kept: LatLng[] = []; let lastT = -Infinity;
       for (const o of order) if (o.t - lastT >= 12) { kept.push(o.p); lastT = o.t; }
       const cum = [0]; for (let i = 1; i < kept.length; i++) cum.push(cum[i - 1] + haversine(kept[i - 1], kept[i]) * 1000);
-      if (kept.length >= 2) line = { pts: kept, cum, len: cum[cum.length - 1] };
+      // só confiamos em ruas "retas" e contínuas: curvas fortes, buracos grandes ou duas ruas com o mesmo nome
+      // em bairros diferentes dariam pontos muito longe do sítio certo
+      const perp = Math.max(...xy.map(p => Math.abs((p.x - mx) * -uy + (p.y - my) * ux)));
+      const gap = Math.max(0, ...cum.slice(1).map((c, i) => c - cum[i]));
+      const len = cum[cum.length - 1];
+      if (kept.length >= 2 && perp < 220 && gap < 350 && len < 7000) line = { pts: kept, cum, len };
     }
   } catch { await db.meta.put({ key, value: null, at: Date.now() } as any); return null; }
   await db.meta.put({ key, value: line, at: Date.now() } as any);
@@ -194,7 +199,7 @@ function along(line: StreetLine, d: number): LatLng {
 }
 /** Âncoras: moradas da mesma rua com número exato já conhecido (melhoram o sentido e a escala). */
 async function anchorsFor(street: string): Promise<{ n: number; p: LatLng }[]> {
-  const rows = await db.meta.where('key').startsWith('geo5:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
+  const rows = await db.meta.where('key').startsWith('geo6:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
   return rows.filter((r: any) => r.value?.precision === 'num').map((r: any) => ({ n: +r.key.split('|')[1], p: r.value })).filter((a: any) => a.n > 0);
 }
 async function interpolate(street: string, number: string): Promise<GeoHit | null> {
@@ -228,7 +233,12 @@ async function googleGeocode(address: string): Promise<GeoHit | null> {
     if (r.status === 501) { googleOff = true; return null; }
     if (!r.ok) return null;
     const j = await r.json();
-    return j.hit && insideCity(j.hit) ? { lat: j.hit.lat, lng: j.hit.lng, precision: j.hit.precision } : null;
+    if (!j.hit || !insideCity(j.hit)) return null;
+    // confere que o Google achou a MESMA rua e o MESMO número (não uma rua parecida)
+    const [streetQ, numQ] = address.split(',').map(x => x.trim());
+    if (j.hit.route && streetMatch(streetQ, j.hit.route) < 0.6) return null;
+    if (j.hit.number && onlyNum(j.hit.number) !== onlyNum(numQ)) return { lat: j.hit.lat, lng: j.hit.lng, precision: 'rua' };
+    return { lat: j.hit.lat, lng: j.hit.lng, precision: j.hit.precision };
   } catch { return null; }
 }
 /** Tempo do Google para uma viagem (para comparar com a previsão do app). null se não houver chave. */
@@ -250,7 +260,7 @@ export async function googleRouteTime(points: LatLng[]): Promise<{ min: number; 
 export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<GeoHit | null> {
   const street = normStreet(p.street);
   const number = onlyNum(p.number);
-  const key = 'geo5:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
+  const key = 'geo6:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
   const cached = await db.meta.get(key);
   if (cached) {
     if (cached.value) return cached.value;
@@ -273,8 +283,7 @@ export async function geocodeParts(p: { street: string; number: string; district
     // 3) Photon costuma ter mais números de casa
     if ((!hit || hit.precision !== 'num') && street) { const ph = await photonValidated(street, number).catch(() => null); online = true; if (ph && (!hit || ph.precision === 'num')) hit = ph; }
     // 4) só a rua: põe o ponto pelo número (metros desde o início da rua)
-    if (hit && hit.precision === 'rua' && number) { const ip = await interpolate(street, number).catch(() => null); if (ip && haversine(ip, hit) < 6) hit = ip; }
-    if (!hit && street && number) hit = await interpolate(street, number).catch(() => null);
+    if (hit && hit.precision === 'rua' && number) { const ip = await interpolate(street, number).catch(() => null); if (ip && haversine(ip, hit) < 2.5) hit = ip; }
     if (!hit && p.cep && onlyNum(p.cep).length === 8 && !/^79600000$/.test(onlyNum(p.cep))) {
       const list = await nominatim({ postalcode: onlyNum(p.cep) }); online = true;
       const r = list.find((x: any) => insideCity({ lat: +x.lat, lng: +x.lon }));

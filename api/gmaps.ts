@@ -25,7 +25,8 @@ export async function POST(req: Request) {
       const t = r.geometry.location_type; // ROOFTOP | RANGE_INTERPOLATED | GEOMETRIC_CENTER | APPROXIMATE
       const isAddr = (r.types || []).some((x: string) => x === 'street_address' || x === 'premise' || x === 'subpremise');
       const precision = (t === 'ROOFTOP' || t === 'RANGE_INTERPOLATED') && isAddr ? 'num' : (r.types || []).includes('route') ? 'rua' : 'cep';
-      return json({ hit: { lat: r.geometry.location.lat, lng: r.geometry.location.lng, precision, label: r.formatted_address } });
+      const comp = (t: string) => (r.address_components || []).find((c: any) => (c.types || []).includes(t))?.long_name || '';
+      return json({ hit: { lat: r.geometry.location.lat, lng: r.geometry.location.lng, precision, label: r.formatted_address, route: comp('route'), number: comp('street_number') } });
     }
     if (body.action === 'route') {
       const pts: { lat: number; lng: number }[] = (body.points || []).slice(0, 27);

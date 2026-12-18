@@ -5,7 +5,7 @@ import { MapView, type Pin } from '../components/MapView';
 import { Empty, TopBar, Bar } from '../components/ui';
 import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/DeliveryParts';
 import { confirmApp } from '../lib/appLink';
-import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
+import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } from '../lib/store';
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor } from '../lib/calc';
@@ -53,7 +53,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const [busy, setBusy] = useState(false);
   const [mapOk, setMapOk] = useState<boolean | null>(null);
   const navMode = route.sub === 'nav';
-  const model = useMemo(() => routeModel(data.deliveries, s), [data.deliveries, s.stopMin]);
+  const model = useMemo(() => routeModel(data.deliveries, s), [data.deliveries, s.stopMin, s.learnSince]);
   const runs = useMemo(() => routeRuns(data.deliveries), [data.deliveries]);
   const [share, setShare] = useState(false);
   const [stopSheet, setStopSheet] = useState<{ edit: RouteStop | null } | null>(null);
@@ -334,7 +334,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <button className="btn soft sm" onClick={async () => { for (const d of outZone) await patch<Delivery>(d.id, { date: tomorrow(), seq: undefined, trip: undefined, legMin: undefined, etaMin: undefined, rescheduledFrom: d.date }); toast(`${outZone.length} entregas passaram para amanhã`, 'ok'); }}><Icon name="calendar" size={16} /> Passar estas {outZone.length} para amanhã</button>
                   </div>
                 )}
-                <LearnCard runs={runs} model={model} />
+                <LearnCard runs={runs} model={model} settings={s} />
               </>
             )}
           </div>
@@ -363,13 +363,14 @@ function StopRow({ s, onEdit }: { s: RouteStop; onEdit: () => void }) {
   );
 }
 
-function LearnCard({ runs, model }: { runs: ReturnType<typeof routeRuns>; model: ReturnType<typeof routeModel> }) {
+function LearnCard({ runs, model, settings }: { runs: ReturnType<typeof routeRuns>; model: ReturnType<typeof routeModel>; settings: Data['settings'] }) {
   return (
     <div className="card col">
       <div className="row"><span className="badge-ic"><Icon name="chart" size={18} /></span><div className="grow"><h3>O app a aprender</h3>
         <p className="small muted">{model.learned
           ? `Com ${model.samples} entregas medidas: ${num(model.stopMin, 1)} min na porta e o carro ${model.driveFactor >= 1 ? Math.round((model.driveFactor - 1) * 100) + '% mais lento' : Math.round((1 - model.driveFactor) * 100) + '% mais rápido'} que o mapa. As próximas rotas já usam isto.`
           : `Ainda a medir (${model.samples}/8 entregas). Basta marcar “Entregue” na hora em cada porta, seguindo a rota otimizada.`}</p></div></div>
+      {model.learned && <button className="btn ghost sm" onClick={async () => { await saveSettings(settings, { learnSince: new Date().toISOString() }); toast('Aprendizagem recomeçada: volta a usar os valores de partida.', 'ok'); }}>Os tempos estão estranhos? Recomeçar a aprendizagem</button>}
       {runs.length > 0 && (
         <div className="list" style={{ margin: '0 -16px' }}>
           {runs.slice(0, 5).map(r => (

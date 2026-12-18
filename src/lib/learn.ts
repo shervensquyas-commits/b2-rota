@@ -20,10 +20,11 @@ const t = (iso?: string) => (iso ? new Date(iso).getTime() : NaN);
 interface Sample { gap: number; leg: number; door?: number; drive?: number }
 
 /** Pares de entregas seguidas (mesmo dia, mesma pessoa) com previsão e hora real. */
-function samples(deliveries: Delivery[]): Sample[] {
+function samples(deliveries: Delivery[], since?: string): Sample[] {
   const groups = new Map<string, Delivery[]>();
   for (const d of deliveries) {
     if (d.status !== 'entregue' || !d.doneAt || d.legMin == null) continue;
+    if (since && d.doneAt < since) continue;
     const k = d.date + '|' + (d.doneBy || '');
     (groups.get(k) || groups.set(k, []).get(k)!).push(d);
   }
@@ -32,7 +33,7 @@ function samples(deliveries: Delivery[]): Sample[] {
     list.sort((a, b) => t(a.doneAt) - t(b.doneAt));
     for (let i = 1; i < list.length; i++) {
       const gap = (t(list[i].doneAt) - t(list[i - 1].doneAt)) / 60000;
-      if (gap < 0.3 || gap > 60 || list[i].legMin === 0) continue; // pausa, almoço ou marcação em lote: não serve para aprender
+      if (gap < 0.3 || gap > 30 || list[i].legMin === 0) continue; // >30 min entre duas: pausa ou ponto errado, não ensina nada // pausa, almoço ou marcação em lote: não serve para aprender
       // só quando seguiu a ordem prevista (a previsão do trajeto é da parada anterior da rota)
       if (list[i].seq != null && list[i - 1].seq != null && list[i].seq !== list[i - 1].seq! + 1) continue;
       const cur = list[i];
@@ -46,19 +47,19 @@ function samples(deliveries: Delivery[]): Sample[] {
   return out.slice(-400);
 }
 
-export function routeModel(deliveries: Delivery[], s: Pick<Settings, 'stopMin'>): RouteModel {
-  const sm = samples(deliveries);
+export function routeModel(deliveries: Delivery[], s: Pick<Settings, 'stopMin'> & { learnSince?: string }): RouteModel {
+  const sm = samples(deliveries, s.learnSince);
   const base = { stopMin: s.stopMin || 4, driveFactor: 1, samples: sm.length, learned: false };
   if (sm.length < 8) return base;
   // tempo na porta: o que sobra depois do carro, nas paradas curtas (o carro pesa pouco)
   const doors = sm.filter(x => x.door != null).map(x => x.door!);
   const shortLegs = sm.filter(x => x.leg <= 2);
   const stopRaw = doors.length >= 5 ? median(doors) : median((shortLegs.length >= 5 ? shortLegs : sm).map(x => x.gap - x.leg));
-  const stopMin = clamp(stopRaw, 0.5, 20);
+  const stopMin = clamp(stopRaw, 0.5, 8); // na porta raramente passa de 8 min; mais do que isso é erro de ponto ou pausa
   const drives = sm.filter(x => x.drive != null && x.leg >= 1);
   const longLegs = sm.filter(x => x.leg >= 2);
   const fRaw = drives.length >= 5 ? median(drives.map(x => x.drive! / x.leg)) : longLegs.length >= 5 ? median(longLegs.map(x => (x.gap - stopMin) / x.leg)) : 1;
-  const driveFactor = clamp(fRaw, 0.6, 2.5);
+  const driveFactor = clamp(fRaw, 0.7, 1.8);
   // mistura com o valor de partida enquanto há poucos dados
   const w = sm.length / (sm.length + 15);
   return {

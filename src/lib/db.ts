@@ -86,6 +86,7 @@ export interface Settings extends Base {
   payDefault: number;
   speedKmh: number;
   stopMin: number;
+  learnSince?: string;   // aprendizagem do tempo só conta a partir daqui (botão “Recomeçar”)
   detour: number;
   tripCapacity: number;
   endAtBase: boolean;
