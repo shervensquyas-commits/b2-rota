@@ -25,7 +25,7 @@ export const KB_ITEMS: KB[] = [
   { q: 'Como lanço abastecimento ou despesa?', tags: 'despesa gasto abastecimento combustivel gasolina etanol estacionamento alimentação lançar', a: 'Financeiro → “+ Despesa”. Escolha a categoria (combustível, manutenção, estacionamento, alimentação, perda/multa, outros) e o valor. No abastecimento ponha os litros para o app acertar o consumo.', go: 'financeiro/despesa' },
   { q: 'Como o lucro é calculado?', tags: 'lucro calculo ganho como calcula custo por km manutenção reserva', a: 'Lucro = ganhos das entregas − combustível (km ÷ km/L × preço) − reserva de manutenção (R$/km) − despesas extra − perdas. Gastos de manutenção saem primeiro da reserva; só o que passar dela pesa no lucro. As contas pagas saem depois, na “Sobra”.', go: 'financeiro' },
   { q: 'Como funcionam as metas?', tags: 'meta objetivo semanal mensal diario teto gastos limite', a: 'Em Perfil → Metas definem lucro e entregas por dia, semana e mês, e um teto de gastos. O Início e o Financeiro mostram o progresso e quantas entregas por dia faltam para chegar lá.', go: 'perfil/metas' },
-  { q: 'Como divido o dinheiro entre nós duas?', tags: 'dividir divisao irmãs barbara beatriz metade parte cada uma', a: 'No Financeiro aparece a divisão: pelo número de entregas de cada uma ou meio a meio (escolha em Perfil → Ganhos). Cada entrega guarda quem a fez.', go: 'financeiro' },
+  { q: 'Como divido o dinheiro na equipe?', tags: 'dividir divisao irmãs barbara beatriz metade parte cada uma', a: 'No Financeiro aparece a divisão: pelo número de entregas de cada uma ou meio a meio (escolha em Perfil → Ganhos). Cada entrega guarda quem a fez.', go: 'financeiro' },
   { q: 'Como tiro o relatório do mês?', tags: 'relatório mensal imposto ir mei contabilidade exportar csv pdf imprimir', a: 'Financeiro → “Relatório do mês”. Mostra ganhos, despesas por categoria, km e lucro, pronto para MEI/IR. Pode exportar CSV ou guardar em PDF pela impressão do navegador.', go: 'relatorio' },
   { q: 'Como marco um dano no carro?', tags: 'carro dano pneu furado arranhão amassado 3d modelo manutenção', a: 'Em Carro, gire o modelo 3D com o dedo e toque no ponto do dano. Escolha o tipo (pneu, arranhão, amassado…), o custo e guarde. Quando resolver, marque como resolvido e o custo entra nas despesas.', go: 'carro' },
   { q: 'Como faço o checklist do carro?', tags: 'checklist carro pneus óleo luzes documentos antes de sair', a: 'Em Carro → Checklist, marque os itens antes de sair (pneus, óleo, água, luzes, combustível, documentos, telemóvel carregado). Fica guardado por dia.', go: 'carro' },
@@ -55,8 +55,8 @@ export function searchKB(q: string, n = 3): KB[] {
 }
 function norm(s: string) { return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 
-export const KB_PROMPT = `Você é o B2-Bot, assistente do app B2 Rota usado pelas irmãs Bárbara e Beatriz Amorim para entregas (Shopee, TikTok Shop, Total Express, Amazon…) em Três Lagoas/MS.
-Responda SÓ sobre o uso do app e sobre os números delas que vierem no contexto. Se perguntarem outra coisa, diga com gentileza que só ajuda com o B2 Rota.
+export const KB_PROMPT = `Você é o B2-Bot, assistente do app B2 Rota, usado por entregadores autónomos e pequenas equipes (Shopee, TikTok Shop, Total Express, Amazon…).
+Trate a pessoa pelo primeiro nome que vier no contexto (nunca invente nomes). Responda SÓ sobre o uso do app e sobre os números da pessoa que vierem no contexto. Se perguntarem outra coisa, diga com gentileza que só ajuda com o B2 Rota.
 Fale português do Brasil, frases curtas, tom acolhedor e encorajador. No máximo 5 linhas. Dê o caminho no app (ex.: “Financeiro → + Despesa”).
 Nunca invente funções que não estão abaixo.
 Funções do app:

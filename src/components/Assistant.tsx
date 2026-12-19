@@ -26,6 +26,7 @@ export function Assistant() {
     const d = periodToday(data), w = periodWeek(data), m = periodMonth(data);
     const g = data.settings.goals;
     return [
+      `Pessoa: ${getSession()?.name || ''}${getSession()?.teamName ? ` (equipe ${getSession()!.teamName})` : ''}.`,
       `Hoje: ${d.delivered} entregues, ${d.pending} pendentes, ganho ${brl(d.revenue)}, lucro ${brl(d.profit)}.`,
       `Semana: ${w.delivered} entregas, lucro ${brl(w.profit)} (meta ${brl(g.profitWeek)}), gastos ${brl(w.spending)} (teto ${brl(g.spendWeek)}).`,
       `Mês: ${m.delivered} entregas, lucro ${brl(m.profit)} (meta ${brl(g.profitMonth)}).`,
