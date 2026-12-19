@@ -9,7 +9,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
   // os nomes "-latest" acompanham as versões novas do Google (os antigos foram desligados)
   const models = (fast
     ? ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest']
-    : [process.env.GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-flash-lite-latest']).filter(Boolean) as string[];
+    : [process.env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']).filter(Boolean) as string[];
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
