@@ -31,7 +31,7 @@ export async function POST(req: Request) {
       : `São ${parts.length} página(s) da mesma lista. Extraia todas as entregas de todas as páginas.` });
     const t0 = Date.now();
     // limite curto: uma meia página tem ~25 linhas (~2 mil tokens); evita a IA ficar a repetir até ao máximo
-    const text = await complete(SYSTEM, [{ role: 'user', content: parts }], 3500, req, true);
+    const text = await complete(SYSTEM, [{ role: 'user', content: parts }], 3500, req, true, 'lite');
     const j = parseLoose(text);
     // formato compacto → formato do app
     const rows = (j.r || []).filter(Array.isArray).map((a: any[]) => ({ n: a[0], tracking: a[1], customer: a[2], shipper: a[3], weight: a[4], street: a[5], number: a[6], complement: a[7], district: a[8], city: '', type: '' }));

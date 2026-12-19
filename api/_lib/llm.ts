@@ -4,7 +4,7 @@ type Part = { type: 'text'; text: string } | { type: 'image'; mime: string; data
 export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
 
 // Google Gemini (plano grátis do AI Studio): basta GEMINI_API_KEY nas variáveis da Vercel.
-async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false, fast = false): Promise<string> {
+async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false, fast: boolean | 'lite' = false): Promise<string> {
   // conversa (fast): o modelo mais leve primeiro, responde em 1–2 s; leitura de listas: o flash normal
   // os nomes "-latest" acompanham as versões novas do Google (os antigos foram desligados)
   const models = (fast
@@ -27,7 +27,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
     const withThinking = !!think;
     const b = { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: think } };
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), fast ? 9000 : 120000);
+    const timer = setTimeout(() => ctl.abort(), fast === true ? 9000 : 120000);
     let r: Response;
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -50,7 +50,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
   throw new Error(last);
 }
 
-export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request, jsonOut = false, fast = false): Promise<string> {
+export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request, jsonOut = false, fast: boolean | 'lite' = false): Promise<string> {
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) return gemini(geminiKey, system, messages, maxTokens, jsonOut, fast);
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
