@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { navRoute, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
 import { Icon, WhatsIcon } from '../components/Icon';
 import { MapView, type Pin } from '../components/MapView';
-import { Empty, TopBar, Bar } from '../components/ui';
+import { Empty, TopBar, Bar, Sheet } from '../components/ui';
 import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/DeliveryParts';
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } from '../lib/store';
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor } from '../lib/calc';
+import { autoTelemetry, manualReport, snapshotStops } from '../lib/report';
 import { addrKey, googleRouteTime, haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
 import { offlineStatus } from '../lib/mapOffline';
 import { locateNow } from '../lib/device';
@@ -38,6 +39,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const setStartC = (c: StartChoice) => { setStartS(c); saveStart(date, c); };
   const [mapMode, setMapMode] = useState<null | 'zona' | 'inicio'>(null);
   const [zoneSheet, setZoneSheet] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [startSheet, setStartSheet] = useState(false);
   const pendingAll = located.filter(d => d.status === 'pendente');
   const pending = pendingAll.filter(d => inZone(zone, d));
@@ -110,7 +112,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
           }
         }
         eta += t.backMin;
-        const pts: LatLng[] = [plan.start, ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
+        const pts: LatLng[] = [...(sp ? [plan.start] : []), ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
         const closed = s.endAtBase || ti < plan.trips.length - 1;
         if (closed && s.base) pts.push(s.base);
         const geo = await osrmRoute(pts);
@@ -122,7 +124,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
         let gm = 0, gk = 0, ok = true, via = 'Google';
         for (let ti = 0; ti < plan.trips.length && ok; ti++) {
           const t = plan.trips[ti];
-          const pts: LatLng[] = [plan.start, ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
+          const pts: LatLng[] = [...(sp ? [plan.start] : []), ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
           if ((s.endAtBase || ti < plan.trips.length - 1) && s.base) pts.push(s.base);
           const g = await googleRouteTime(pts); if (!g) ok = false; else { gm += g.min; gk += g.km; via = g.via || via; }
         }
@@ -133,6 +135,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig, startAt, start: sp && sp !== s.base ? { lat: sp.lat, lng: sp.lng, label: sp.label } : null, model: { stopMin: model.stopMin, driveFactor: model.driveFactor, samples: model.samples }, google, driveMin };
       await db.meta.put({ key, value: c });
       setCache(c);
+      void autoTelemetry({ n: pending.length, appKm: trips.reduce((a, t) => a + t.km, 0), appMin: driveMin, extKm: google?.km, extMin: google?.min, via: google?.via, base: !!s.base, legsMin: plan.trips.flatMap(t => t.legsMin) });
       toast(plan.source === 'osrm' ? 'Rota otimizada pelas ruas ✨' : 'Rota otimizada (estimativa, sem internet)', plan.source === 'osrm' ? 'ok' : 'info');
     } catch (e) {
       toast('Não consegui otimizar agora. Tente de novo.', 'err');
@@ -255,7 +258,10 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                 {s.base && <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#1f0b4d', border: '2px solid var(--lime)' }} /> B = base</span>}
               </div>
             )}
-            <p className="small muted" style={{ margin: 0 }}>Moradas e tempos: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a> · © OpenStreetMap</p>
+            <div className="row between wrap" style={{ gap: 8 }}>
+              <p className="small muted" style={{ margin: 0 }}>Moradas e tempos: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a> · © OpenStreetMap</p>
+              {cache && ordered.length > 1 && <button className="btn ghost sm" onClick={() => setReportOpen(true)}><Icon name="alert" size={16} /> Reportar problema na rota</button>}
+            </div>
             {mapOk === false && <button className="callout info" style={{ border: 0, textAlign: 'left', width: '100%' }} onClick={() => go('perfil/mapa')}><Icon name="download" /><p className="grow">Baixe o mapa de Três Lagoas para usar a rota sem internet.</p><Icon name="right" size={18} /></button>}
           </div>
           <div className="col">
@@ -345,6 +351,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       <StartSheet open={startSheet} onClose={() => setStartSheet(false)} choice={startC} setChoice={setStartC} pending={pendingAll} hasBase={!!s.base} onPickMap={() => setMapMode('inicio')} />
       <StopSheet open={!!stopSheet} onClose={() => setStopSheet(null)} date={date} ordered={ordered} editing={stopSheet?.edit} />
       <RowActions d={rowAct} onClose={() => setRowAct(null)} />
+      <ReportSheet open={reportOpen} onClose={() => setReportOpen(false)} snap={() => ({ n: ordered.length, appKm: cache?.trips.reduce((a, t) => a + t.km, 0) || 0, appMin: cache?.driveMin || 0, extKm: cache?.google?.km, extMin: cache?.google?.min, via: cache?.google?.via, start: cache?.start ? { lat: +cache.start.lat.toFixed(5), lng: +cache.start.lng.toFixed(5) } : null, base: !!s.base, stops: snapshotStops(ordered) })} />
       <ClearRouteSheet open={clear} onClose={() => setClear(false)} date={date} deliveries={all} stops={dayStops} cacheKey={key} onCleared={() => setCache(null)} />
       <ShareRouteSheet stops={slots} open={share} onClose={() => setShare(false)} date={date} ordered={ordered} cache={cache} etaOf={etaOf} startMs={startMs} totalMin={remainingMin} base={s.base} />
     </>
@@ -597,5 +604,42 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
       <DeliverSheet d={deliver} app={confirmApp(deliver, data.suppliers)} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
       <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
     </>
+  );
+}
+
+const PROBLEMS = [
+  ['vai-e-volta', 'Vai e volta / ordem estranha'],
+  ['caminho-longo', 'Caminho mais longo que o normal'],
+  ['pino-errado', 'Pino no sítio errado'],
+  ['tempo-errado', 'Tempo muito diferente do real'],
+  ['outro', 'Outro'],
+] as const;
+
+function ReportSheet({ open, onClose, snap }: { open: boolean; onClose: () => void; snap: () => Parameters<typeof manualReport>[0] }) {
+  const [probs, setProbs] = useState<string[]>([]);
+  const [txt, setTxt] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setProbs([]); setTxt(''); } }, [open]);
+  const send = async () => {
+    setBusy(true);
+    const ok = await manualReport(snap(), probs, txt);
+    setBusy(false); onClose();
+    toast(ok ? 'Obrigado! O problema foi enviado para melhorarmos as rotas.' : 'Sem internet: guardei e envio sozinho quando voltar a ligação.', ok ? 'ok' : 'info');
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="Reportar problema na rota">
+      <div className="col" style={{ gap: 10 }}>
+        <p className="small muted" style={{ margin: 0 }}>O que aconteceu? Envia a ordem das paradas e os pontos no mapa para analisarmos e corrigirmos numa próxima versão.</p>
+        {PROBLEMS.map(([k, t]) => (
+          <label key={k} className="row" style={{ gap: 10, cursor: 'pointer' }}>
+            <input type="checkbox" checked={probs.includes(k)} onChange={e => setProbs(e.target.checked ? [...probs, k] : probs.filter(x => x !== k))} style={{ width: 20, height: 20, accentColor: 'var(--brand)' }} />
+            <span>{t}</span>
+          </label>
+        ))}
+        <textarea id="report-txt" className="input" rows={3} placeholder="Ex.: da parada 7 foi para o outro lado da cidade e voltou para a 9" value={txt} onChange={e => setTxt(e.target.value)} />
+        <p className="tiny muted" style={{ margin: 0 }}>Vão as moradas (rua, número, bairro) e as coordenadas. Não vão nomes de clientes, telefones nem fotos.</p>
+        <button className="btn lime lg block" disabled={busy || (!probs.length && txt.trim().length < 3)} onClick={send}>{busy ? 'A enviar…' : 'Enviar relatório'}</button>
+      </div>
+    </Sheet>
   );
 }

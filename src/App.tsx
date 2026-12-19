@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { geocodeMissing, revalidateGeo } from './lib/geoFix';
+import { flushReports } from './lib/report';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
 import { cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
@@ -70,7 +71,8 @@ export default function App() {
     if (s.mode === 'cloud' && !s.teamId) { await setSession(s); return; }
     await setSession(s);
     const seen = await db.meta.get('welcome:' + s.name);
-    if (!seen) setWelcome(true);
+    // o vídeo de boas-vindas é personalizado (fala o nome delas)
+    if (!seen && /^(b[aá]rbara|beatriz)/i.test(s.name.trim())) setWelcome(true);
   };
 
   if (boot) return <Splash />;
@@ -103,7 +105,8 @@ function Main() {
   const dataRef = useRef(data); dataRef.current = data;
   const missingCount = data.deliveries.filter(d => d.status === 'pendente' && d.lat == null && d.street).length;
   useEffect(() => { if (data.ready && missingCount) void geocodeMissing(() => dataRef.current.deliveries); }, [data.ready, missingCount]);
-  useEffect(() => { const on = () => void geocodeMissing(() => dataRef.current.deliveries); addEventListener('online', on); return () => removeEventListener('online', on); }, []);
+  useEffect(() => { void flushReports(); }, []);
+  useEffect(() => { const on = () => { void geocodeMissing(() => dataRef.current.deliveries); void flushReports(); }; addEventListener('online', on); return () => removeEventListener('online', on); }, []);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
   if (!data.ready) return <Splash text="A abrir os seus dados…" />;

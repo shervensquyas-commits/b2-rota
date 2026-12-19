@@ -93,7 +93,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
 
           <div className="col">
             <div className="card">
-              <div className="card-h"><h3>Divisão entre as irmãs</h3><span className="chip gray">{data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}</span></div>
+              <div className="card-h"><h3>Divisão na equipe</h3><span className="chip gray">{data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}</span></div>
               {people.length === 0 ? <p className="muted small">Ainda sem entregas feitas neste período.</p> : (
                 <>
                   {people.map(([name, v]) => {

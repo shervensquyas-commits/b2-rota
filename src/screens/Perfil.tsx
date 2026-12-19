@@ -93,7 +93,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
               <button className="btn soft sm" onClick={async () => { try { await navigator.clipboard.writeText(s.inviteCode || ''); toast('Código copiado'); } catch { toast(s.inviteCode || '', 'info'); } }}>Copiar</button>
             </div>
           )}
-          {s.mode === 'local' && cloudReady && <p className="small muted" style={{ marginTop: 10 }}>Para partilhar com a sua irmã, saia e entre com uma conta. Antes, exporte os dados em “Dados” para os importar depois.</p>}
+          {s.mode === 'local' && cloudReady && <p className="small muted" style={{ marginTop: 10 }}>Para partilhar com a sua equipe, saia e entre com uma conta. Antes, exporte os dados em “Dados” para os importar depois.</p>}
         </div>
 
         {!standalone && isMobile() && (
@@ -133,7 +133,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
         </div>
 
         <button className="btn danger" onClick={() => setOut(true)}><Icon name="logout" size={18} /> Sair</button>
-        <p className="tiny muted" style={{ textAlign: 'center' }}>B2 Rota · feito para a Bárbara e a Beatriz · Três Lagoas/MS</p>
+        <p className="tiny muted" style={{ textAlign: 'center' }}>B2 Rota · feito em Três Lagoas/MS</p>
       </div>
       <Sheet open={!!tut} onClose={() => setTut(false)} title="Como usar o B2 Rota" wide>
         <video key={String(tut)} src={tut === 'longo' ? '/media/tutorial-longo-b2-rota.mp4' : '/media/tutorial-b2-rota.mp4'} controls autoPlay playsInline preload="metadata" style={{ width: '100%', borderRadius: 16, background: '#000', maxHeight: '70dvh' }} />

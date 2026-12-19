@@ -31,8 +31,12 @@ export function Splash({ text = 'A carregar o seu centro de entregas…' }: { te
   );
 }
 
+const NAME_KEY = 'b2-pending-name';
+const lsGet = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sem storage */ } };
+
 export function Login({ onDone }: { onDone: (s: Session) => void }) {
-  const [who, setWho] = useState(PEOPLE[0].name);
+  const [name, setName] = useState(lsGet(NAME_KEY));
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [show, setShow] = useState(false);
@@ -40,17 +44,20 @@ export function Login({ onDone }: { onDone: (s: Session) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
+  const nm = name.trim();
 
   const submit = async () => {
     setErr(''); setInfo('');
+    if (mode === 'criar' && nm.length < 2) return setErr('Escreva o seu nome.');
     if (!email.includes('@')) return setErr('Escreva um e-mail válido.');
     if (pass.length < 6) return setErr('A senha precisa de pelo menos 6 caracteres.');
     setBusy(true);
     try {
+      if (nm) lsSet(NAME_KEY, nm);
       if (mode === 'criar') await signUp(email.trim(), pass); else await signIn(email.trim(), pass);
       const s = await cloudSession();
       if (!s) throw new Error('Não foi possível entrar. Tente de novo.');
-      onDone({ ...s, name: s.name || who });
+      onDone({ ...s, name: s.name || nm || email.split('@')[0] });
     } catch (e: any) {
       const m = String(e.message || e);
       if (m.startsWith('Conta criada')) { setInfo(m); setMode('entrar'); } else setErr(m);
@@ -58,10 +65,16 @@ export function Login({ onDone }: { onDone: (s: Session) => void }) {
   };
 
   const local = async () => {
-    const s: Session = { mode: 'local', userId: uid(), name: who, teamId: 'local' };
+    if (nm.length < 2) return setErr('Escreva o seu nome para começar.');
+    lsSet(NAME_KEY, nm);
+    const s: Session = { mode: 'local', userId: uid(), name: nm, teamId: 'local' };
     await setSession(s);
     onDone(s);
   };
+
+  const nameField = (
+    <div className="input-wrap"><Icon name="user" size={18} /><input id="nome" className="input" autoComplete="given-name" placeholder="O seu nome" value={name} onChange={e => setName(e.target.value)} aria-label="O seu nome" /></div>
+  );
 
   return (
     <div className="auth">
@@ -72,20 +85,15 @@ export function Login({ onDone }: { onDone: (s: Session) => void }) {
         </div>
         <p style={{ color: '#d9ccff', fontWeight: 600, marginTop: -6 }}>Menos quilómetros. Mais resultados.</p>
         <form className="auth-card" onSubmit={e => { e.preventDefault(); void submit(); }}>
-          <h1 style={{ textAlign: 'center', fontSize: '1.3rem' }}>{mode === 'entrar' ? 'Acesse a sua conta' : 'Criar conta'}</h1>
-          <div className="who" role="radiogroup" aria-label="Quem está a entrar">
-            {PEOPLE.map(p => (
-              <button type="button" key={p.name} role="radio" aria-checked={who === p.name} className={who === p.name ? 'on' : ''} onClick={() => setWho(p.name)}>
-                <img src={p.img} alt="" /> {p.name}
-              </button>
-            ))}
-          </div>
+          <h1 style={{ textAlign: 'center', fontSize: '1.3rem' }}>{mode === 'entrar' ? 'Acesse a sua conta' : 'Criar conta nova'}</h1>
+          {mode === 'criar' && <p className="small muted" style={{ textAlign: 'center', marginTop: -6 }}>Grátis. Depois escolhe se vai usar sozinho(a) ou em equipe.</p>}
           {cloudReady ? (
             <>
+              {mode === 'criar' && nameField}
               <div className="input-wrap"><Icon name="mail" size={18} /><input id="email" className="input" type="email" autoComplete="email" placeholder="seuemail@exemplo.com" value={email} onChange={e => setEmail(e.target.value)} aria-label="E-mail" /></div>
               <div className="input-wrap">
                 <Icon name="lock" size={18} />
-                <input id="senha" className="input" type={show ? 'text' : 'password'} autoComplete={mode === 'criar' ? 'new-password' : 'current-password'} placeholder="Senha" value={pass} onChange={e => setPass(e.target.value)} aria-label="Senha" style={{ paddingRight: 48 }} />
+                <input id="senha" className="input" type={show ? 'text' : 'password'} autoComplete={mode === 'criar' ? 'new-password' : 'current-password'} placeholder="Senha (mínimo 6)" value={pass} onChange={e => setPass(e.target.value)} aria-label="Senha" style={{ paddingRight: 48 }} />
                 <button type="button" className="iconbtn ghost trail" aria-label={show ? 'Esconder senha' : 'Mostrar senha'} onClick={() => setShow(!show)}><Icon name={show ? 'eyeOff' : 'eye'} size={18} /></button>
               </div>
               {err && <p className="err">{err}</p>}
@@ -99,54 +107,96 @@ export function Login({ onDone }: { onDone: (s: Session) => void }) {
               )}
               <div className="divider" />
               <p className="small" style={{ textAlign: 'center' }}>
-                {mode === 'entrar' ? <>Primeiro acesso? <button type="button" className="btn ghost sm" onClick={() => setMode('criar')}>Criar conta</button></>
-                  : <>Já tem conta? <button type="button" className="btn ghost sm" onClick={() => setMode('entrar')}>Entrar</button></>}
+                {mode === 'entrar' ? <>Primeira vez aqui? <button type="button" className="btn ghost sm" onClick={() => { setMode('criar'); setErr(''); }}>Criar conta</button></>
+                  : <>Já tem conta? <button type="button" className="btn ghost sm" onClick={() => { setMode('entrar'); setErr(''); }}>Entrar</button></>}
               </p>
-              <button type="button" className="btn ghost sm" style={{ color: 'var(--muted)' }} onClick={local}>Usar só neste aparelho, sem conta</button>
+              <details className="small" style={{ color: 'var(--muted)', textAlign: 'center' }}>
+                <summary style={{ cursor: 'pointer' }}>Usar só neste aparelho, sem conta</summary>
+                <div className="col" style={{ gap: 8, marginTop: 8 }}>
+                  {nameField}
+                  <button type="button" className="btn line block" onClick={local}>Começar sem conta</button>
+                  <span className="tiny">Os dados ficam só neste telemóvel e não passam para outra pessoa.</span>
+                </div>
+              </details>
             </>
           ) : (
             <>
               <p className="muted small">A nuvem ainda não está ligada. Pode usar já; os dados ficam guardados neste aparelho.</p>
-              <button type="button" className="btn lime lg block" onClick={local}>Começar como {who} <Icon name="right" /></button>
+              {nameField}
+              {err && <p className="err">{err}</p>}
+              <button type="button" className="btn lime lg block" onClick={local}>Começar <Icon name="right" /></button>
             </>
           )}
         </form>
-        <p className="small" style={{ color: '#bfaef0' }}>Três Lagoas · MS</p>
       </div>
     </div>
   );
 }
 
+type Kind = 'solo' | 'nova' | 'codigo';
+
 export function TeamSetup({ session, onDone }: { session: Session; onDone: (s: Session) => void }) {
-  const [tab, setTab] = useState<'nova' | 'codigo'>('nova');
-  const [name, setName] = useState('B2 · Bárbara & Beatriz');
+  const [kind, setKind] = useState<Kind | null>(null);
+  const [me, setMe] = useState(session.name || lsGet(NAME_KEY));
+  const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [created, setCreated] = useState<Session | null>(null);
+  const who = me.trim();
+
   const go = async () => {
+    if (who.length < 2) return setErr('Escreva o seu nome.');
     setBusy(true); setErr('');
     try {
-      const t = tab === 'nova' ? await createTeam(name, session.name) : await joinTeam(code, session.name);
-      const s: Session = { ...session, teamId: t.id, teamName: t.name, inviteCode: t.invite_code };
-      await setSession(s); onDone(s);
+      const t = kind === 'codigo' ? await joinTeam(code.trim().toUpperCase(), who)
+        : await createTeam(kind === 'solo' ? `Rota de ${who}` : (name.trim() || `Equipe de ${who}`), who);
+      const s: Session = { ...session, name: who, teamId: t.id, teamName: t.name, inviteCode: t.invite_code };
+      await setSession(s);
+      if (kind === 'nova') setCreated(s); else onDone(s);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
+
+  if (created) return (
+    <div className="auth">
+      <div className="auth-card">
+        <h1 style={{ fontSize: '1.3rem' }}>Equipe criada ✅</h1>
+        <p className="muted">Passe este código a quem vai trabalhar consigo. A pessoa cria a conta dela e escolhe “Entrar numa equipe”.</p>
+        <div style={{ textAlign: 'center', fontSize: '2rem', fontWeight: 900, letterSpacing: '.3em', padding: '14px 0', userSelect: 'all' }}>{created.inviteCode}</div>
+        <button className="btn line block" onClick={async () => {
+          const txt = `Entre na minha equipe no B2 Rota (${location.origin}) com o código ${created.inviteCode}`;
+          try { if (navigator.share) await navigator.share({ text: txt }); else await navigator.clipboard.writeText(txt); } catch { /* cancelado */ }
+        }}><Icon name="share" size={18} /> Enviar convite</button>
+        <span className="hint">Fica sempre em Perfil → Equipe.</span>
+        <button className="btn lime lg block" onClick={() => onDone(created)}>Começar <Icon name="right" /></button>
+      </div>
+    </div>
+  );
+
+  const opts: { k: Kind; icon: string; t: string; d: string }[] = [
+    { k: 'solo', icon: 'user', t: 'Só eu', d: 'Trabalho sozinho(a). Pode convidar alguém depois.' },
+    { k: 'nova', icon: 'users', t: 'Criar uma equipe', d: 'Duas ou mais pessoas a partilhar entregas, rotas e contas.' },
+    { k: 'codigo', icon: 'key', t: 'Entrar numa equipe', d: 'Alguém já criou e passou-me um código.' },
+  ];
+
   return (
     <div className="auth">
       <div className="auth-card">
-        <h1 style={{ fontSize: '1.3rem' }}>Olá, {session.name}! 👋</h1>
-        <p className="muted">As duas partilham a mesma equipe: entregas, rotas e contas ficam iguais nos dois telemóveis.</p>
-        <div className="seg">
-          <button className={tab === 'nova' ? 'on' : ''} onClick={() => setTab('nova')}>Sou a primeira</button>
-          <button className={tab === 'codigo' ? 'on' : ''} onClick={() => setTab('codigo')}>Tenho um código</button>
+        <h1 style={{ fontSize: '1.3rem' }}>Bem-vindo(a) ao B2 Rota 👋</h1>
+        <div className="field"><label htmlFor="me">O seu nome</label><input id="me" className="input" value={me} onChange={e => setMe(e.target.value)} placeholder="Como quer ser chamado(a)" /></div>
+        <p className="small muted" style={{ marginBottom: -4 }}>Como vai usar o app?</p>
+        <div className="col" style={{ gap: 8 }} role="radiogroup" aria-label="Como vai usar o app">
+          {opts.map(o => (
+            <button key={o.k} type="button" role="radio" aria-checked={kind === o.k} className={'opt-card' + (kind === o.k ? ' on' : '')} onClick={() => { setKind(o.k); setErr(''); }}>
+              <span className="badge-ic"><Icon name={o.icon as any} /></span>
+              <span className="grow" style={{ textAlign: 'left' }}><b>{o.t}</b><br /><span className="small muted">{o.d}</span></span>
+            </button>
+          ))}
         </div>
-        {tab === 'nova' ? (
-          <div className="field"><label htmlFor="tn">Nome da equipe</label><input id="tn" className="input" value={name} onChange={e => setName(e.target.value)} /><span className="hint">Depois aparece um código de convite para a sua irmã entrar.</span></div>
-        ) : (
-          <div className="field"><label htmlFor="tc">Código de convite</label><input id="tc" className="input" style={{ textTransform: 'uppercase', letterSpacing: '.2em', fontWeight: 800, fontSize: '1.2rem' }} maxLength={6} value={code} onChange={e => setCode(e.target.value)} placeholder="ABC123" /><span className="hint">Está em Perfil → Equipe no telemóvel da outra.</span></div>
-        )}
+        {kind === 'nova' && <div className="field"><label htmlFor="tn">Nome da equipe</label><input id="tn" className="input" value={name} onChange={e => setName(e.target.value)} placeholder={`Equipe de ${who || '…'}`} /></div>}
+        {kind === 'codigo' && <div className="field"><label htmlFor="tc">Código de convite</label><input id="tc" className="input" style={{ textTransform: 'uppercase', letterSpacing: '.2em', fontWeight: 800, fontSize: '1.2rem' }} maxLength={6} value={code} onChange={e => setCode(e.target.value)} placeholder="ABC123" /><span className="hint">Quem criou a equipe vê o código em Perfil → Equipe.</span></div>}
         {err && <p className="err">{err}</p>}
-        <button className="btn lime lg block" disabled={busy || (tab === 'codigo' && code.trim().length < 6)} onClick={go}>{busy ? 'Aguarde…' : 'Continuar'} <Icon name="right" /></button>
+        <button className="btn lime lg block" disabled={busy || !kind || (kind === 'codigo' && code.trim().length < 6)} onClick={go}>{busy ? 'Aguarde…' : 'Continuar'} <Icon name="right" /></button>
         <button className="btn ghost sm" onClick={() => signOut()}>Sair</button>
       </div>
     </div>

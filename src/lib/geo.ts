@@ -364,73 +364,85 @@ export async function osrmRoute(pts: LatLng[]): Promise<{ coords: [number, numbe
   return { coords: out, km, min };
 }
 
-// vizinho mais próximo + 2-opt. Índice 0 é o ponto de partida.
-export function solveOrder(m: number[][], closed: boolean): number[] {
+// Ordem das paradas: várias construções + busca local (2-opt e or-opt) + "pontapés" (ILS),
+// e fica a melhor. Índice 0 é o ponto de partida (fixo).
+export function solveOrder(m: number[][], closed: boolean, budgetMs = 900): number[] {
   const n = m.length;
   if (n <= 2) return Array.from({ length: n }, (_, i) => i);
-  const seen = new Array(n).fill(false);
-  const path = [0]; seen[0] = true;
-  for (let k = 1; k < n; k++) {
-    const last = path[path.length - 1];
-    let best = -1, bd = Infinity;
-    for (let j = 1; j < n; j++) if (!seen[j] && m[last][j] < bd) { bd = m[last][j]; best = j; }
-    path.push(best); seen[best] = true;
-  }
   const cost = (p: number[]) => {
     let c = 0; for (let i = 0; i < p.length - 1; i++) c += m[p[i]][p[i + 1]];
     if (closed) c += m[p[p.length - 1]][p[0]];
     return c;
   };
-  let best = cost(path);
-  const twoOpt = () => {
-    let improved = true, guard = 0, any = false;
-    while (improved && guard++ < 60) {
+  // construção 1: vizinho mais próximo
+  const nn = (): number[] => {
+    const seen = new Array(n).fill(false); const p = [0]; seen[0] = true;
+    for (let k = 1; k < n; k++) { const last = p[p.length - 1]; let b = -1, bd = Infinity; for (let j = 1; j < n; j++) if (!seen[j] && m[last][j] < bd) { bd = m[last][j]; b = j; } p.push(b); seen[b] = true; }
+    return p;
+  };
+  // construção 2: inserção mais barata
+  const cheapest = (): number[] => {
+    const p = [0]; const left = new Set<number>(); for (let j = 1; j < n; j++) left.add(j);
+    while (left.size) {
+      let bj = -1, bpos = 1, bd = Infinity;
+      for (const j of left) for (let pos = 1; pos <= p.length; pos++) {
+        const a = p[pos - 1], b = pos < p.length ? p[pos] : (closed ? p[0] : -1);
+        const d = m[a][j] + (b >= 0 ? m[j][b] - m[a][b] : 0);
+        if (d < bd) { bd = d; bj = j; bpos = pos; }
+      }
+      p.splice(bpos, 0, bj); left.delete(bj);
+    }
+    return p;
+  };
+  const local = (path: number[]): [number[], number] => {
+    let best = cost(path), improved = true, guard = 0;
+    while (improved && guard++ < 200) {
       improved = false;
-      for (let i = 1; i < n - 1; i++) {
-        for (let k = i + 1; k < n; k++) {
-          const cand = path.slice(0, i).concat(path.slice(i, k + 1).reverse(), path.slice(k + 1));
-          const c = cost(cand);
-          if (c < best - 1e-9) { path.splice(0, n, ...cand); best = c; improved = true; any = true; }
-        }
+      // 2-opt
+      for (let i = 1; i < n - 1 && !improved; i++) for (let k = i + 1; k < n; k++) {
+        const cand = path.slice(0, i).concat(path.slice(i, k + 1).reverse(), path.slice(k + 1));
+        const c = cost(cand); if (c < best - 1e-9) { path = cand; best = c; improved = true; break; }
       }
-    }
-    return any;
-  };
-  // or-opt: muda blocos de 1 a 3 paradas para outro sítio da rota (corrige “ir e voltar”)
-  const orOpt = () => {
-    let any = false;
-    for (let len = 1; len <= 3; len++) {
-      for (let i = 1; i + len <= n; i++) {
-        const seg = path.slice(i, i + len);
-        const rest = path.slice(0, i).concat(path.slice(i + len));
-        for (let j = 1; j <= rest.length; j++) {
+      if (improved) continue;
+      // or-opt: muda blocos de 1 a 3 paradas de sítio (também invertidos)
+      outer: for (let len = 1; len <= 3; len++) for (let i = 1; i + len <= n; i++) {
+        const seg = path.slice(i, i + len), restP = path.slice(0, i).concat(path.slice(i + len));
+        for (let j = 1; j <= restP.length; j++) {
           if (j === i) continue;
-          for (const s2 of [seg, [...seg].reverse()]) {
-            const cand = rest.slice(0, j).concat(s2, rest.slice(j));
-            const c = cost(cand);
-            if (c < best - 1e-9) { path.splice(0, n, ...cand); best = c; any = true; break; }
+          for (const s2 of len > 1 ? [seg, [...seg].reverse()] : [seg]) {
+            const cand = restP.slice(0, j).concat(s2, restP.slice(j)); const c = cost(cand);
+            if (c < best - 1e-9) { path = cand; best = c; improved = true; break outer; }
           }
-          if (any) break;
         }
-        if (any) break;
       }
-      if (any) break;
     }
-    return any;
+    return [path, best];
   };
-  twoOpt();
-  for (let r = 0; r < 200 && orOpt(); r++) twoOpt();
-  return path;
+  // semente fixa: o mesmo pedido dá sempre a mesma rota
+  let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  let [bestP, bestC] = local(nn());
+  const [cp, cc] = local(cheapest()); if (cc < bestC) { bestP = cp; bestC = cc; }
+  // ILS: "pontapé" duplo (double-bridge) e volta a otimizar, até acabar o tempo
+  const t0 = Date.now();
+  let cur = bestP, curC = bestC;
+  while (n > 7 && Date.now() - t0 < budgetMs) {
+    const a = 1 + Math.floor(rnd() * (n - 3)), b = a + 1 + Math.floor(rnd() * (n - a - 2)), c = b + 1 + Math.floor(rnd() * Math.max(1, n - b - 1));
+    const kicked = cur.slice(0, a).concat(cur.slice(b, c), cur.slice(a, b), cur.slice(c));
+    const [p2, c2] = local(kicked);
+    if (c2 < curC - 1e-9) { cur = p2; curC = c2; }
+    if (c2 < bestC - 1e-9) { bestP = p2; bestC = c2; }
+  }
+  return bestP;
 }
-
 export interface Stop extends LatLng { id: string; packages: number }
 export interface TripPlan { stops: string[]; km: number; driveMin: number; stopMin: number; legsKm: number[]; legsMin: number[]; backMin: number }
 export interface RoutePlan { trips: TripPlan[]; km: number; min: number; source: 'osrm' | 'estimativa'; start: LatLng }
 
 export async function planRoutes(
   stops: Stop[],
-  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number },
+  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number; freeStart?: boolean },
 ): Promise<RoutePlan> {
+  if (!opt.base) opt = { ...opt, freeStart: true };
   const start: LatLng = opt.base ?? (stops.length ? centroidStart(stops) : TRES_LAGOAS);
   // viagens só fazem sentido com base (voltar para recarregar); sem base é uma rota só, aberta
   const groups = opt.base ? splitTrips(stops, start, Math.max(1, opt.capacity)) : [stops];
@@ -444,13 +456,18 @@ export async function planRoutes(
   let km = 0, min = 0;
   groups.forEach((g, gi) => {
     const ids = [0, ...g.map(s => idx.get(s.id)!)];
-    const sub = ids.map(a => ids.map(b => M!.km[a][b] * 0.6 + M!.min[a][b] * 0.4));
+    // o que importa é o tempo; os km só desempatam. Sem ponto de partida, o início é livre (custo 0)
+    const sub = ids.map((a, ia) => ids.map((b, ib) => (opt.freeStart && (ia === 0 || ib === 0)) ? 0 : M!.min[a][b] + M!.km[a][b] * 0.15));
     const closed = !!opt.base && (opt.returnToBase || gi < groups.length - 1);
     const order = solveOrder(sub, closed);
     const seq = order.map(o => ids[o]);
     const legsKm: number[] = [], legsMin: number[] = [];
     let tk = 0, tm = 0, backMin = 0;
-    for (let i = 0; i < seq.length - 1; i++) { legsKm.push(M!.km[seq[i]][seq[i + 1]]); legsMin.push(M!.min[seq[i]][seq[i + 1]]); tk += M!.km[seq[i]][seq[i + 1]]; tm += M!.min[seq[i]][seq[i + 1]]; }
+    for (let i = 0; i < seq.length - 1; i++) {
+      const free = opt.freeStart && i === 0; // começa já na primeira entrega
+      const lk = free ? 0 : M!.km[seq[i]][seq[i + 1]], lm = free ? 0 : M!.min[seq[i]][seq[i + 1]];
+      legsKm.push(lk); legsMin.push(lm); tk += lk; tm += lm;
+    }
     if (closed && seq.length > 1) { tk += M!.km[seq[seq.length - 1]][0]; backMin = M!.min[seq[seq.length - 1]][0]; tm += backMin; }
     const stopMin = g.length * opt.stopMin;
     trips.push({ stops: seq.slice(1).map(i => stops[i - 1].id), km: tk, driveMin: tm, stopMin, legsKm, legsMin, backMin });
