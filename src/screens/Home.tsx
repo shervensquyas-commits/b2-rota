@@ -4,8 +4,8 @@ import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../componen
 import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
 import { save, patch, getSession, type Shift } from '../lib/db';
 import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween, dayLabel, shortDate } from '../lib/format';
-import { goalForecast, payFor, periodMonth, periodToday, periodWeek, shiftMinutes } from '../lib/calc';
-import type { SyncState } from '../lib/sync';
+import { goalForecast, hasHistory, payFor, periodMonth, periodToday, periodWeek, shiftMinutes } from '../lib/calc';
+import { cloudReady, startUpgrade, type SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
 import { autoPlan, nextPayment } from '../lib/forecast';
@@ -58,7 +58,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
             <img className="avatar" src={avatarFor(me.name)} alt="" />
             <div className="grow">
               <h1>{greeting()}, {me.name}! 👋</h1>
-              <p className="small">{todays.length ? `${weekday(t)[0].toUpperCase() + weekday(t).slice(1)} · ${pending.length} por entregar` : 'Pronta para as entregas de hoje?'}</p>
+              <p className="small">{todays.length ? `${weekday(t)[0].toUpperCase() + weekday(t).slice(1)} · ${pending.length} por entregar` : 'Tudo pronto para as entregas de hoje?'}</p>
             </div>
             <button className="iconbtn" aria-label="Plano e lembretes" onClick={() => go('plano')}><Icon name="bell" />{alerts.length > 0 && <span className="dot" />}</button>
           </div>
@@ -73,6 +73,14 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
       <div className="page">
        <div className="home-grid">
         <div className="col" style={{ gap: 16 }}>
+        {me.mode === 'local' && cloudReady && (
+          <div className="callout warn" style={{ alignItems: 'center' }}>
+            <Icon name="cloud" />
+            <p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste telemóvel: se o perder, perde tudo. Com conta ficam guardados e a equipe vê o mesmo.</p>
+            <button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button>
+          </div>
+        )}
+        <FirstSteps data={data} />
         <PermsCard />
         <div className="grid g2">
           <button className="tile purple" style={{ border: 0, textAlign: 'left' }} onClick={() => go('entregas')}>
@@ -149,7 +157,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
 
         <button className="btn lime lg block" onClick={() => go('plano')}>Planejar nova rota <Icon name="right" className="arrow" /></button>
 
-        <button className="card" style={{ textAlign: 'left', width: '100%', cursor: 'pointer' }} onClick={() => go('plano')}>
+        {hasHistory(data) && <button className="card" style={{ textAlign: 'left', width: '100%', cursor: 'pointer' }} onClick={() => go('plano')}>
           <div className="grid g2">
             <div className="col" style={{ gap: 2 }}>
               <span className="eyebrow">Próximo pagamento</span>
@@ -162,7 +170,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               <span className="small muted">{dur(plan.tomorrow.minutes)} · lucro {brl(plan.tomorrow.profit)}</span>
             </div>
           </div>
-        </button>
+        </button>}
 
         {alerts.length > 0 && (
           <div className="col">
@@ -174,8 +182,12 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           </div>
         )}
 
-        <div className="grid g2 collapse" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
-          {[['Meta da semana', gw, w], ['Meta do mês', gm, m]].map(([label, g, per]: any) => (
+        {!(data.settings.goals.profitWeek || data.settings.goals.profitMonth) ? (
+          <button className="card" style={{ textAlign: 'left', width: '100%', cursor: 'pointer' }} onClick={() => go('perfil/metas')}>
+            <div className="row"><span className="badge-ic"><Icon name="target" /></span><div className="grow"><h3>Defina as suas metas</h3><p className="small muted">Quanto quer ganhar por semana e por mês. O app mostra quanto falta e quantas entregas precisa.</p></div><Icon name="right" size={18} /></div>
+          </button>
+        ) : <div className="grid g2 collapse" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+          {([['Meta da semana', gw, w], ['Meta do mês', gm, m]] as any[]).filter(([, g]) => g.target > 0).map(([label, g, per]: any) => (
             <div key={label} className="card">
               <div className="row">
                 <Ring pct={g.pct} />
@@ -188,11 +200,11 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               <p className="small" style={{ marginTop: 10 }}>
                 {g.missing <= 0 ? '🎉 Meta batida! Tudo o que vier agora é extra.'
                   : Number.isFinite(g.delNeeded) ? <>Faltam <b>{brl(g.missing)}</b>: cerca de <b>{Math.ceil(g.perDay)} entregas/dia</b> nos {g.left} dias de trabalho que restam.</>
-                    : 'Registem algumas entregas para o app calcular quanto falta.'}
+                    : 'Registe algumas entregas para o app calcular quanto falta.'}
               </p>
             </div>
           ))}
-        </div>
+        </div>}
         </div>
        </div>
       </div>
@@ -239,6 +251,39 @@ function ShiftSheet({ open, mode, shift, data, onClose }: { open: boolean; mode:
         <button className="btn lime lg block" onClick={ok}>{mode === 'start' ? 'Começar' : 'Guardar'}</button>
       </div>
     </Sheet>
+  );
+}
+
+// Lista de primeiros passos: some quando tudo estiver feito (ou se a pessoa fechar)
+function FirstSteps({ data }: { data: Data }) {
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('b2-first-steps') === 'off'; } catch { return false; } });
+  const steps: [boolean, string, string, string][] = [
+    [!!data.vehicle?.kmPerL, 'Carro e combustível', 'perfil/carro', 'car'],
+    [!!data.settings.base, 'Definir a base (onde começa o dia)', 'perfil/rota', 'pin'],
+    [data.deliveries.length > 0, 'Importar a primeira lista de entregas', 'entregas/lista', 'list'],
+    [data.deliveries.some(d => d.seq != null), 'Fazer a primeira rota', 'rotas', 'route'],
+    [!!(data.settings.goals.profitWeek || data.settings.goals.profitMonth), 'Definir as metas', 'perfil/metas', 'target'],
+  ];
+  const done = steps.filter(x => x[0]).length;
+  if (hidden || done === steps.length) return null;
+  return (
+    <div className="card">
+      <div className="row between" style={{ marginBottom: 6 }}>
+        <h3>Primeiros passos</h3>
+        <span className="row" style={{ gap: 6 }}><b className="num small" style={{ color: 'var(--brand)' }}>{done}/{steps.length}</b>
+          <button className="iconbtn ghost" aria-label="Esconder primeiros passos" onClick={() => { setHidden(true); try { localStorage.setItem('b2-first-steps', 'off'); } catch { /* */ } }}><Icon name="x" size={16} /></button></span>
+      </div>
+      <Bar pct={done / steps.length} />
+      <div className="col" style={{ gap: 4, marginTop: 8 }}>
+        {steps.map(([ok, label, to, icon]) => (
+          <button key={to} className="row first-step" disabled={ok} onClick={() => go(to)}>
+            <Icon name={ok ? 'checkCircle' : icon} size={18} />
+            <span className="grow" style={{ textAlign: 'left', textDecoration: ok ? 'line-through' : 'none', opacity: ok ? .55 : 1 }}>{label}</span>
+            {!ok && <Icon name="right" size={16} />}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

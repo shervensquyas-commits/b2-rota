@@ -25,4 +25,4 @@ const update = registerSW({
 });
 
 // acesso para diagnóstico na consola (suporte)
-import('./lib/db').then(m => { (window as any).__b2 = { db: m.db, save: m.save }; });
+import('./lib/db').then(async m => { const sy = await import('./lib/sync'); (window as any).__b2 = { db: m.db, save: m.save, setSession: m.setSession, migrateLocalTo: sy.migrateLocalTo }; });

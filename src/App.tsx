@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { flushReports } from './lib/report';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
-import { cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, type SyncState } from './lib/sync';
+import { cloudReady, cloudSession, initSync, migrateLocalTo, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
@@ -23,6 +23,7 @@ import { autoFuel } from './lib/fuelAuto';
 
 const Rotas = lazy(() => import('./screens/Rotas'));
 const Carro = lazy(() => import('./screens/Carro'));
+const Admin = lazy(() => import('./screens/Admin'));
 
 const NAV = [
   { k: 'inicio', l: 'Início', i: 'home' },
@@ -67,15 +68,23 @@ export default function App() {
     if (session?.teamId) { void syncNow(); startRealtime(); }
   }, [session?.teamId]);
 
+  const [upgrading, setUpgrading] = useState(false);
+  useEffect(() => { if (!session) void wantsMigration().then(setUpgrading); }, [session]);
+
   const afterLogin = async (s: Session) => {
     if (s.mode === 'cloud' && !s.teamId) { await setSession(s); return; }
     await setSession(s);
+    if (s.mode === 'cloud' && await wantsMigration()) {
+      const n = await migrateLocalTo(s.teamId);
+      if (n) toast(`Os seus dados deste telemóvel passaram para a conta (${n} registos). ☁️`, 'ok');
+      void syncNow();
+    }
     const seen = await db.meta.get('welcome:' + s.name);
     if (!seen) setWelcome(true);
   };
 
   if (boot) return <Splash />;
-  if (!session) return <><Login onDone={afterLogin} /><InstallBanner /><Toasts /></>;
+  if (!session) return <><Login onDone={afterLogin} upgrading={upgrading} /><InstallBanner /><Toasts /></>;
   if (session.mode === 'cloud' && !session.teamId) return <TeamSetup session={session} onDone={afterLogin} />;
   return (
     <>
@@ -123,6 +132,7 @@ function Main() {
     case 'historico': el = <Historico {...props} />; break;
     case 'carro': el = <Carro {...props} />; break;
     case 'relatorio': el = <Relatorio {...props} />; break;
+    case 'admin': el = <Admin />; break;
     default: el = <Home {...props} sync={sync} />;
   }
   const active = NAV.some(n => n.k === screen) ? screen : SIDE_EXTRA.some(n => n.k === screen) ? screen : 'inicio';

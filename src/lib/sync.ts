@@ -215,3 +215,38 @@ export function initSync() {
     if (ev === 'SIGNED_OUT') { void setSession(null); }
   });
 }
+
+
+// ---- passar os dados de "só neste aparelho" para a conta na nuvem ----------
+export const MIGRATE_KEY = 'migrate-from-local';
+export async function wantsMigration() { return !!(await db.meta.get(MIGRATE_KEY))?.value; }
+export async function markMigration(on: boolean) { if (on) await db.meta.put({ key: MIGRATE_KEY, value: Date.now() }); else await db.meta.delete(MIGRATE_KEY); }
+// a pessoa toca em "Criar conta" a partir do modo sem conta: guarda a sessão local para poder voltar atrás
+export async function startUpgrade() {
+  const s = getSession(); if (!s || s.mode !== 'local') return;
+  await db.meta.put({ key: 'local-session-backup', value: s });
+  try { localStorage.setItem('b2-pending-name', s.name); } catch { /* */ }
+  await markMigration(true);
+  await setSession(null);
+}
+export async function cancelUpgrade() {
+  const b = (await db.meta.get('local-session-backup'))?.value as Session | undefined;
+  await markMigration(false);
+  if (b) await setSession(b);
+}
+
+export async function migrateLocalTo(teamId: string): Promise<number> {
+  const rows = (await db.recs.where('team_id').equals('local').toArray()) as AnyRec[];
+  let n = 0;
+  await db.transaction('rw', db.recs, db.outbox, async () => {
+    for (const r of rows) {
+      // ids fixos como settings:local / vehicle:local passam a ser da equipe
+      const id = /(^|:)local(:|$)/.test(r.id) ? r.id.replace(/(^|:)local(:|$)/, `$1${teamId}$2`) : r.id;
+      const nr = { ...(r as any), id, team_id: teamId, updated_at: new Date().toISOString() };
+      if (id !== r.id) { await db.recs.delete(r.id); await db.outbox.delete(r.id); }
+      await db.recs.put(nr); await db.outbox.put({ id, at: Date.now() }); n++;
+    }
+  });
+  await markMigration(false); await db.meta.delete('local-session-backup');
+  return n;
+}

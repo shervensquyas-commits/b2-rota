@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
+import { cancelUpgrade, cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
 import { setSession, uid, type Session } from '../lib/db';
 
 const PEOPLE = [
@@ -35,12 +35,13 @@ const NAME_KEY = 'b2-pending-name';
 const lsGet = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sem storage */ } };
 
-export function Login({ onDone }: { onDone: (s: Session) => void }) {
+export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upgrading?: boolean }) {
   const [name, setName] = useState(lsGet(NAME_KEY));
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [show, setShow] = useState(false);
-  const [mode, setMode] = useState<'entrar' | 'criar'>('entrar');
+  const [mode, setMode] = useState<'entrar' | 'criar'>(upgrading ? 'criar' : 'entrar');
+  useEffect(() => { if (upgrading) setMode('criar'); }, [upgrading]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
@@ -86,7 +87,8 @@ export function Login({ onDone }: { onDone: (s: Session) => void }) {
         <p style={{ color: '#d9ccff', fontWeight: 600, marginTop: -6 }}>Menos quilómetros. Mais resultados.</p>
         <form className="auth-card" onSubmit={e => { e.preventDefault(); void submit(); }}>
           <h1 style={{ textAlign: 'center', fontSize: '1.3rem' }}>{mode === 'entrar' ? 'Acesse a sua conta' : 'Criar conta nova'}</h1>
-          {mode === 'criar' && <p className="small muted" style={{ textAlign: 'center', marginTop: -6 }}>Grátis. Depois escolhe se vai usar sozinho(a) ou em equipe.</p>}
+          {upgrading ? <p className="callout info small" style={{ padding: 10 }}>Os dados que já tem neste telemóvel passam para a conta assim que entrar. Nada se perde.</p>
+            : mode === 'criar' && <p className="small muted" style={{ textAlign: 'center', marginTop: -6 }}>Grátis. Depois escolhe se vai usar sozinho(a) ou em equipe.</p>}
           {cloudReady ? (
             <>
               {mode === 'criar' && nameField}
@@ -105,19 +107,12 @@ export function Login({ onDone }: { onDone: (s: Session) => void }) {
                   try { await resetPassword(email.trim()); setInfo('Enviámos um link para criar uma nova senha.'); } catch (e: any) { setErr(e.message); }
                 }}>Esqueceu a senha?</button>
               )}
+              {upgrading && <button type="button" className="btn ghost sm" style={{ color: 'var(--muted)' }} onClick={() => void cancelUpgrade()}>Agora não, voltar ao app</button>}
               <div className="divider" />
               <p className="small" style={{ textAlign: 'center' }}>
                 {mode === 'entrar' ? <>Primeira vez aqui? <button type="button" className="btn ghost sm" onClick={() => { setMode('criar'); setErr(''); }}>Criar conta</button></>
                   : <>Já tem conta? <button type="button" className="btn ghost sm" onClick={() => { setMode('entrar'); setErr(''); }}>Entrar</button></>}
               </p>
-              <details className="small" style={{ color: 'var(--muted)', textAlign: 'center' }}>
-                <summary style={{ cursor: 'pointer' }}>Usar só neste aparelho, sem conta</summary>
-                <div className="col" style={{ gap: 8, marginTop: 8 }}>
-                  {nameField}
-                  <button type="button" className="btn line block" onClick={local}>Começar sem conta</button>
-                  <span className="tiny">Os dados ficam só neste telemóvel e não passam para outra pessoa.</span>
-                </div>
-              </details>
             </>
           ) : (
             <>
@@ -236,34 +231,18 @@ function WelcomeVideo({ src, name, onClose, onSkip }: { src: string; name: strin
 }
 
 const TOUR = (first: string) => [
-  { icon: 'route', t: `Olá, ${first}! Eu sou o B2-Bot.`, d: 'Vou ajudar a fazer as suas entregas com menos quilómetros, menos tempo e mais dinheiro no bolso.', say: `Olá, ${first}! Eu sou o B2-Bot. Vou ajudar a fazer as suas entregas com menos quilómetros e mais dinheiro no bolso.` },
-  { icon: 'camera', t: 'Tire foto da lista do dia', d: 'Foto, galeria ou PDF da lista da transportadora. Eu leio as moradas todas e ponho cada uma no mapa.', say: 'Tire uma foto da lista do dia, ou mande o PDF. Eu leio as moradas todas e ponho no mapa.' },
-  { icon: 'pin', t: 'Um toque e a rota fica pronta', d: 'Eu ordeno as paradas para gastar menos, junto pacotes da mesma morada e mostro a hora prevista de cada entrega.', say: 'Com um toque, eu monto a melhor ordem das paradas e mostro a hora prevista de cada entrega.' },
-  { icon: 'nav', t: 'Navegue e confirme', d: 'Siga pelo app, Waze ou Google Maps. Marque entregue, falhou ou devolução. Pode partilhar a rota por WhatsApp.', say: 'Depois é só navegar, pelo app, pelo Waze ou pelo Google Maps, e marcar cada entrega.' },
-  { icon: 'wallet', t: 'Veja quanto ganhou de verdade', d: 'Combustível, custos do carro, ganhos e metas. Tudo calculado sozinho.', say: 'No fim do dia, vê quanto ganhou de verdade, já tirando o combustível e os custos do carro.' },
-  { icon: 'sparkle', t: 'Quanto mais usar, mais certo fico', d: 'Eu aprendo o seu tempo em cada porta e no trânsito. Se uma rota sair estranha, toque em “Reportar problema”.', say: 'Quanto mais usar, mais eu aprendo o seu ritmo. Boas entregas!' },
+  { icon: 'camera', t: `${first}, comece pela lista do dia`, d: 'Tire foto ou mande o PDF da lista da transportadora. O app lê as moradas e põe tudo no mapa.' },
+  { icon: 'route', t: 'Um toque e a rota fica pronta', d: 'A melhor ordem das paradas, a hora de cada entrega e navegação pelo app, Waze ou Google Maps.' },
 ];
 
 function WelcomeTour({ name, onClose }: { name: string; onClose: () => void }) {
-  const first = (name.trim().split(/\s+/)[0] || 'tudo bem').replace(/^./, c => c.toUpperCase());
+  const first = (name.trim().split(/\s+/)[0] || '').replace(/^./, c => c.toUpperCase()) || 'Olá';
   const slides = TOUR(first);
   const [i, setI] = useState(0);
-  const [voice, setVoice] = useState(true);
   const sl = slides[i];
-  useEffect(() => {
-    if (!voice || !('speechSynthesis' in window)) return;
-    try {
-      const u = new SpeechSynthesisUtterance(sl.say); u.lang = 'pt-BR'; u.rate = 1.02;
-      const v = speechSynthesis.getVoices().find(x => /pt(-|_)BR/i.test(x.lang)) || speechSynthesis.getVoices().find(x => /^pt/i.test(x.lang)); if (v) u.voice = v;
-      speechSynthesis.cancel(); speechSynthesis.speak(u);
-    } catch { /* sem voz */ }
-    return () => { try { speechSynthesis.cancel(); } catch { /* */ } };
-  }, [i, voice]);
   const last = i === slides.length - 1;
-  const close = () => { try { speechSynthesis.cancel(); } catch { /* */ } onClose(); };
   return (
-    <div className="welcome tour" role="dialog" aria-label="Apresentação do B2 Rota">
-      <button className="iconbtn ghost tour-x" aria-label={voice ? 'Desligar voz' : 'Ligar voz'} onClick={() => setVoice(!voice)}><Icon name={voice ? 'volume' : 'mute'} size={20} /></button>
+    <div className="welcome tour" role="dialog" aria-label="Como começar">
       <div className="tour-card" key={i}>
         <div className="tour-art">
           <img src="/media/mascote.webp" alt="" className="tour-bot" />
@@ -274,10 +253,9 @@ function WelcomeTour({ name, onClose }: { name: string; onClose: () => void }) {
       </div>
       <div className="tour-dots" aria-label={`Passo ${i + 1} de ${slides.length}`}>{slides.map((_, k) => <button key={k} className={k === i ? 'on' : ''} aria-label={`Ir para o passo ${k + 1}`} onClick={() => setI(k)} />)}</div>
       <div className="row" style={{ gap: 10, width: '100%', maxWidth: 420 }}>
-        {i > 0 ? <button className="btn line grow tour-ghost" onClick={() => setI(i - 1)}>Voltar</button> : <button className="btn line grow tour-ghost" onClick={close}>Pular</button>}
-        <button className="btn lime grow" onClick={() => (last ? close() : setI(i + 1))}>{last ? 'Começar' : 'Seguinte'} <Icon name="right" size={18} /></button>
+        <button className="btn line grow tour-ghost" onClick={onClose}>Pular</button>
+        <button className="btn lime grow" onClick={() => (last ? onClose() : setI(i + 1))}>{last ? 'Começar' : 'Seguinte'} <Icon name="right" size={18} /></button>
       </div>
-      {last && <p className="small" style={{ color: '#bfaef0', textAlign: 'center' }}>Quer ver tudo em vídeo? Está em Perfil → Tutorial.</p>}
     </div>
   );
 }

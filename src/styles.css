@@ -546,3 +546,12 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 @keyframes tourIn { from { opacity: .2; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes tourBob { 50% { transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .tour-card, .tour-bot { animation: none; } }
+
+.first-step { width: 100%; gap: 10px; padding: 9px 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 10px; }
+.first-step:not(:disabled):hover { background: var(--brand-50); }
+.first-step:disabled { cursor: default; color: var(--good, #16a34a); }
+
+.admin-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.admin-table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.admin-table td { padding: 9px 10px; border-bottom: 1px dashed var(--line); vertical-align: top; }
+.admin-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }

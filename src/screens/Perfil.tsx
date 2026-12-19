@@ -9,6 +9,7 @@ import { db, getSession, patch, remove, save, wipeLocal, type AnyRec, type Profi
 import { CARS, FUEL_REGIONS, kmPerLFor } from '../lib/cars';
 import { brl, num, shortDate } from '../lib/format';
 import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
+import { startUpgrade, supabase } from '../lib/sync';
 import { syncLabel } from '../App';
 import { clearRegion, downloadRegion, offlineStatus, type OfflineStatus } from '../lib/mapOffline';
 import { askNotif, notifPermission } from '../lib/notify';
@@ -47,16 +48,19 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
     window.addEventListener('beforeinstallprompt', f);
     return () => window.removeEventListener('beforeinstallprompt', f);
   }, []);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => { if (s.mode === 'cloud' && supabase) void supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => {}); }, [s.mode]);
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
   const items: [string, string, string, string][] = [
     ['perfil/carro', 'car', 'Carro e combustível', `${data.vehicle?.model || '—'} · ${brl(data.settings.fuelPrice)}/L`],
     ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por entrega · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
     ['perfil/fornecedores', 'tag', 'Fornecedores', `${data.suppliers.length} cadastrados`],
-    ['perfil/metas', 'target', 'Metas', `${brl(data.settings.goals.profitWeek)}/semana · ${brl(data.settings.goals.profitMonth)}/mês`],
+    ['perfil/metas', 'target', 'Metas', data.settings.goals.profitWeek || data.settings.goals.profitMonth ? `${brl(data.settings.goals.profitWeek)}/semana · ${brl(data.settings.goals.profitMonth)}/mês` : 'Ainda não definidas'],
     ['perfil/rota', 'route', 'Rota e ponto de partida', data.settings.base?.label || 'Base não definida'],
     ['perfil/mapa', 'download', 'Mapa offline', 'Três Lagoas para usar sem internet'],
     ['carro', 'wrench', 'Checklist e danos do carro', ''],
     ['perfil/dados', 'layers', 'Dados e cópia de segurança', 'Exportar, importar, limpar'],
+    ...(isAdmin ? [['admin', 'bars', 'Painel de administrador', 'Contas, equipes e relatórios de rota'] as [string, string, string, string]] : []),
   ];
   return (
     <>
@@ -93,7 +97,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
               <button className="btn soft sm" onClick={async () => { try { await navigator.clipboard.writeText(s.inviteCode || ''); toast('Código copiado'); } catch { toast(s.inviteCode || '', 'info'); } }}>Copiar</button>
             </div>
           )}
-          {s.mode === 'local' && cloudReady && <p className="small muted" style={{ marginTop: 10 }}>Para partilhar com a sua equipe, saia e entre com uma conta. Antes, exporte os dados em “Dados” para os importar depois.</p>}
+          {s.mode === 'local' && cloudReady && <button className="btn lime sm" style={{ marginTop: 10 }} onClick={() => void startUpgrade()}><Icon name="cloud" size={16} /> Criar conta e guardar os dados na nuvem</button>}
         </div>
 
         {!standalone && isMobile() && (

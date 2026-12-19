@@ -1,11 +1,17 @@
 import type { Bill, Delivery, Expense, Settings, Shift, Supplier, Vehicle, Damage } from './db';
 import { addDays, daysBetween, monthRange, parseIso, sum, today, weekRange } from './format';
 
+// sem metas inventadas: cada pessoa define as suas (0 = ainda não definida)
 export const DEFAULT_GOALS = {
-  profitDay: 120, profitWeek: 700, profitMonth: 2800,
-  delDay: 50, delWeek: 300, delMonth: 1200,
-  spendWeek: 300, spendMonth: 1200,
+  profitDay: 0, profitWeek: 0, profitMonth: 0,
+  delDay: 0, delWeek: 0, delMonth: 0,
+  spendWeek: 0, spendMonth: 0,
 };
+
+// só faz previsões quando já há trabalho real registado (2+ dias com entregas feitas)
+export function hasHistory(c: { deliveries: Delivery[] }) {
+  return new Set(c.deliveries.filter(d => d.status === 'entregue').map(d => d.date)).size >= 2;
+}
 
 export function defaultSettings(teamId: string): Omit<Settings, 'updated_at'> {
   return {
