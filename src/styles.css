@@ -607,3 +607,5 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .video-row:hover { background: var(--surface2); }
 .video-thumb { width: 52px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #3b0f8f, #12042f); color: var(--lime, #b8f02a); }
 
+.fb-cta { display: flex; align-items: center; gap: 12px; width: 100%; cursor: pointer; color: var(--ink); font: inherit; }
+.fb-cta:hover { border-color: var(--brand); }

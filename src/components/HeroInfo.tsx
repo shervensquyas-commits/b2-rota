@@ -54,7 +54,6 @@ export function HeroInfo({ data }: { data: Data }) {
         briefed = true;
         await db.meta.put({ key: k, value: Date.now() });
         await notify(v.title, v.text, 'brief');
-        if (voiceOn()) speak(briefText(data, w));
       }
       if (v.rainAt && !briefed && h >= 6 && h < 21) {
         const rk = 'rain:' + today() + ':' + v.rainAt;
@@ -91,7 +90,6 @@ export function HeroInfo({ data }: { data: Data }) {
       {v && (
         <div className={'wx-verdict ' + v.tone}>
           <span>{v.tone === 'good' ? '👍' : v.tone === 'warn' ? '⚠️' : '⛈️'} <b>{v.title}</b> {v.text}</span>
-          <button className="wx-speak" aria-label="Ouvir o resumo do dia" onClick={() => { setVoice(true); speak(briefText(data, w)); }}><Icon name="bell" size={16} /> Ouvir</button>
         </div>
       )}
     </div>

@@ -157,6 +157,12 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
 
         <button className="btn lime lg block" onClick={() => go('plano')}>Planejar nova rota <Icon name="right" className="arrow" /></button>
 
+        <button className="card fb-cta" onClick={() => go('perfil/ajuda')}>
+          <span className="badge-ic"><Icon name="chat" /></span>
+          <span className="grow" style={{ textAlign: 'left' }}><b>Reportar problema ou dar sugestão</b><br /><span className="small muted">Algo não funcionou ou tem uma ideia? Conte-nos.</span></span>
+          <Icon name="right" size={18} />
+        </button>
+
         {hasHistory(data) && <button className="card" style={{ textAlign: 'left', width: '100%', cursor: 'pointer' }} onClick={() => go('plano')}>
           <div className="grid g2">
             <div className="col" style={{ gap: 2 }}>

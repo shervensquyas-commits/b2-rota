@@ -21,8 +21,6 @@ export function PermsCard() {
     setGeo(await geoPerm());
     const n = await askNotif();
     setNotif(n as any);
-    try { localStorage.setItem('b2-voz', '1'); } catch { /* */ }
-    speak(here?.city ? `Tudo pronto! Estou a ver o clima de ${here.city} e vou avisar quando precisar.` : 'Tudo pronto! Vou avisar do clima e das entregas.');
     if (here && n === 'granted') { toast('Localização e avisos ativados ✔'); try { localStorage.setItem('b2-perms-ok', '1'); } catch { /* */ } }
   };
 
