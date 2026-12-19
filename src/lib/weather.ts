@@ -56,5 +56,5 @@ export function deliveryDay(w: Weather): DayVerdict {
   if (rain) return { tone: 'warn', title: 'Chuva mais tarde', text: `${rain.pop}% de chance de chuva por volta das ${hh(rain.t)}. Dá para adiantar as entregas antes.`, rainAt: hh(rain.t) };
   if (w.today.max >= 36) return { tone: 'warn', title: 'Calor forte', text: `Máxima de ${Math.round(w.today.max)}°C. Água no carro, protetor solar e pausas na sombra.` };
   if (w.now.wind >= 45) return { tone: 'warn', title: 'Vento forte', text: 'Cuidado ao abrir portas e com pacotes leves.' };
-  return { tone: 'good', title: 'Bom dia para entregas!', text: `${describe(w.now.code, w.now.isDay)[0]}, ${Math.round(w.now.temp)}°C e sem chuva prevista. Bora rodar! 🚗` };
+  return { tone: 'good', title: 'Bom tempo para entregas!', text: `${describe(w.now.code, w.now.isDay)[0]}, ${Math.round(w.now.temp)}°C e sem chuva prevista. Bora rodar! 🚗` };
 }

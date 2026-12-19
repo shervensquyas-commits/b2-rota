@@ -16,7 +16,7 @@ import { clearRegion, downloadRegion, offlineStatus, type OfflineStatus } from '
 import { askNotif, notifPermission } from '../lib/notify';
 import { downloadText } from './Entregas';
 import { autoFuel } from '../lib/fuelAuto';
-import { isMobile } from '../components/InstallBanner';
+import { isMobile, useInstall } from '../components/InstallBanner';
 
 export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const sub = route.sub;
@@ -41,15 +41,11 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const [members, setMembers] = useState<{ display_name: string }[]>([]);
   const [perm, setPerm] = useState(notifPermission());
   const [out, setOut] = useState(false);
-  const [install, setInstall] = useState<any>(null);
+  const inst = useInstall();
+  const [instHelp, setInstHelp] = useState(false);
   const [tut, setTut] = useState<false | 'curto' | 'longo' | 'boas'>(false);
   const [sounds, setSounds] = useState(() => { try { return localStorage.getItem('b2-sons') !== '0'; } catch { return true; } });
   useEffect(() => { teamMembers().then(setMembers); }, []);
-  useEffect(() => {
-    const f = (e: any) => { e.preventDefault(); setInstall(e); };
-    window.addEventListener('beforeinstallprompt', f);
-    return () => window.removeEventListener('beforeinstallprompt', f);
-  }, []);
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { if (s.mode === 'cloud' && supabase) void supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => {}); }, [s.mode]);
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
@@ -103,11 +99,24 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
           {s.mode === 'local' && cloudReady && <button className="btn lime sm" style={{ marginTop: 10 }} onClick={() => void startUpgrade()}><Icon name="cloud" size={16} /> Criar conta e guardar os dados na nuvem</button>}
         </div>
 
-        {!standalone && isMobile() && (
-          <div className="card row">
-            <span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="download" /></span>
-            <div className="grow"><h3>Instalar o app</h3><p className="small muted">{install ? 'Fica com ícone no ecrã e abre sem o navegador.' : /iphone|ipad/i.test(navigator.userAgent) ? 'No Safari: Partilhar → “Adicionar ao ecrã principal”.' : 'No Chrome: menu ⋮ → “Instalar app”.'}</p></div>
-            {install && <button className="btn lime sm" onClick={async () => { install.prompt(); await install.userChoice; setInstall(null); }}>Instalar</button>}
+        {!inst.installed && (
+          <div className="card col install-card">
+            <div className="row">
+              <span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="download" /></span>
+              <div className="grow"><h3>Instalar o app</h3><p className="small muted">Fica com ícone no ecrã, abre mais rápido e funciona sem internet.</p></div>
+            </div>
+            <button className="btn lime block" onClick={async () => {
+              if (inst.ready) { const ok = await inst.prompt(); toast(ok ? 'A instalar o B2 Rota… 🎉' : 'Pode instalar quando quiser.', ok ? 'ok' : 'info'); }
+              else setInstHelp(true);
+            }}><Icon name="download" size={18} /> Instalar agora</button>
+            {instHelp && (
+              <div className="callout info small" style={{ alignItems: 'flex-start' }}>
+                <Icon name="info" />
+                {inst.ios
+                  ? <p>No iPhone: toque em <b>Partilhar</b> (o quadrado com a seta, em baixo no Safari) e depois em <b>“Adicionar ao ecrã principal”</b>.</p>
+                  : <p>Abra o menu <b>⋮</b> do Chrome (canto de cima) e toque em <b>“Instalar app”</b> ou <b>“Adicionar ao ecrã principal”</b>. Se não aparecer, abra este endereço no Chrome.</p>}
+              </div>
+            )}
           </div>
         )}
 

@@ -80,29 +80,40 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
             <button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button>
           </div>
         )}
-        <FirstSteps data={data} />
-        <PermsCard />
-        <div className="grid g2">
-          <button className="tile purple" style={{ border: 0, textAlign: 'left' }} onClick={() => go('entregas')}>
-            <span className="ic"><Icon name="box" /></span>
-            <span className="v">{done.length}<span style={{ fontSize: '1rem', opacity: .7 }}>/{todays.length}</span></span>
-            <span className="l">Entregas hoje</span>
-          </button>
-          <button className="tile lime" style={{ border: 0, textAlign: 'left' }} onClick={() => go('financeiro')}>
-            <span className="ic"><Icon name="dollar" /></span>
-            <span className="v">{brl(expected)}</span>
-            <span className="l">Ganhos (previsto) · lucro {brl(p.profit)}</span>
-          </button>
+        <div className="today-card rise" style={{ ['--i' as any]: 0 }}>
+          <div className="row" style={{ gap: 16, alignItems: 'center' }}>
+            <div className="today-ring" style={{ ['--p' as any]: todays.length ? done.length / todays.length : 0 }}>
+              <div><b className="num">{done.length}</b><span>de {todays.length}</span></div>
+            </div>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <span className="eyebrow" style={{ color: '#cbb8ff' }}>Hoje</span>
+              <div className="today-money num">{brl(expected)}</div>
+              <span className="small" style={{ color: '#d9ccff' }}>previsto · lucro {brl(p.profit)}{p.failed ? ` · ${p.failed} não entregues` : ''}</span>
+            </div>
+          </div>
+          <div className="today-bar"><i style={{ width: `${todays.length ? (done.length / todays.length) * 100 : 0}%` }} /></div>
+          {todays.length === 0
+            ? <button className="btn lime block" onClick={() => go('entregas/lista')}><Icon name="list" size={18} /> Ler a lista do dia</button>
+            : pending.length
+              ? <button className="btn lime block" onClick={() => go('rotas')}><Icon name="route" size={18} /> {next?.seq != null ? 'Continuar a rota' : 'Montar a rota'} · faltam {pending.length}</button>
+              : <p className="small" style={{ color: '#d9ccff', margin: 0 }}>🎉 Tudo entregue hoje! Não se esqueça de terminar a jornada com o km final.</p>}
         </div>
 
-        <div className="card">
-          <div className="row between" style={{ marginBottom: 8 }}>
-            <h3>Progresso do dia</h3>
-            <b className="num" style={{ color: 'var(--brand)' }}>{todays.length ? Math.round((done.length / todays.length) * 100) : 0}%</b>
-          </div>
-          <Bar pct={todays.length ? done.length / todays.length : 0} />
-          <p className="small muted" style={{ marginTop: 8 }}>{done.length} de {todays.length} entregas{p.failed ? ` · ${p.failed} não entregues` : ''}{data.settings.goals.delDay ? ` · meta ${data.settings.goals.delDay}/dia` : ''}</p>
+        <div className="quick-actions">
+          {([
+            ['entregas/lista', 'list', 'Ler lista'],
+            ['entregas/nova/foto', 'camera', 'Etiqueta'],
+            ['rotas', 'route', 'Rota'],
+            ['financeiro/despesa', 'fuel', 'Despesa'],
+          ] as const).map(([to, ic, l], i) => (
+            <button key={to} className="qa rise" style={{ ['--i' as any]: i + 1 }} onClick={() => go(to)}>
+              <span className="qa-ic"><Icon name={ic} size={22} /></span><span>{l}</span>
+            </button>
+          ))}
         </div>
+
+        <FirstSteps data={data} />
+        <PermsCard />
 
         {/* jornada */}
         <div className="card">
@@ -139,23 +150,15 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               {next.lat != null && <a className="btn line" href={navLinks({ lat: next.lat, lng: next.lng! }, undefined, next).waze} target="_blank" rel="noreferrer">Waze</a>}
             </div>
           </div>
-        ) : todays.length === 0 ? (
-          <Empty title="Ainda sem entregas para hoje" text="Fotografe a etiqueta ou escreva a morada. O app monta a rota mais curta sozinho."
-            action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Ler lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={16} /> Escrever</button></div>} />
-        ) : (
-          <div className="callout good"><Icon name="checkCircle" /><p><b>Tudo entregue hoje!</b> Ótimo trabalho. Não se esqueçam de terminar a jornada com o km final.</p></div>
-        )}
+        ) : null}
 
         </div>
         <div className="col" style={{ gap: 16 }}>
         <div className="shortcuts">
           {[
-            ['rotas', 'route', 'Rotas'], ['entregas', 'box', 'Entregas'], ['financeiro/despesa', 'fuel', 'Despesas'], ['relatorio', 'bars', 'Relatórios'],
-            ['plano', 'calendar', 'Plano'], ['carro', 'car', 'Carro'], ['historico', 'chart', 'Histórico'], ['perfil/metas', 'target', 'Metas'],
+            ['plano', 'calendar', 'Plano'], ['carro', 'car', 'Carro'], ['historico', 'chart', 'Histórico'], ['relatorio', 'bars', 'Relatórios'],
           ].map(([k, i, l]) => <a key={k} className="shortcut" href={'#' + k}><span className="i"><Icon name={i} size={24} /></span>{l}</a>)}
         </div>
-
-        <button className="btn lime lg block" onClick={() => go('plano')}>Planejar nova rota <Icon name="right" className="arrow" /></button>
 
         <button className="card fb-cta" onClick={() => go('perfil/ajuda')}>
           <span className="badge-ic"><Icon name="chat" /></span>

@@ -14,6 +14,24 @@ const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.
 // telemóvel/tablet: ecrã tátil e sem rato. No notebook/computador não aparece.
 export const isMobile = () => /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
 
+// usado também no Perfil: o evento do Chrome chega cedo, por isso fica guardado aqui
+export function useInstall() {
+  const [, force] = useState(0);
+  useEffect(() => { const f = () => force(x => x + 1); subs.add(f); return () => { subs.delete(f); }; }, []);
+  return {
+    installed: isStandalone(),
+    ready: !!deferred,
+    ios: isIOS(),
+    prompt: async () => {
+      if (!deferred) return false;
+      deferred.prompt();
+      const r = await deferred.userChoice.catch(() => null);
+      deferred = null; subs.forEach(f => f());
+      return r?.outcome === 'accepted';
+    },
+  };
+}
+
 export function InstallBanner() {
   const [, force] = useState(0);
   const [hidden, setHidden] = useState(() => { try { return Number(localStorage.getItem('b2-install-later') || 0) > Date.now(); } catch { return false; } });

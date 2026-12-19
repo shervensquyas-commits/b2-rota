@@ -609,3 +609,21 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 
 .fb-cta { display: flex; align-items: center; gap: 12px; width: 100%; cursor: pointer; color: var(--ink); font: inherit; }
 .fb-cta:hover { border-color: var(--brand); }
+
+/* Início: cartão de hoje, ações rápidas e entrada animada */
+.today-card { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: var(--radius, 22px); color: #fff; background: radial-gradient(120% 120% at 0% 0%, #6b21d6 0%, #2a0b6e 55%, #170640 100%); box-shadow: 0 18px 40px -18px rgba(76,29,149,.7); }
+.today-ring { --p: 0; width: 92px; height: 92px; flex: none; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--lime, #b8f02a) calc(var(--p) * 360deg), rgba(255,255,255,.14) 0); transition: background .6s; }
+.today-ring > div { width: 74px; height: 74px; border-radius: 50%; background: #23095c; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.today-ring b { font-family: var(--display); font-size: 1.7rem; }
+.today-ring span { font-size: .72rem; color: #cbb8ff; margin-top: 3px; }
+.today-money { font-family: var(--display); font-size: 1.9rem; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.today-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; }
+.today-bar i { display: block; height: 100%; border-radius: inherit; background: var(--lime, #b8f02a); transition: width .6s; }
+.quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.qa { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; box-shadow: var(--shadow); transition: transform .12s; }
+.qa:active { transform: scale(.96); }
+.qa-ic { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; background: var(--brand-50); color: var(--brand); }
+.rise { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.install-card .btn { justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } .today-ring, .today-bar i { transition: none; } }
