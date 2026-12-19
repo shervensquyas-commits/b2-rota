@@ -38,7 +38,8 @@ async function geoapify(key: string, body: any) {
       label: [x.street || x.name || x.address_line1, x.housenumber].filter(Boolean).join(', ') || x.formatted,
       sub: [x.suburb || x.district, x.city].filter(Boolean).join(' · '),
     }));
-    return json({ hits, via: 'geoapify' });
+    const seen = new Set<string>();
+    return json({ hits: hits.filter((h: any) => { const k = h.label + '|' + h.sub; if (seen.has(k)) return false; seen.add(k); return true; }), via: 'geoapify' });
   }
   if (body.action === 'route') {
     const pts: { lat: number; lng: number }[] = (body.points || []).slice(0, 50);

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import type React from 'react';
+import { Component, type ReactNode, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { flushReports } from './lib/report';
 import { flushFeedback } from './lib/feedback';
@@ -22,9 +23,22 @@ import { Relatorio } from './screens/Relatorio';
 import { startReminderLoop } from './lib/notify';
 import { autoFuel } from './lib/fuelAuto';
 
-const Rotas = lazy(() => import('./screens/Rotas'));
-const Carro = lazy(() => import('./screens/Carro'));
-const Admin = lazy(() => import('./screens/Admin'));
+// Depois de uma atualização, a versão antiga pode pedir ficheiros que já não existem:
+// em vez de ecrã preto, recarrega uma vez para apanhar a versão nova.
+function lazyRetry<P>(load: () => Promise<{ default: React.ComponentType<P> }>) {
+  return lazy(() => load().then(m => { try { sessionStorage.removeItem('b2-chunk-reload'); } catch { /* */ } return m; }).catch(async (e) => {
+    let tried = false; try { tried = sessionStorage.getItem('b2-chunk-reload') === '1'; sessionStorage.setItem('b2-chunk-reload', '1'); } catch { /* */ }
+    if (!tried) {
+      try { for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.update(); } catch { /* */ }
+      location.reload();
+      return new Promise<{ default: React.ComponentType<P> }>(() => {});
+    }
+    throw e;
+  }));
+}
+const Rotas = lazyRetry(() => import('./screens/Rotas'));
+const Carro = lazyRetry(() => import('./screens/Carro'));
+const Admin = lazyRetry(() => import('./screens/Admin'));
 
 const NAV = [
   { k: 'inicio', l: 'Início', i: 'home' },
@@ -165,7 +179,7 @@ function Main() {
       </nav>
       <main className="main">
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
-        <Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense>
+        <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>
       <nav className="bottomnav" aria-label="Menu principal">
         {NAV.map(n => (
@@ -188,4 +202,21 @@ export function syncLabel(s?: SyncState) {
   if (s.status === 'syncing') return 'A sincronizar…';
   if (s.status === 'error') return 'Erro ao sincronizar';
   return s.pending ? `${s.pending} por enviar` : 'Sincronizado';
+}
+
+// Se um ecrã falhar, mostra uma mensagem com botão em vez de ficar tudo preto
+class ScreenGuard extends Component<{ children: ReactNode }, { err: boolean }> {
+  state = { err: false };
+  static getDerivedStateFromError() { return { err: true }; }
+  componentDidCatch(e: unknown) { console.error('Ecrã falhou', e); }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div className="page"><div className="card col" style={{ alignItems: 'center', textAlign: 'center' }}>
+        <h3>Esta parte não abriu</h3>
+        <p className="small muted">Pode ser uma versão nova do app a chegar. Toque para recarregar.</p>
+        <button className="btn lime" onClick={() => location.reload()}>Recarregar</button>
+      </div></div>
+    );
+  }
 }
