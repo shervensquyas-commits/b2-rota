@@ -23,7 +23,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
   let last = '';
   for (const model of [...new Set(models)]) {
    // Gemini 3: pensar o mínimo (resposta rápida); se o modelo não aceitar a opção, repete sem ela
-   for (const think of [{ thinkingLevel: 'minimal' }, undefined] as const) {
+   for (const think of [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, undefined] as const) {
     const withThinking = !!think;
     const b = { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: think } };
     const ctl = new AbortController();
