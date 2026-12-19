@@ -1,4 +1,5 @@
 import { db, type Delivery } from './db';
+import { supabase } from './sync';
 
 // Envia relatórios de rota para o servidor. Se estiver sem internet, guarda e tenta de novo depois.
 export const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string) || '2026.12.19';
@@ -12,7 +13,17 @@ export interface RouteSnapshot {
 
 const device = () => (/android/i.test(navigator.userAgent) ? 'android' : /iphone|ipad/i.test(navigator.userAgent) ? 'ios' : 'web') + ' ' + Math.round(screen.width) + 'px';
 
+const num = (v: any) => (Number.isFinite(+v) ? Math.round(+v * 100) / 100 : null);
 async function post(body: any) {
+  // grava direto na tabela do Supabase; se ainda não existir, fica pelo menos nos registos da Vercel
+  if (supabase) {
+    const { error } = await supabase.from('route_reports').insert({
+      kind: body.kind, app_version: body.v, device: body.device, n_stops: body.n || 0,
+      app_km: num(body.appKm), app_min: num(body.appMin), ext_km: num(body.extKm), ext_min: num(body.extMin),
+      problems: body.problems || [], comment: body.comment || '', payload: body,
+    });
+    if (!error) return;
+  }
   const r = await fetch('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error('report ' + r.status);
 }

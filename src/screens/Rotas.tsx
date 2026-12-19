@@ -638,6 +638,7 @@ function ReportSheet({ open, onClose, snap }: { open: boolean; onClose: () => vo
         ))}
         <textarea id="report-txt" className="input" rows={3} placeholder="Ex.: da parada 7 foi para o outro lado da cidade e voltou para a 9" value={txt} onChange={e => setTxt(e.target.value)} />
         <p className="tiny muted" style={{ margin: 0 }}>Vão as moradas (rua, número, bairro) e as coordenadas. Não vão nomes de clientes, telefones nem fotos.</p>
+        <a className="small" href="#perfil/ajuda" onClick={onClose}>Outro problema ou sugestão sobre o app?</a>
         <button className="btn lime lg block" disabled={busy || (!probs.length && txt.trim().length < 3)} onClick={send}>{busy ? 'A enviar…' : 'Enviar relatório'}</button>
       </div>
     </Sheet>

@@ -10,6 +10,7 @@ import { CARS, FUEL_REGIONS, kmPerLFor } from '../lib/cars';
 import { brl, num, shortDate } from '../lib/format';
 import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
 import { startUpgrade, supabase } from '../lib/sync';
+import { Ajuda } from './Ajuda';
 import { syncLabel } from '../App';
 import { clearRegion, downloadRegion, offlineStatus, type OfflineStatus } from '../lib/mapOffline';
 import { askNotif, notifPermission } from '../lib/notify';
@@ -25,6 +26,7 @@ export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<ty
   if (sub === 'metas') return <Wrap title="Metas"><MetasCfg data={data} /></Wrap>;
   if (sub === 'rota') return <Wrap title="Rota e ponto de partida"><RotaCfg data={data} /></Wrap>;
   if (sub === 'mapa') return <Wrap title="Mapa offline"><MapaCfg /></Wrap>;
+  if (sub === 'ajuda') return <Wrap title="Problemas e sugestões"><Ajuda /></Wrap>;
   if (sub === 'dados') return <Wrap title="Dados e cópia de segurança"><Dados data={data} /></Wrap>;
   return <Overview data={data} sync={sync} />;
 }
@@ -52,6 +54,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   useEffect(() => { if (s.mode === 'cloud' && supabase) void supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => {}); }, [s.mode]);
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
   const items: [string, string, string, string][] = [
+    ['perfil/ajuda', 'chat', 'Problemas e sugestões', 'Reportar um erro, sugerir melhorias ou tirar dúvidas'],
     ['perfil/carro', 'car', 'Carro e combustível', `${data.vehicle?.model || '—'} · ${brl(data.settings.fuelPrice)}/L`],
     ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por entrega · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
     ['perfil/fornecedores', 'tag', 'Fornecedores', `${data.suppliers.length} cadastrados`],

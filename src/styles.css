@@ -558,3 +558,8 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .auth-card.onb { animation: tourIn .3s ease-out; }
 @media (prefers-reduced-motion: reduce) { .auth-card.onb { animation: none; } }
 .first-step.main { background: var(--lime, #b8f02a); color: var(--lime-ink, #1f0b4d); font-weight: 700; padding: 12px 12px; }
+.fb-kind { flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 10px; }
+.fb-kind b { font-size: .95rem; }
+.fb-row { padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.fb-row:last-child { border-bottom: 0; }
+.fb-reply { margin: 6px 0 2px; padding: 8px 10px; border-radius: 10px; background: var(--brand-50); display: flex; gap: 6px; align-items: flex-start; }

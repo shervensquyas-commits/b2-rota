@@ -15,6 +15,57 @@ type Overview = {
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
+type Fb = { id: number; created_at: string; kind: string; area: string; message: string; name: string; email: string; team: string; device: string; app_version: string; image: string | null; status: string; admin_note: string | null };
+const KIND_LABEL: Record<string, string> = { problema: 'Problema', sugestao: 'Sugestão', duvida: 'Dúvida' };
+const ST = [['novo', 'Novo'], ['analise', 'Em análise'], ['resolvido', 'Resolvido'], ['arquivado', 'Arquivado']] as const;
+
+function FeedbackAdmin() {
+  const [list, setList] = useState<Fb[] | null>(null);
+  const [filter, setFilter] = useState<'abertos' | 'todos'>('abertos');
+  const [open, setOpen] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+  const load = async () => { const { data } = await supabase!.rpc('admin_feedback'); setList((data as Fb[]) || []); };
+  useEffect(() => { void load(); }, []);
+  const set = async (f: Fb, status: string) => {
+    const { error } = await supabase!.rpc('admin_set_feedback', { p_id: f.id, p_status: status, p_note: note.trim() || null });
+    if (error) return alertErr(error.message);
+    setOpen(null); setNote(''); void load();
+  };
+  if (!list) return null;
+  const shown = list.filter(f => filter === 'todos' || f.status === 'novo' || f.status === 'analise');
+  const counts = { novo: list.filter(f => f.status === 'novo').length, analise: list.filter(f => f.status === 'analise').length };
+  return (
+    <div className="card">
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <h3>Problemas e sugestões <span className="chip lime">{counts.novo} novos</span> {counts.analise > 0 && <span className="chip purple">{counts.analise} em análise</span>}</h3>
+        <div className="row" style={{ gap: 6 }}>
+          <button className={'btn sm ' + (filter === 'abertos' ? 'purple' : 'ghost')} onClick={() => setFilter('abertos')}>Abertos</button>
+          <button className={'btn sm ' + (filter === 'todos' ? 'purple' : 'ghost')} onClick={() => setFilter('todos')}>Todos</button>
+        </div>
+      </div>
+      {!shown.length && <p className="small muted">Nada por tratar.</p>}
+      {shown.map(f => (
+        <div key={f.id} className="fb-row">
+          <div className="row between wrap" style={{ gap: 6 }}>
+            <span className="small"><span className={'chip ' + (f.kind === 'problema' ? 'gray' : 'purple')}>{KIND_LABEL[f.kind]}</span> <b>{f.area}</b> · {f.name || '—'} ({f.email || 'sem e-mail'}){f.team ? ` · ${f.team}` : ''}</span>
+            <span className="tiny muted">{when(f.created_at)} · {f.device} · v{f.app_version} · {ST.find(x => x[0] === f.status)?.[1]}</span>
+          </div>
+          <p className="small" style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>{f.message}</p>
+          {f.image && <a href={f.image} target="_blank" rel="noreferrer"><img src={f.image} alt="Print enviado" style={{ maxHeight: 160, borderRadius: 8, border: '1px solid var(--line)' }} /></a>}
+          {f.admin_note && <p className="small fb-reply"><Icon name="bot" size={14} /> {f.admin_note}</p>}
+          {open === f.id ? (
+            <div className="col" style={{ gap: 6, marginTop: 6 }}>
+              <textarea className="input" rows={2} placeholder="Resposta para a pessoa (aparece no app dela)" value={note} onChange={e => setNote(e.target.value)} />
+              <div className="row wrap" style={{ gap: 6 }}>{ST.map(([k, l]) => <button key={k} className={'btn sm ' + (k === 'resolvido' ? 'lime' : 'soft')} onClick={() => set(f, k)}>{l}</button>)}<button className="btn ghost sm" onClick={() => setOpen(null)}>Cancelar</button></div>
+            </div>
+          ) : <button className="btn ghost sm" onClick={() => { setOpen(f.id); setNote(f.admin_note || ''); }}>Responder / mudar estado</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+let alertErr = (_m: string) => {};
+
 export default function Admin() {
   const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState('');
@@ -26,6 +77,7 @@ export default function Admin() {
     else setO(data as Overview);
   };
   useEffect(() => { void load(); }, []);
+  alertErr = setErr;
   void brl;
   return (
     <>
@@ -35,6 +87,7 @@ export default function Admin() {
         {!o && !err && <p className="muted">A carregar…</p>}
         {o && (
           <>
+            <FeedbackAdmin />
             <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
               {([['Contas', o.users, `+${o.users_7d} nos últimos 7 dias`], ['Ativas (7 dias)', o.active_7d, 'enviaram dados'], ['Equipes', o.teams, ''], ['Entregas (7 dias)', o.deliveries_7d, `${o.delivered_7d} feitas`]] as const).map(([l, v, h]) => (
                 <div key={l} className="card"><p className="eyebrow">{l}</p><b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.6rem' }}>{v}</b>{h && <p className="small muted">{h}</p>}</div>

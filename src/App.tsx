@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { flushReports } from './lib/report';
+import { flushFeedback } from './lib/feedback';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
 import { cloudReady, cloudSession, initSync, migrateLocalTo, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
@@ -113,8 +114,8 @@ function Main() {
   const dataRef = useRef(data); dataRef.current = data;
   const missingCount = data.deliveries.filter(d => d.status === 'pendente' && d.lat == null && d.street).length;
   useEffect(() => { if (data.ready && missingCount) void geocodeMissing(() => dataRef.current.deliveries); }, [data.ready, missingCount]);
-  useEffect(() => { void flushReports(); }, []);
-  useEffect(() => { const on = () => { void geocodeMissing(() => dataRef.current.deliveries); void flushReports(); }; addEventListener('online', on); return () => removeEventListener('online', on); }, []);
+  useEffect(() => { void flushReports(); void flushFeedback(); }, []);
+  useEffect(() => { const on = () => { void geocodeMissing(() => dataRef.current.deliveries); void flushReports(); void flushFeedback(); }; addEventListener('online', on); return () => removeEventListener('online', on); }, []);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
   if (!data.ready) return <Splash text="A abrir os seus dados…" />;
