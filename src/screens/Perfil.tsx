@@ -39,7 +39,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const [perm, setPerm] = useState(notifPermission());
   const [out, setOut] = useState(false);
   const [install, setInstall] = useState<any>(null);
-  const [tut, setTut] = useState<false | 'curto' | 'longo'>(false);
+  const [tut, setTut] = useState<false | 'curto' | 'longo' | 'boas'>(false);
   const [sounds, setSounds] = useState(() => { try { return localStorage.getItem('b2-sons') !== '0'; } catch { return true; } });
   useEffect(() => { teamMembers().then(setMembers); }, []);
   useEffect(() => {
@@ -126,6 +126,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
           <div className="row between"><span><b>Sons e voz</b><br /><span className="small muted">Som do mascote e resumo do dia falado</span></span><Toggle checked={sounds} onChange={v => { setSounds(v); try { localStorage.setItem('b2-sons', v ? '1' : '0'); localStorage.setItem('b2-voz', v ? '1' : '0'); } catch { /* */ } }} /></div>
           {data.profiles.some(p => p.name.toLowerCase() === s.name.toLowerCase() && p.photo) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await save<Profile>({ id: `profile:${s.teamId}:${s.name.toLowerCase()}`, kind: 'profile', name: s.name, photo: '' } as any); toast('Voltou à foto padrão', 'info'); }}>Voltar à foto padrão</button>}
           <div className="row wrap">
+            <button className="btn soft sm" onClick={() => setTut('boas')}><Icon name="play" size={16} /> Boas-vindas do B2-Bot</button>
             <button className="btn soft sm" onClick={() => setTut('curto')}><Icon name="play" size={16} /> Tutorial rápido</button>
             <button className="btn soft sm" onClick={() => setTut('longo')}><Icon name="play" size={16} /> Tutorial completo</button>
             <button className="btn ghost sm" onClick={async () => { await db.meta.delete('welcome:' + s.name); location.reload(); }}>Ver de novo a apresentação do B2-Bot</button>
@@ -136,7 +137,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
         <p className="tiny muted" style={{ textAlign: 'center' }}>B2 Rota · feito em Três Lagoas/MS</p>
       </div>
       <Sheet open={!!tut} onClose={() => setTut(false)} title="Como usar o B2 Rota" wide>
-        <video key={String(tut)} src={tut === 'longo' ? '/media/tutorial-longo-b2-rota.mp4' : '/media/tutorial-b2-rota.mp4'} controls autoPlay playsInline preload="metadata" style={{ width: '100%', borderRadius: 16, background: '#000', maxHeight: '70dvh' }} />
+        <video key={String(tut)} src={tut === 'longo' ? '/media/tutorial-longo-b2-rota.mp4' : tut === 'boas' ? '/media/welcome-geral.mp4' : '/media/tutorial-b2-rota.mp4'} controls autoPlay playsInline preload="metadata" style={{ width: '100%', borderRadius: 16, background: '#000', maxHeight: '70dvh' }} />
       </Sheet>
       <Confirm open={out} onClose={() => setOut(false)} title="Sair da conta?" text={s.mode === 'local' ? 'Os dados continuam guardados neste aparelho.' : `Os dados ficam guardados na nuvem.${(sync?.pending || 0) > 0 ? ` Atenção: ${sync!.pending} alteração(ões) ainda por enviar.` : ''}`} ok="Sair" danger onOk={async () => { await signOut(); }} />
     </>
