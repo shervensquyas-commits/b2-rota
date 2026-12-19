@@ -132,12 +132,24 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
           </div>
           <div className="row between"><span><b>Sons e voz</b><br /><span className="small muted">Som do mascote e resumo do dia falado</span></span><Toggle checked={sounds} onChange={v => { setSounds(v); try { localStorage.setItem('b2-sons', v ? '1' : '0'); localStorage.setItem('b2-voz', v ? '1' : '0'); } catch { /* */ } }} /></div>
           {data.profiles.some(p => p.name.toLowerCase() === s.name.toLowerCase() && p.photo) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await save<Profile>({ id: `profile:${s.teamId}:${s.name.toLowerCase()}`, kind: 'profile', name: s.name, photo: '' } as any); toast('Voltou à foto padrão', 'info'); }}>Voltar à foto padrão</button>}
-          <div className="row wrap">
-            <button className="btn soft sm" onClick={() => setTut('boas')}><Icon name="play" size={16} /> Boas-vindas do B2-Bot</button>
-            <button className="btn soft sm" onClick={() => setTut('curto')}><Icon name="play" size={16} /> Tutorial rápido</button>
-            <button className="btn soft sm" onClick={() => setTut('longo')}><Icon name="play" size={16} /> Tutorial completo</button>
-            <button className="btn ghost sm" onClick={async () => { await db.meta.delete('welcome:' + s.name); location.reload(); }}>Ver de novo a apresentação do B2-Bot</button>
-          </div>
+
+        </div>
+
+        <div className="card col" style={{ gap: 4 }}>
+          <h3>Vídeos de ajuda</h3>
+          <p className="small muted" style={{ marginTop: -2 }}>Veja como tirar o máximo do app.</p>
+          {([
+            ['boas', 'Boas-vindas do B2-Bot', 'O que o app faz por si', '10 s'],
+            ['curto', 'Tutorial rápido', 'Da lista do dia à rota pronta', '1 min'],
+            ['longo', 'Tutorial completo', 'Todas as funções, passo a passo', '2 min 30'],
+          ] as const).map(([k, t, d, len]) => (
+            <button key={k} className="video-row" onClick={() => setTut(k)}>
+              <span className="video-thumb"><Icon name="play" size={18} /></span>
+              <span className="grow" style={{ textAlign: 'left', minWidth: 0 }}><b>{t}</b><br /><span className="small muted">{d}</span></span>
+              <span className="chip gray">{len}</span>
+            </button>
+          ))}
+          {/^(b[aá]r|bea)/i.test(s.name.trim()) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await db.meta.delete('welcome:' + s.name); location.reload(); }}>Ver de novo o meu vídeo de boas-vindas</button>}
         </div>
 
         <button className="btn danger" onClick={() => setOut(true)}><Icon name="logout" size={18} /> Sair</button>

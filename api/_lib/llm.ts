@@ -4,8 +4,11 @@ type Part = { type: 'text'; text: string } | { type: 'image'; mime: string; data
 export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
 
 // Google Gemini (plano grátis do AI Studio): basta GEMINI_API_KEY nas variáveis da Vercel.
-async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false): Promise<string> {
-  const models = [process.env.GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-flash-latest'].filter(Boolean) as string[];
+async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false, fast = false): Promise<string> {
+  // conversa (fast): o modelo mais leve primeiro, responde em 1–2 s; leitura de listas: o flash normal
+  const models = (fast
+    ? ['gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-flash']
+    : [process.env.GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite']).filter(Boolean) as string[];
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
@@ -18,22 +21,30 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
   };
   let last = '';
   for (const model of [...new Set(models)]) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
-    });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), fast ? 9000 : 120000);
+    let r: Response;
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctl.signal,
+      });
+    } catch (e: any) { clearTimeout(timer); last = `gemini ${model} timeout`; console.log('LLM', last); continue; }
+    clearTimeout(timer);
     if (r.ok) {
       const j: any = await r.json();
       return (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
     }
-    last = 'gemini ' + r.status + ' ' + (await r.text()).slice(0, 200);
-    if (r.status !== 404 && r.status !== 400) break; // só tenta outro modelo se este não existir
+    last = `gemini ${model} ${r.status} ` + (await r.text()).slice(0, 200);
+    console.log('LLM', last);
+    // modelo inexistente, sem quota (429) ou sobrecarregado (5xx): tenta o seguinte
+    if (![400, 404, 429, 500, 503].includes(r.status)) break;
   }
   throw new Error(last);
 }
 
-export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request, jsonOut = false): Promise<string> {
+export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request, jsonOut = false, fast = false): Promise<string> {
   const geminiKey = process.env.GEMINI_API_KEY;
-  if (geminiKey) return gemini(geminiKey, system, messages, maxTokens, jsonOut);
+  if (geminiKey) return gemini(geminiKey, system, messages, maxTokens, jsonOut, fast);
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {

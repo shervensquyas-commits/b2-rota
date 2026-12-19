@@ -75,11 +75,11 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
         <button className="btn lime sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={18} /> Nova</button>
       </>} />
       <div className="page">
-        <div className="hscroll">
+        <div className="hscroll noscroll">
           {days.map(d => <button key={d} className={'chip ' + (d === day ? 'lime' : 'gray')} style={{ padding: '10px 14px', border: 0, fontSize: '.85rem' }} onClick={() => setDay(d)}>{dayLabel(d)} · {data.deliveries.filter(x => x.date === d).length}</button>)}
           <label className="chip gray" style={{ padding: '6px 10px' }}><Icon name="calendar" size={14} /><input type="date" value={day} onChange={e => e.target.value && setDay(e.target.value)} style={{ border: 0, background: 'transparent', font: 'inherit', width: 120 }} aria-label="Escolher dia" /></label>
         </div>
-        <div className="input-wrap"><Icon name="search" size={18} /><input className="input" placeholder="Buscar nome, rua, rastreio… (todas as datas)" value={q} onChange={e => setQ(e.target.value)} /></div>
+        <div className="input-wrap"><Icon name="search" size={18} /><input className="input" placeholder="Buscar nome, rua ou rastreio" value={q} onChange={e => setQ(e.target.value)} /></div>
         {toReturn.length > 0 && (
           <button className="callout warn returns" onClick={() => setRets(true)}>
             <Icon name="undo" />
@@ -87,8 +87,8 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
             <Icon name="right" size={18} />
           </button>
         )}
-        <div className="seg">
-          {(['todas', 'pendente', 'entregue', 'falhou'] as const).map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{{ todas: 'Todas', pendente: 'Pendentes', entregue: 'Feitas', falhou: 'Falharam' }[k]} {counts[k]}</button>)}
+        <div className="seg dl-filter">
+          {(['todas', 'pendente', 'entregue', 'falhou'] as const).map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{{ todas: 'Todas', pendente: 'Faltam', entregue: 'Feitas', falhou: 'Falharam' }[k]}<span className="cnt">{counts[k]}</span></button>)}
         </div>
 
         {list.length === 0 ? (
@@ -99,25 +99,25 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
           <div className="card pad0">
             <div className="list">
               {list.map((d, i) => (
-                <div key={d.id} className="li" style={{ cursor: 'pointer' }} onClick={() => go('entregas/ver/' + d.id)}>
+                <div key={d.id} className={'dl-item' + (d.status !== 'pendente' ? ' is-done' : '')} onClick={() => go('entregas/ver/' + d.id)}>
                   <span className={'seqn ' + (d.status === 'entregue' ? 'done' : d.status === 'falhou' ? 'fail' : '')}>{d.status === 'entregue' ? <Icon name="check" size={16} /> : d.seq != null ? d.seq + 1 : i + 1}</span>
-                  <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
-                    <span className="t">{addrLine(d) || 'Sem morada'}</span>
-                    <span className="s">{[d.district, d.customer, q ? shortDate(d.date) : ''].filter(Boolean).join(' · ')}</span>
-                    <div className="row wrap" style={{ gap: 6, marginTop: 2 }}>
+                  <div className="dl-main">
+                    <div className="dl-top">
+                      <span className="dl-addr">{addrLine(d) || 'Sem morada'}</span>
+                      <b className="num dl-pay">{brl(payFor(d, data))}</b>
+                    </div>
+                    <span className="dl-sub">{[d.district, d.customer, q ? shortDate(d.date) : ''].filter(Boolean).join(' · ')}</span>
+                    <div className="dl-tags">
                       <StatusChip d={d} />
                       {sup(d.supplierId) && <span className="chip gray">{sup(d.supplierId)!.name}</span>}
                       {d.lat == null && <span className="chip warn">sem mapa</span>}
                       {d.lat != null && (d.geo === 'rua' || d.geo === 'cep') && <span className="chip gray" title="Ponto no meio da rua: confira no mapa">local aprox.</span>}
                       {d.lat != null && d.geo === 'interp' && <span className="chip gray" title="Posição calculada pelo número da casa">pelo nº</span>}
                     </div>
-                  </div>
-                  <div className="r col" style={{ gap: 6, alignItems: 'flex-end' }}>
-                    <b className="num small">{brl(payFor(d, data))}</b>
                     {d.status === 'pendente' && (
-                      <div className="row" style={{ gap: 6 }} onClick={e => e.stopPropagation()}>
-                        <button className="iconbtn" style={{ width: 38, height: 38 }} aria-label="Não entregue" onClick={() => setFail(d)}><Icon name="x" size={18} /></button>
-                        <button className="iconbtn" style={{ width: 38, height: 38, background: 'var(--lime)', color: 'var(--lime-ink)', borderColor: 'transparent' }} aria-label="Entregue" onClick={() => setDeliver(d)}><Icon name="check" size={18} /></button>
+                      <div className="dl-actions" onClick={e => e.stopPropagation()}>
+                        <button className="btn line sm" aria-label="Não entregue" onClick={() => setFail(d)}><Icon name="x" size={16} /> Não entregue</button>
+                        <button className="btn lime sm" aria-label="Entregue" onClick={() => setDeliver(d)}><Icon name="check" size={16} /> Entregue</button>
                       </div>
                     )}
                   </div>
