@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Icon } from '../components/Icon';
 
 // Página que abre quando a pessoa toca no link do e-mail de confirmação.
@@ -5,6 +6,8 @@ import { Icon } from '../components/Icon';
 export default function Confirmado({ error }: { error?: string }) {
   const expired = !!error;
   const open = () => { history.replaceState(null, '', '/'); location.reload(); };
+  // confirmado: a sessão já vem no link, por isso entra logo no app
+  useEffect(() => { if (!expired) { const t = setTimeout(open, 1800); return () => clearTimeout(t); } }, []);
   return (
     <div className="auth">
       <div className="auth-card" style={{ maxWidth: 440, textAlign: 'center', alignItems: 'center' }}>
@@ -20,11 +23,11 @@ export default function Confirmado({ error }: { error?: string }) {
         ) : (
           <>
             <h1 style={{ fontSize: '1.4rem' }}>E-mail confirmado!</h1>
-            <p className="muted">A sua conta está pronta. Pode fechar esta página e voltar ao app B2 Rota. Entre com o seu e-mail e senha.</p>
+            <p className="muted">A sua conta está pronta. A entrar no app…</p>
           </>
         )}
-        <button className="btn lime lg block" onClick={open}>Abrir o B2 Rota <Icon name="right" size={18} /></button>
-        <p className="small muted">Se tem o app instalado no telemóvel, basta fechar esta página e abri-lo.</p>
+        <button className="btn lime lg block" onClick={open}>{expired ? 'Abrir o B2 Rota' : 'Entrar agora'} <Icon name="right" size={18} /></button>
+        {!expired && <p className="small muted">Se usa o app instalado no telemóvel, pode também fechar esta página e abri-lo.</p>}
       </div>
     </div>
   );
