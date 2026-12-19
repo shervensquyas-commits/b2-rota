@@ -6,9 +6,10 @@ export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
 // Google Gemini (plano grátis do AI Studio): basta GEMINI_API_KEY nas variáveis da Vercel.
 async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false, fast = false): Promise<string> {
   // conversa (fast): o modelo mais leve primeiro, responde em 1–2 s; leitura de listas: o flash normal
+  // os nomes "-latest" acompanham as versões novas do Google (os antigos foram desligados)
   const models = (fast
-    ? ['gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-flash']
-    : [process.env.GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite']).filter(Boolean) as string[];
+    ? ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash', 'gemini-flash-latest']
+    : [process.env.GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-flash-lite-latest']).filter(Boolean) as string[];
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: messages.map(m => ({
@@ -21,23 +22,28 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
   };
   let last = '';
   for (const model of [...new Set(models)]) {
+   for (const withThinking of [true, false]) {
+    const b = withThinking ? body : { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: undefined } };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), fast ? 9000 : 120000);
     let r: Response;
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctl.signal,
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(b), signal: ctl.signal,
       });
-    } catch (e: any) { clearTimeout(timer); last = `gemini ${model} timeout`; console.log('LLM', last); continue; }
+    } catch (e: any) { clearTimeout(timer); last = `gemini ${model} timeout`; console.log('LLM', last); break; }
     clearTimeout(timer);
     if (r.ok) {
       const j: any = await r.json();
       return (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
     }
-    last = `gemini ${model} ${r.status} ` + (await r.text()).slice(0, 200);
+    const errText = (await r.text()).slice(0, 300);
+    last = `gemini ${model} ${r.status} ` + errText;
     console.log('LLM', last);
-    // modelo inexistente, sem quota (429) ou sobrecarregado (5xx): tenta o seguinte
-    if (![400, 404, 429, 500, 503].includes(r.status)) break;
+    if (withThinking && r.status === 400 && /thinking/i.test(errText)) continue; // este modelo não aceita a opção: repete sem ela
+    break;
+   }
+   if (/ (200|401|403) /.test(last)) break;
   }
   throw new Error(last);
 }

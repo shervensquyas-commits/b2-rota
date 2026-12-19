@@ -13,12 +13,13 @@ export async function POST(req: Request) {
     const text = await complete(SYSTEM, [{ role: 'user', content: [
       { type: 'image', mime: /^image\/(jpeg|png|webp)$/.test(mime) ? mime : 'image/jpeg', data: image },
       { type: 'text', text: 'Extraia os dados do destinatário desta etiqueta.' },
-    ] }], 600, req);
+    ] }], 600, req, true, true);
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return json({ error: 'sem dados' }, 422);
     return json(JSON.parse(m[0]));
   } catch (e: any) {
     const msg = String(e?.message || e);
+    console.log('LABEL_ERR', msg.slice(0, 300));
     return json({ error: msg.includes('no_ai_credentials') ? 'IA não configurada' : 'falha ao ler' }, msg.includes('no_ai_credentials') ? 503 : 500);
   }
 }

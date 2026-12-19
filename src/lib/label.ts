@@ -21,7 +21,10 @@ export async function readLabel(img: Blob, onStage?: (s: string) => void): Promi
     try {
       onStage?.('A ler a etiqueta com IA…');
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
-      const r = await fetch('/api/label', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: await blobToBase64(img), mime: img.type || 'image/jpeg' }) });
+      // foto menor = envio e leitura muito mais rápidos (o texto da etiqueta continua legível)
+      let small: Blob = img;
+      try { const { compressImage } = await import('../components/ui'); small = await compressImage(img, 1600, 0.82); } catch { /* usa a original */ }
+      const r = await fetch('/api/label', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: await blobToBase64(small), mime: small.type || 'image/jpeg' }) });
       clearTimeout(t);
       if (r.ok) {
         const j = await r.json();
