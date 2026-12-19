@@ -66,6 +66,26 @@ function FeedbackAdmin() {
 }
 let alertErr = (_m: string) => {};
 
+type ErrRow = { id: number; created_at: string; where_: string; message: string; detail: string; email: string; name: string; ua: string };
+function ErrorsAdmin() {
+  const [list, setList] = useState<ErrRow[] | null>(null);
+  useEffect(() => { supabase!.rpc('admin_errors').then(({ data }) => setList((data as ErrRow[]) || []), () => setList([])); }, []);
+  if (!list) return null;
+  return (
+    <div className="card">
+      <h3>Erros nos telemóveis <span className="chip gray">{list.length}</span></h3>
+      <p className="small muted">Erros de sincronização e de fotos que o app encontrou, com quem e quando.</p>
+      {!list.length && <p className="small muted">Nenhum erro registado.</p>}
+      {list.slice(0, 30).map(e => (
+        <div key={e.id} className="fb-row">
+          <div className="row between wrap" style={{ gap: 6 }}><b className="small">{e.where_} · {e.name || '—'} ({e.email || 'sem e-mail'})</b><span className="tiny muted">{when(e.created_at)}</span></div>
+          <p className="small" style={{ margin: '4px 0 0', fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>{e.message}{e.detail ? ` — ${e.detail}` : ''}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Admin() {
   // só a conta de administrador vê esta página; qualquer outra volta ao Início
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -100,6 +120,7 @@ function AdminPanel() {
         {o && (
           <>
             <FeedbackAdmin />
+            <ErrorsAdmin />
             <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
               {([['Contas', o.users, `+${o.users_7d} nos últimos 7 dias`], ['Ativas (7 dias)', o.active_7d, 'enviaram dados'], ['Equipes', o.teams, ''], ['Entregas (7 dias)', o.deliveries_7d, `${o.delivered_7d} feitas`]] as const).map(([l, v, h]) => (
                 <div key={l} className="card"><p className="eyebrow">{l}</p><b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.6rem' }}>{v}</b>{h && <p className="small muted">{h}</p>}</div>

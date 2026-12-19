@@ -135,7 +135,11 @@ function Main() {
   useEffect(() => {
     setIsAdmin(false);
     if (session.mode !== 'cloud' || !supabase) return;
-    supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => setIsAdmin(false));
+    supabase.rpc('is_app_admin').then(({ data }) => {
+      const yes = data === true; setIsAdmin(yes);
+      // o administrador abre direto no painel (uma vez por abertura do app)
+      if (yes && (!location.hash || location.hash === '#inicio')) { try { if (!sessionStorage.getItem('b2-admin-landed')) { sessionStorage.setItem('b2-admin-landed', '1'); go('admin'); } } catch { go('admin'); } }
+    }, () => setIsAdmin(false));
   }, [session.userId]);
   const online = useOnline();
   const firstNet = useRef(true);
@@ -179,6 +183,7 @@ function Main() {
         {NAV.map(n => <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''}><Icon name={n.i} size={20} /> {n.l}</a>)}
         <div className="sep" />
         {SIDE_EXTRA.map(n => <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''}><Icon name={n.i} size={20} /> <span>{n.l}</span></a>)}
+        {isAdmin && <a href="#admin" className={screen === 'admin' ? 'on' : ''}><Icon name="bars" size={20} /> <span>Administrador</span></a>}
         <div className="foot">
           <img src={avatarFor(session.name)} alt="" />
           <div className="col" style={{ gap: 0 }}><b style={{ color: '#fff' }}>{session.name}</b><span className="tiny" style={{ color: '#bfaef0' }}>{syncLabel(sync)}</span></div>

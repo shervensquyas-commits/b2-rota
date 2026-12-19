@@ -5,7 +5,7 @@ import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/sto
 import { save, patch, getSession, type Shift } from '../lib/db';
 import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween, dayLabel, shortDate } from '../lib/format';
 import { goalForecast, hasHistory, payFor, periodMonth, periodToday, periodWeek, shiftMinutes } from '../lib/calc';
-import { cloudReady, startUpgrade, type SyncState } from '../lib/sync';
+import { cloudReady, startUpgrade, syncNow, type SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
 import { autoPlan, nextPayment } from '../lib/forecast';
@@ -64,7 +64,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           </div>
           <HeroInfo data={data} />
           <div className="row wrap">
-            <span className="offline-pill"><Icon name={online ? (sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo guardado'}</span>
+            <button className="offline-pill" style={{ border: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { void syncNow(); if (sync?.status === 'error') toast('A tentar de novo… Detalhe: ' + (sync.error || 'sem detalhe'), 'info'); }}><Icon name={online ? (sync?.status === 'error' ? 'alert' : sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo guardado'}</button>
             {shiftState === 'active' && <span className="offline-pill" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="clock" size={14} /> Em jornada · {dur(shiftMinutes(shift!))}</span>}
           </div>
         </div>

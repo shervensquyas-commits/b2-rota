@@ -113,9 +113,9 @@ export async function syncNow() {
   running = true;
   emit({ status: 'syncing', error: undefined });
   try {
-    await push(s);
-    await uploadBlobs(s);
-    await pull(s);
+    await step('enviar', () => push(s));
+    try { await uploadBlobs(s); } catch (e) { void reportError('fotos', e); } // fotos nunca travam o resto
+    await step('receber', () => pull(s));
     emit({ status: 'idle', last: new Date().toISOString() });
   } catch (e: any) {
     emit({ status: navigator.onLine ? 'error' : 'offline', error: String(e?.message || e) });
@@ -125,7 +125,36 @@ export async function syncNow() {
   }
 }
 
+async function step(name: string, fn: () => Promise<void>) {
+  try { await fn(); } catch (e) { void reportError(name, e); throw e; }
+}
+
+// Guarda o erro no servidor (no máximo 1 vez por hora por tipo) para o administrador ver e corrigir
+export async function reportError(where: string, e: unknown) {
+  try {
+    const any = e as any;
+    const msg = String(any?.message || any?.error_description || e).slice(0, 500);
+    const detail = [any?.code, any?.details, any?.hint].filter(Boolean).join(' | ').slice(0, 500);
+    const key = 'err:' + where + ':' + msg.slice(0, 60);
+    const last = (await db.meta.get(key))?.value || 0;
+    if (Date.now() - last < 3600_000 || !supabase) return;
+    await db.meta.put({ key, value: Date.now() });
+    const s = getSession();
+    await supabase.from('client_errors').insert({ where_: where, message: msg, detail, email: s?.email || '', name: s?.name || '', team_id: s?.teamId || '', ua: navigator.userAgent.slice(0, 160) });
+  } catch { /* sem rede ou tabela */ }
+}
+
+// quem criou cada registo tem de ser uma conta real da equipe (registos feitos "só neste aparelho" não têm)
+let memberIds: { team: string; ids: Set<string> } | null = null;
+async function teamMemberIds(s: Session) {
+  if (memberIds?.team === s.teamId) return memberIds.ids;
+  const { data } = await supabase!.from('team_members').select('user_id').eq('team_id', s.teamId);
+  memberIds = { team: s.teamId, ids: new Set((data || []).map((x: any) => x.user_id)) };
+  return memberIds.ids;
+}
+
 async function push(s: Session) {
+  const members = await teamMemberIds(s);
   for (;;) {
     const box = await db.outbox.orderBy('at').limit(200).toArray();
     if (!box.length) return;
@@ -137,11 +166,21 @@ async function push(s: Session) {
     if (!recs.length) continue;
     const rows = recs.map(r => {
       const { id, kind, team_id, updated_at, deleted, created_by, ...data } = r as any;
-      return { id, kind, team_id: s.teamId, updated_at, deleted: !!deleted, data, created_by: created_by && /^[0-9a-f-]{36}$/.test(created_by) ? created_by : s.userId };
+      return { id, kind, team_id: s.teamId, updated_at, deleted: !!deleted, data, created_by: created_by && members.has(created_by) ? created_by : s.userId };
     });
     if (rows.length) {
       const { error } = await supabase!.from('records').upsert(rows, { onConflict: 'id' });
-      if (error) throw error;
+      if (error) {
+        // um registo com problema não pode travar todos: envia um a um e põe de parte os que falham
+        if (/fetch|network|Failed to/i.test(error.message)) throw error;
+        void reportError('enviar-lote', error);
+        let bad = 0;
+        for (const row of rows) {
+          const { error: e1 } = await supabase!.from('records').upsert([row], { onConflict: 'id' });
+          if (e1) { bad++; void reportError('registo ' + row.kind, e1); await db.meta.put({ key: 'sync-bad:' + row.id, value: { at: Date.now(), msg: e1.message } }); }
+        }
+        if (bad === rows.length) throw error;
+      }
     }
     // só remove do outbox o que não mudou durante o envio
     await db.transaction('rw', db.outbox, async () => {
@@ -185,12 +224,14 @@ async function pull(s: Session) {
 async function uploadBlobs(s: Session) {
   const rows = await db.blobs.where('uploaded').equals(0 as any).toArray().catch(() => []);
   const pending = rows.length ? rows : (await db.blobs.toArray()).filter(b => !b.uploaded);
+  let firstErr: unknown = null;
   for (const b of pending) {
     const path = `${s.teamId}/${b.id}.jpg`;
     const { error } = await supabase!.storage.from('provas').upload(path, b.blob, { upsert: true, contentType: 'image/jpeg' });
-    if (error && !/exists/i.test(error.message)) throw error;
+    if (error && !/exists/i.test(error.message)) { firstErr = firstErr || error; continue; }
     await db.blobs.update(b.id, { uploaded: true });
   }
+  if (firstErr) throw firstErr;
 }
 
 export async function proofUrl(id: string): Promise<string | null> {
