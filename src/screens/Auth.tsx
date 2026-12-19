@@ -209,19 +209,27 @@ export function Welcome({ name, onClose }: { name: string; onClose: () => void }
   const n = name.trim().toLowerCase();
   if (/^bea/.test(n)) return <WelcomeVideo src="/media/welcome-beatriz.mp4" name={name} onClose={onClose} />;
   if (/^b[aá]r/.test(n)) return <WelcomeVideo src="/media/welcome-barbara.mp4" name={name} onClose={onClose} />;
+  return <WelcomeGeneric name={name} onClose={onClose} />;
+}
+
+// Outras pessoas: primeiro o vídeo geral do B2-Bot (com o nome delas no título), depois os slides.
+function WelcomeGeneric({ name, onClose }: { name: string; onClose: () => void }) {
+  const [step, setStep] = useState<'video' | 'tour'>('video');
+  if (step === 'video') return <WelcomeVideo src="/media/welcome-geral.mp4" name={name} onClose={() => setStep('tour')} onSkip={onClose} />;
   return <WelcomeTour name={name} onClose={onClose} />;
 }
 
-function WelcomeVideo({ src, name, onClose }: { src: string; name: string; onClose: () => void }) {
+function WelcomeVideo({ src, name, onClose, onSkip }: { src: string; name: string; onClose: () => void; onSkip?: () => void }) {
   const [blocked, setBlocked] = useState(false);
+  const first = (name.trim().split(/\s+/)[0] || '').replace(/^./, c => c.toUpperCase());
   return (
     <div className="welcome" role="dialog" aria-label="Boas-vindas">
-      <h1 style={{ color: '#fff', textAlign: 'center' }}>O B2-Bot tem um recado para si, {name} 💜</h1>
-      <video src={src} autoPlay playsInline controls={blocked} onEnded={() => setTimeout(onClose, 1200)}
+      <h1 style={{ color: '#fff', textAlign: 'center' }}>O B2-Bot tem um recado para si, {first} 💜</h1>
+      <video src={src} autoPlay playsInline controls={blocked} onEnded={() => setTimeout(onClose, 1200)} onError={onClose}
         ref={v => { if (v) v.play().catch(() => setBlocked(true)); }} />
       <div className="row">
         {blocked && <button className="btn lime" onClick={e => { const v = (e.currentTarget.parentElement?.previousElementSibling as HTMLVideoElement); v?.play(); setBlocked(false); }}><Icon name="play" size={18} /> Ver vídeo</button>}
-        <button className="btn line" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.3)' }} onClick={onClose}>{blocked ? 'Pular' : 'Pular apresentação'}</button>
+        <button className="btn line" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.3)' }} onClick={onSkip || onClose}>{blocked ? 'Pular' : 'Pular apresentação'}</button>
       </div>
     </div>
   );
