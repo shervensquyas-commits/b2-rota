@@ -50,6 +50,17 @@ export default function App() {
     initSync();
     (async () => {
       let s = await loadSession();
+      // veio do link de confirmação (ou entrou noutra aba): já há sessão na nuvem, entra direto
+      if (!s && cloudReady && navigator.onLine) {
+        try {
+          const fresh = await cloudSession();
+          if (fresh) {
+            let pn = ''; try { pn = localStorage.getItem('b2-pending-name') || ''; } catch { /* */ }
+            s = { ...fresh, name: fresh.name || pn || (fresh.email || '').split('@')[0] };
+            await setSession(s);
+          }
+        } catch { /* sem rede */ }
+      }
       if (cloudReady && s?.mode === 'cloud' && navigator.onLine) {
         try {
           const fresh = await cloudSession();
