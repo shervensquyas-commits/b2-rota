@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
 import { setSession, uid, type Session } from '../lib/db';
@@ -203,8 +203,16 @@ export function TeamSetup({ session, onDone }: { session: Session; onDone: (s: S
   );
 }
 
+// Boas-vindas: as duas têm vídeo próprio; qualquer outra pessoa vê uma apresentação em slides
+// com o nome dela (falado pela voz do telemóvel, se estiver disponível).
 export function Welcome({ name, onClose }: { name: string; onClose: () => void }) {
-  const src = name.toLowerCase().startsWith('bea') ? '/media/welcome-beatriz.mp4' : '/media/welcome-barbara.mp4';
+  const n = name.trim().toLowerCase();
+  if (/^bea/.test(n)) return <WelcomeVideo src="/media/welcome-beatriz.mp4" name={name} onClose={onClose} />;
+  if (/^b[aá]r/.test(n)) return <WelcomeVideo src="/media/welcome-barbara.mp4" name={name} onClose={onClose} />;
+  return <WelcomeTour name={name} onClose={onClose} />;
+}
+
+function WelcomeVideo({ src, name, onClose }: { src: string; name: string; onClose: () => void }) {
   const [blocked, setBlocked] = useState(false);
   return (
     <div className="welcome" role="dialog" aria-label="Boas-vindas">
@@ -215,6 +223,53 @@ export function Welcome({ name, onClose }: { name: string; onClose: () => void }
         {blocked && <button className="btn lime" onClick={e => { const v = (e.currentTarget.parentElement?.previousElementSibling as HTMLVideoElement); v?.play(); setBlocked(false); }}><Icon name="play" size={18} /> Ver vídeo</button>}
         <button className="btn line" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.3)' }} onClick={onClose}>{blocked ? 'Pular' : 'Pular apresentação'}</button>
       </div>
+    </div>
+  );
+}
+
+const TOUR = (first: string) => [
+  { icon: 'route', t: `Olá, ${first}! Eu sou o B2-Bot.`, d: 'Vou ajudar a fazer as suas entregas com menos quilómetros, menos tempo e mais dinheiro no bolso.', say: `Olá, ${first}! Eu sou o B2-Bot. Vou ajudar a fazer as suas entregas com menos quilómetros e mais dinheiro no bolso.` },
+  { icon: 'camera', t: 'Tire foto da lista do dia', d: 'Foto, galeria ou PDF da lista da transportadora. Eu leio as moradas todas e ponho cada uma no mapa.', say: 'Tire uma foto da lista do dia, ou mande o PDF. Eu leio as moradas todas e ponho no mapa.' },
+  { icon: 'pin', t: 'Um toque e a rota fica pronta', d: 'Eu ordeno as paradas para gastar menos, junto pacotes da mesma morada e mostro a hora prevista de cada entrega.', say: 'Com um toque, eu monto a melhor ordem das paradas e mostro a hora prevista de cada entrega.' },
+  { icon: 'nav', t: 'Navegue e confirme', d: 'Siga pelo app, Waze ou Google Maps. Marque entregue, falhou ou devolução. Pode partilhar a rota por WhatsApp.', say: 'Depois é só navegar, pelo app, pelo Waze ou pelo Google Maps, e marcar cada entrega.' },
+  { icon: 'wallet', t: 'Veja quanto ganhou de verdade', d: 'Combustível, custos do carro, ganhos e metas. Tudo calculado sozinho.', say: 'No fim do dia, vê quanto ganhou de verdade, já tirando o combustível e os custos do carro.' },
+  { icon: 'sparkle', t: 'Quanto mais usar, mais certo fico', d: 'Eu aprendo o seu tempo em cada porta e no trânsito. Se uma rota sair estranha, toque em “Reportar problema”.', say: 'Quanto mais usar, mais eu aprendo o seu ritmo. Boas entregas!' },
+];
+
+function WelcomeTour({ name, onClose }: { name: string; onClose: () => void }) {
+  const first = (name.trim().split(/\s+/)[0] || 'tudo bem').replace(/^./, c => c.toUpperCase());
+  const slides = TOUR(first);
+  const [i, setI] = useState(0);
+  const [voice, setVoice] = useState(true);
+  const sl = slides[i];
+  useEffect(() => {
+    if (!voice || !('speechSynthesis' in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(sl.say); u.lang = 'pt-BR'; u.rate = 1.02;
+      const v = speechSynthesis.getVoices().find(x => /pt(-|_)BR/i.test(x.lang)) || speechSynthesis.getVoices().find(x => /^pt/i.test(x.lang)); if (v) u.voice = v;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch { /* sem voz */ }
+    return () => { try { speechSynthesis.cancel(); } catch { /* */ } };
+  }, [i, voice]);
+  const last = i === slides.length - 1;
+  const close = () => { try { speechSynthesis.cancel(); } catch { /* */ } onClose(); };
+  return (
+    <div className="welcome tour" role="dialog" aria-label="Apresentação do B2 Rota">
+      <button className="iconbtn ghost tour-x" aria-label={voice ? 'Desligar voz' : 'Ligar voz'} onClick={() => setVoice(!voice)}><Icon name={voice ? 'volume' : 'mute'} size={20} /></button>
+      <div className="tour-card" key={i}>
+        <div className="tour-art">
+          <img src="/media/mascote.webp" alt="" className="tour-bot" />
+          <span className="tour-badge"><Icon name={sl.icon as any} size={26} /></span>
+        </div>
+        <h1>{sl.t}</h1>
+        <p>{sl.d}</p>
+      </div>
+      <div className="tour-dots" aria-label={`Passo ${i + 1} de ${slides.length}`}>{slides.map((_, k) => <button key={k} className={k === i ? 'on' : ''} aria-label={`Ir para o passo ${k + 1}`} onClick={() => setI(k)} />)}</div>
+      <div className="row" style={{ gap: 10, width: '100%', maxWidth: 420 }}>
+        {i > 0 ? <button className="btn line grow tour-ghost" onClick={() => setI(i - 1)}>Voltar</button> : <button className="btn line grow tour-ghost" onClick={close}>Pular</button>}
+        <button className="btn lime grow" onClick={() => (last ? close() : setI(i + 1))}>{last ? 'Começar' : 'Seguinte'} <Icon name="right" size={18} /></button>
+      </div>
+      {last && <p className="small" style={{ color: '#bfaef0', textAlign: 'center' }}>Quer ver tudo em vídeo? Está em Perfil → Tutorial.</p>}
     </div>
   );
 }

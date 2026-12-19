@@ -71,8 +71,7 @@ export default function App() {
     if (s.mode === 'cloud' && !s.teamId) { await setSession(s); return; }
     await setSession(s);
     const seen = await db.meta.get('welcome:' + s.name);
-    // o vídeo de boas-vindas é personalizado (fala o nome delas)
-    if (!seen && /^(b[aá]rbara|beatriz)/i.test(s.name.trim())) setWelcome(true);
+    if (!seen) setWelcome(true);
   };
 
   if (boot) return <Splash />;

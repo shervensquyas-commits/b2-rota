@@ -529,3 +529,20 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .opt-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: 16px; border: 1.5px solid var(--line, #e4e0ee); background: var(--card, #fff); color: inherit; cursor: pointer; text-align: left; font: inherit; }
 .opt-card.on { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent); }
 .opt-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* apresentação genérica (qualquer pessoa) */
+.welcome.tour { background: radial-gradient(120% 80% at 50% 0%, #3b0f8f 0%, #12042f 70%); color: #fff; }
+.tour-x { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: max(12px, env(safe-area-inset-right, 0px)); color: #fff; }
+.tour-card { width: 100%; max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; animation: tourIn .35s ease-out; }
+.tour-card h1 { color: #fff; font-size: 1.45rem; text-wrap: balance; margin: 6px 0 0; }
+.tour-card p { color: #d9ccff; font-size: 1rem; line-height: 1.5; margin: 0; text-wrap: pretty; }
+.tour-art { position: relative; width: 170px; height: 170px; }
+.tour-bot { width: 100%; height: 100%; object-fit: cover; border-radius: 28px; filter: drop-shadow(0 20px 40px rgba(0,0,0,.5)); animation: tourBob 3s ease-in-out infinite; }
+.tour-badge { position: absolute; right: -6px; bottom: 6px; width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; background: var(--lime, #b8f02a); color: #1f0b4d; box-shadow: 0 10px 24px -8px rgba(0,0,0,.6); }
+.tour-dots { display: flex; gap: 8px; }
+.tour-dots button { width: 8px; height: 8px; border-radius: 99px; border: 0; padding: 0; background: rgba(255,255,255,.3); cursor: pointer; transition: width .2s; }
+.tour-dots button.on { width: 24px; background: var(--lime, #b8f02a); }
+.tour-ghost { background: transparent !important; color: #fff !important; border-color: rgba(255,255,255,.3) !important; }
+@keyframes tourIn { from { opacity: .2; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes tourBob { 50% { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .tour-card, .tour-bot { animation: none; } }
