@@ -67,6 +67,18 @@ function FeedbackAdmin() {
 let alertErr = (_m: string) => {};
 
 export default function Admin() {
+  // só a conta de administrador vê esta página; qualquer outra volta ao Início
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!supabase) { setAllowed(false); return; }
+    supabase.rpc('is_app_admin').then(({ data }) => setAllowed(data === true), () => setAllowed(false));
+  }, []);
+  useEffect(() => { if (allowed === false) location.hash = ''; }, [allowed]);
+  if (allowed !== true) return null;
+  return <AdminPanel />;
+}
+
+function AdminPanel() {
   const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState('');
   const load = async () => {

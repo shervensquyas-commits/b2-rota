@@ -241,14 +241,25 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                 <button className="btn lime sm" onClick={() => setMapMode(null)}>Pronto</button>
               </div>
             )}
+            <div className="map-holder">
             <MapView className="tall" pins={pins} lines={lines} fitKey={date + ':' + pins.length + ':' + (cache?.at || '') + (mapMode || '')} onPin={id => !mapMode && id !== 'base' && go('entregas/ver/' + id)}
               pickMode={!!mapMode} onPick={mapMode ? (p => {
                 if (mapMode === 'zona') setZone({ mode: 'circulo', center: p, km: zone.mode === 'circulo' ? zone.km : 1.5 });
                 else { setStartC({ type: 'mapa', point: p }); setMapMode(null); toast('Ponto de partida marcado', 'ok'); }
               }) : undefined} />
-            <div className="row wrap" style={{ gap: 8 }}>
-              <button className="btn soft sm grow" onClick={() => setZoneSheet(true)}><Icon name="pin" size={16} /> Zona: {zoneLabel(zone)}{zone.mode !== 'tudo' ? ` (${pending.length})` : ''}</button>
-              <button className="btn soft sm grow" onClick={() => setStartSheet(true)}><Icon name="play" size={16} /> Começar: {startLabel(startC, pendingAll).slice(0, 28)}</button>
+              {all.length > 0 && !mapMode && <ScrollHint />}
+            </div>
+            <div className="route-opts">
+              <button className="route-opt" onClick={() => setZoneSheet(true)}>
+                <span className="badge-ic"><Icon name="pin" size={18} /></span>
+                <span className="grow"><span className="eyebrow">Zona</span><b>{zoneLabel(zone)}{zone.mode !== 'tudo' ? ` · ${pending.length}` : ''}</b></span>
+                <Icon name="right" size={16} />
+              </button>
+              <button className="route-opt" onClick={() => setStartSheet(true)}>
+                <span className="badge-ic"><Icon name="play" size={18} /></span>
+                <span className="grow"><span className="eyebrow">Começar em</span><b>{startLabel(startC, pendingAll)}</b></span>
+                <Icon name="right" size={16} />
+              </button>
             </div>
             {cache && !stale && ordered.length > 0 && (
               <div className="row wrap small" style={{ gap: 10 }}>
@@ -264,7 +275,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
             </div>
             {mapOk === false && <button className="callout info" style={{ border: 0, textAlign: 'left', width: '100%' }} onClick={() => go('perfil/mapa')}><Icon name="download" /><p className="grow">Baixe o mapa de Três Lagoas para usar a rota sem internet.</p><Icon name="right" size={18} /></button>}
           </div>
-          <div className="col">
+          <div className="col" id="rota-lista">
             {all.length === 0 ? (
               <Empty title={`Sem entregas ${dayLabel(date).toLowerCase()}`} text="Adicione as entregas e o app desenha a rota mais curta." action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Ler lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={16} /> Adicionar entrega</button></div>} />
             ) : (
@@ -642,5 +653,20 @@ function ReportSheet({ open, onClose, snap }: { open: boolean; onClose: () => vo
         <button className="btn lime lg block" disabled={busy || (!probs.length && txt.trim().length < 3)} onClick={send}>{busy ? 'A enviar…' : 'Enviar relatório'}</button>
       </div>
     </Sheet>
+  );
+}
+
+// setinha que avisa que há mais conteúdo por baixo do mapa (some quando a pessoa desce)
+function ScrollHint() {
+  const [show, setShow] = useState(true);
+  useEffect(() => {
+    const f = () => { if (window.scrollY > 80) setShow(false); };
+    addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f);
+  }, []);
+  if (!show) return null;
+  return (
+    <button className="scroll-hint" onClick={() => { document.getElementById('rota-lista')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setShow(false); }} aria-label="Descer para a lista da rota">
+      <span>Ver a rota</span><Icon name="down" size={18} />
+    </button>
   );
 }

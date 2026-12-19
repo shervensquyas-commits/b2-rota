@@ -26,6 +26,13 @@ export interface AddrHit extends Place {
 
 export async function searchAddress(q: string, near: LatLng = TRES_LAGOAS): Promise<AddrHit[]> {
   if (!q.trim()) return [];
+  // 1º pelo nosso servidor (Geoapify): funciona mesmo onde o Photon está bloqueado ou em baixo
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'search', q }), signal: ctl.signal });
+    clearTimeout(t);
+    if (r.ok) { const j = await r.json(); if (Array.isArray(j.hits) && j.hits.length) return j.hits; }
+  } catch { /* tenta o Photon */ }
   const [w, s, e, n] = TL_BBOX;
   const pad = 0.6;
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near.lat}&lon=${near.lng}&limit=8&bbox=${w - pad},${s - pad},${e + pad},${n + pad}`;

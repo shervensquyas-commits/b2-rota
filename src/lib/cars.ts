@@ -53,9 +53,13 @@ export const CARS: CarModel[] = [
 ];
 
 export function kmPerLFor(model: string, fuel: 'gasolina' | 'etanol' | 'flex' | 'diesel') {
-  const m = CARS.find(c => c.name.toLowerCase() === model.trim().toLowerCase());
+  const f = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const q = f(model);
+  if (q.length < 3) return null;
+  // aceita o nome exato ou parcial ("Fiat Mobi", "mobi", "onix 1.0")
+  const m = CARS.find(c => f(c.name) === q) || CARS.find(c => f(c.name).startsWith(q)) || CARS.find(c => q.split(' ').every(w => f(c.name).includes(w)));
   if (!m) return null;
-  return fuel === 'etanol' ? m.eth : m.gas;
+  return fuel === 'etanol' ? m.eth : fuel === 'flex' ? +((m.gas + m.eth) / 2).toFixed(1) : m.gas;
 }
 
 // Preço médio da gasolina comum (R$/L) — levantamento semanal da ANP divulgado

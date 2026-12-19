@@ -8,7 +8,7 @@ const inside = (lat: number, lng: number) => lat >= BBOX.s && lat <= BBOX.n && l
 
 // ---- Geoapify (chave grátis, sem cartão) — usada primeiro se existir GEOAPIFY_API_KEY ----
 async function geoapify(key: string, body: any) {
-  const rect = `rect:${BBOX.w},${BBOX.s},${BBOX.e},${BBOX.n}`;
+  const rect = `rect:${BBOX.w},${BBOX.s},${BBOX.e},${BBOX.n}`; // vale para todas as ações
   if (body.action === 'geocode') {
     const address = String(body.address || '').slice(0, 200);
     const u = new URL('https://api.geoapify.com/v1/geocode/search');
@@ -22,6 +22,23 @@ async function geoapify(key: string, body: any) {
     const x = res[0];
     const precision = x.housenumber && (x.result_type === 'building' || x.result_type === 'amenity' || x.rank?.match_type === 'full_match') ? 'num' : x.result_type === 'street' ? 'rua' : 'cep';
     return json({ hit: { lat: x.lat, lng: x.lon, precision, label: x.formatted, route: x.street || '', number: x.housenumber || '' }, via: 'geoapify' });
+  }
+  if (body.action === 'search') {
+    // sugestões enquanto a pessoa escreve (base, morada manual)
+    const text = String(body.q || '').slice(0, 200);
+    if (text.length < 3) return json({ hits: [] });
+    const u = new URL('https://api.geoapify.com/v1/geocode/autocomplete');
+    u.searchParams.set('text', text + ', Três Lagoas'); u.searchParams.set('filter', rect); u.searchParams.set('bias', 'proximity:-51.7007,-20.7849');
+    u.searchParams.set('lang', 'pt'); u.searchParams.set('limit', '6'); u.searchParams.set('format', 'json'); u.searchParams.set('apiKey', key);
+    const r = await fetch(u);
+    if (r.status === 401 || r.status === 403) return json({ error: 'chave_recusada', status: r.status }, 501);
+    const j: any = await r.json();
+    const hits = (j.results || []).filter((x: any) => inside(x.lat, x.lon)).map((x: any) => ({
+      lat: x.lat, lng: x.lon, street: x.street || '', number: x.housenumber || '', district: x.suburb || x.district || '', city: x.city || 'Três Lagoas', cep: x.postcode || '',
+      label: [x.street || x.name || x.address_line1, x.housenumber].filter(Boolean).join(', ') || x.formatted,
+      sub: [x.suburb || x.district, x.city].filter(Boolean).join(' · '),
+    }));
+    return json({ hits, via: 'geoapify' });
   }
   if (body.action === 'route') {
     const pts: { lat: number; lng: number }[] = (body.points || []).slice(0, 50);

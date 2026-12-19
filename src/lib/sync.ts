@@ -74,6 +74,7 @@ export async function cloudSession(): Promise<Session | null> {
 
 export async function signOut() {
   stopRealtime();
+  try { history.replaceState(null, '', location.pathname); } catch { /* */ }
   if (supabase) await supabase.auth.signOut().catch(() => {});
   await setSession(null);
 }
@@ -128,7 +129,12 @@ async function push(s: Session) {
   for (;;) {
     const box = await db.outbox.orderBy('at').limit(200).toArray();
     if (!box.length) return;
-    const recs = (await db.recs.bulkGet(box.map(b => b.id))).filter(Boolean) as AnyRec[];
+    // só envia o que é desta equipe: restos de outra conta neste aparelho nunca sobem (e não travam a sincronização)
+    const all = (await db.recs.bulkGet(box.map(b => b.id))) as (AnyRec | undefined)[];
+    const stray = box.filter((b, i) => !all[i] || all[i]!.team_id !== s.teamId);
+    if (stray.length) await db.outbox.bulkDelete(stray.map(b => b.id));
+    const recs = all.filter(r => r && r.team_id === s.teamId) as AnyRec[];
+    if (!recs.length) continue;
     const rows = recs.map(r => {
       const { id, kind, team_id, updated_at, deleted, created_by, ...data } = r as any;
       return { id, kind, team_id: s.teamId, updated_at, deleted: !!deleted, data, created_by: created_by && /^[0-9a-f-]{36}$/.test(created_by) ? created_by : s.userId };
@@ -254,4 +260,18 @@ export async function migrateLocalTo(teamId: string): Promise<number> {
   });
   await markMigration(false); await db.meta.delete('local-session-backup');
   return n;
+}
+
+// Ao entrar numa conta: os dados "só neste aparelho" passam para a conta,
+// e restos de outra conta que tenha usado este aparelho são apagados daqui (ficam na nuvem dessa conta).
+export async function adoptDevice(teamId: string): Promise<{ migrated: number; purged: number }> {
+  const migrated = await migrateLocalTo(teamId);
+  const others = (await db.recs.toArray()).filter(r => r.team_id && r.team_id !== teamId && r.team_id !== 'local');
+  if (others.length) {
+    await db.transaction('rw', db.recs, db.outbox, async () => {
+      await db.recs.bulkDelete(others.map(r => r.id));
+      await db.outbox.bulkDelete(others.map(r => r.id));
+    });
+  }
+  return { migrated, purged: others.length };
 }

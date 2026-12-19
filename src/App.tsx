@@ -3,7 +3,7 @@ import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { flushReports } from './lib/report';
 import { flushFeedback } from './lib/feedback';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
-import { cloudReady, cloudSession, initSync, migrateLocalTo, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
+import { adoptDevice, cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
@@ -61,6 +61,7 @@ export default function App() {
           }
         } catch { /* sem rede */ }
       }
+      if (s?.mode === 'cloud' && s.teamId) { try { await adoptDevice(s.teamId); } catch { /* */ } }
       if (cloudReady && s?.mode === 'cloud' && navigator.onLine) {
         try {
           const fresh = await cloudSession();
@@ -86,11 +87,13 @@ export default function App() {
   const afterLogin = async (s: Session) => {
     if (s.mode === 'cloud' && !s.teamId) { await setSession(s); return; }
     await setSession(s);
-    if (s.mode === 'cloud' && await wantsMigration()) {
-      const n = await migrateLocalTo(s.teamId);
-      if (n) toast(`Os seus dados deste telemóvel passaram para a conta (${n} registos). ☁️`, 'ok');
+    if (s.mode === 'cloud' && s.teamId) {
+      const { migrated } = await adoptDevice(s.teamId);
+      if (migrated) toast(`Os seus dados deste telemóvel passaram para a conta (${migrated} registos). ☁️`, 'ok');
       void syncNow();
     }
+    // depois de entrar, abre sempre no Início
+    try { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); } catch { /* */ }
     const seen = await db.meta.get('welcome:' + s.name);
     if (!seen) setWelcome(true);
   };
