@@ -18,12 +18,14 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
         ? { text: p.text }
         : { inline_data: { mime_type: p.mime, data: p.data } }),
     })),
-    generationConfig: { maxOutputTokens: Math.max(64, maxTokens), temperature: 0.1, thinkingConfig: { thinkingBudget: 0 }, ...(jsonOut ? { responseMimeType: 'application/json' } : {}) },
+    generationConfig: { maxOutputTokens: Math.max(64, maxTokens), temperature: 0.1, ...(jsonOut ? { responseMimeType: 'application/json' } : {}) },
   };
   let last = '';
   for (const model of [...new Set(models)]) {
-   for (const withThinking of [true, false]) {
-    const b = withThinking ? body : { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: undefined } };
+   // Gemini 3: pensar o mínimo (resposta rápida); se o modelo não aceitar a opção, repete sem ela
+   for (const think of [{ thinkingLevel: 'minimal' }, undefined] as const) {
+    const withThinking = !!think;
+    const b = { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: think } };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), fast ? 9000 : 120000);
     let r: Response;
@@ -40,7 +42,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
     const errText = (await r.text()).slice(0, 300);
     last = `gemini ${model} ${r.status} ` + errText;
     console.log('LLM', last);
-    if (withThinking && r.status === 400 && /thinking/i.test(errText)) continue; // este modelo não aceita a opção: repete sem ela
+    if (withThinking && r.status === 400) continue; // este modelo não aceita a opção: repete sem ela
     break;
    }
    if (/ (200|401|403) /.test(last)) break;
