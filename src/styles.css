@@ -555,3 +555,6 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .admin-table th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .admin-table td { padding: 9px 10px; border-bottom: 1px dashed var(--line); vertical-align: top; }
 .admin-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.auth-card.onb { animation: tourIn .3s ease-out; }
+@media (prefers-reduced-motion: reduce) { .auth-card.onb { animation: none; } }
+.first-step.main { background: var(--lime, #b8f02a); color: var(--lime-ink, #1f0b4d); font-weight: 700; padding: 12px 12px; }

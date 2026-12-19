@@ -258,28 +258,25 @@ function ShiftSheet({ open, mode, shift, data, onClose }: { open: boolean; mode:
 function FirstSteps({ data }: { data: Data }) {
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('b2-first-steps') === 'off'; } catch { return false; } });
   const steps: [boolean, string, string, string][] = [
-    [!!data.vehicle?.kmPerL, 'Carro e combustível', 'perfil/carro', 'car'],
-    [!!data.settings.base, 'Definir a base (onde começa o dia)', 'perfil/rota', 'pin'],
     [data.deliveries.length > 0, 'Importar a primeira lista de entregas', 'entregas/lista', 'list'],
     [data.deliveries.some(d => d.seq != null), 'Fazer a primeira rota', 'rotas', 'route'],
+    [!!data.settings.base, 'Definir a base (onde começa o dia)', 'perfil/rota', 'pin'],
     [!!(data.settings.goals.profitWeek || data.settings.goals.profitMonth), 'Definir as metas', 'perfil/metas', 'target'],
   ];
-  const done = steps.filter(x => x[0]).length;
-  if (hidden || done === steps.length) return null;
+  const todo = steps.filter(x => !x[0]);
+  if (hidden || !todo.length) return null;
   return (
     <div className="card">
-      <div className="row between" style={{ marginBottom: 6 }}>
-        <h3>Primeiros passos</h3>
-        <span className="row" style={{ gap: 6 }}><b className="num small" style={{ color: 'var(--brand)' }}>{done}/{steps.length}</b>
-          <button className="iconbtn ghost" aria-label="Esconder primeiros passos" onClick={() => { setHidden(true); try { localStorage.setItem('b2-first-steps', 'off'); } catch { /* */ } }}><Icon name="x" size={16} /></button></span>
+      <div className="row between" style={{ marginBottom: 4 }}>
+        <h3>Próximos passos</h3>
+        <button className="iconbtn ghost" aria-label="Esconder próximos passos" onClick={() => { setHidden(true); try { localStorage.setItem('b2-first-steps', 'off'); } catch { /* */ } }}><Icon name="x" size={16} /></button>
       </div>
-      <Bar pct={done / steps.length} />
-      <div className="col" style={{ gap: 4, marginTop: 8 }}>
-        {steps.map(([ok, label, to, icon]) => (
-          <button key={to} className="row first-step" disabled={ok} onClick={() => go(to)}>
-            <Icon name={ok ? 'checkCircle' : icon} size={18} />
-            <span className="grow" style={{ textAlign: 'left', textDecoration: ok ? 'line-through' : 'none', opacity: ok ? .55 : 1 }}>{label}</span>
-            {!ok && <Icon name="right" size={16} />}
+      <div className="col" style={{ gap: 4 }}>
+        {todo.map(([, label, to, icon], i) => (
+          <button key={to} className={'row first-step' + (i === 0 ? ' main' : '')} onClick={() => go(to)}>
+            <Icon name={icon} size={18} />
+            <span className="grow" style={{ textAlign: 'left' }}>{label}</span>
+            <Icon name="right" size={16} />
           </button>
         ))}
       </div>

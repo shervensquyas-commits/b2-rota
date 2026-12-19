@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { cancelUpgrade, cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
+import { cancelUpgrade, resendConfirmation, cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
 import { setSession, uid, type Session } from '../lib/db';
 
 const PEOPLE = [
@@ -45,6 +45,7 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
+  const [sent, setSent] = useState('');
   const nm = name.trim();
 
   const submit = async () => {
@@ -61,7 +62,9 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
       onDone({ ...s, name: s.name || nm || email.split('@')[0] });
     } catch (e: any) {
       const m = String(e.message || e);
-      if (m.startsWith('Conta criada')) { setInfo(m); setMode('entrar'); } else setErr(m);
+      if (m.startsWith('Conta criada')) { setSent(email.trim()); setMode('entrar'); }
+      else if (/Confirme o seu e-mail/.test(m)) { setSent(email.trim()); setErr(''); }
+      else setErr(m);
     } finally { setBusy(false); }
   };
 
@@ -75,6 +78,21 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
 
   const nameField = (
     <div className="input-wrap"><Icon name="user" size={18} /><input id="nome" className="input" autoComplete="given-name" placeholder="O seu nome" value={name} onChange={e => setName(e.target.value)} aria-label="O seu nome" /></div>
+  );
+
+  if (sent) return (
+    <div className="auth">
+      <div className="auth-card" style={{ maxWidth: 440, textAlign: 'center', alignItems: 'center' }}>
+        <span className="badge-ic" style={{ width: 60, height: 60, borderRadius: 20 }}><Icon name="mail" size={30} /></span>
+        <h1 style={{ fontSize: '1.35rem' }}>Confirme o seu e-mail</h1>
+        <p className="muted">Enviámos um e-mail para <b>{sent}</b>. Toque em <b>“Confirmar e-mail”</b> e depois volte aqui para entrar.</p>
+        <p className="small muted">Não chegou? Veja a pasta de spam ou promoções.</p>
+        {info && <p className="callout info small" style={{ padding: 10 }}>{info}</p>}
+        {err && <p className="err">{err}</p>}
+        <button className="btn lime lg block" onClick={() => { setSent(''); setInfo(''); setErr(''); }}>Já confirmei, entrar <Icon name="right" size={18} /></button>
+        <button className="btn ghost sm" disabled={busy} onClick={async () => { setBusy(true); setErr(''); try { await resendConfirmation(sent); setInfo('E-mail reenviado. Pode demorar 1 ou 2 minutos.'); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } }}>Reenviar e-mail de confirmação</button>
+      </div>
+    </div>
   );
 
   return (
@@ -209,9 +227,7 @@ export function Welcome({ name, onClose }: { name: string; onClose: () => void }
 
 // Outras pessoas: primeiro o vídeo geral do B2-Bot (com o nome delas no título), depois os slides.
 function WelcomeGeneric({ name, onClose }: { name: string; onClose: () => void }) {
-  const [step, setStep] = useState<'video' | 'tour'>('video');
-  if (step === 'video') return <WelcomeVideo src="/media/welcome-geral.mp4" name={name} onClose={() => setStep('tour')} onSkip={onClose} />;
-  return <WelcomeTour name={name} onClose={onClose} />;
+  return <WelcomeVideo src="/media/welcome-geral.mp4" name={name} onClose={onClose} />;
 }
 
 function WelcomeVideo({ src, name, onClose, onSkip }: { src: string; name: string; onClose: () => void; onSkip?: () => void }) {

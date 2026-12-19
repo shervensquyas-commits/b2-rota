@@ -24,9 +24,14 @@ export async function signIn(email: string, password: string) {
 }
 export async function signUp(email: string, password: string) {
   if (!supabase) throw new Error('Nuvem não configurada');
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + '/?confirmado=1' } });
   if (error) throw new Error(traduz(error.message));
   if (!data.session) throw new Error('Conta criada. Confirme o e-mail que enviámos e depois entre.');
+}
+export async function resendConfirmation(email: string) {
+  if (!supabase) throw new Error('Nuvem não configurada');
+  const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: location.origin + '/?confirmado=1' } });
+  if (error) throw new Error(traduz(error.message));
 }
 export async function resetPassword(email: string) {
   if (!supabase) throw new Error('Nuvem não configurada');

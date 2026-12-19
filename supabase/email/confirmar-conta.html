@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirme a sua conta no B2 Rota</title></head>
+<body style="margin:0;padding:0;background:#f3effc;font-family:Arial,Helvetica,sans-serif;color:#1f0b4d;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3effc;padding:32px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 12px 40px -18px rgba(76,29,149,.45);">
+        <tr><td style="background:#2a0b6e;background:linear-gradient(135deg,#3b0f8f,#12042f);padding:28px 32px;" align="left">
+          <img src="https://b2-rota.vercel.app/icons/icon-192.png" width="52" height="52" alt="B2 Rota" style="border-radius:14px;vertical-align:middle;">
+          <span style="font-size:26px;font-weight:800;color:#ffffff;vertical-align:middle;margin-left:12px;">B2 <span style="color:#b8f02a;font-style:italic;">Rota</span></span>
+        </td></tr>
+        <tr><td style="padding:32px 32px 8px;">
+          <h1 style="margin:0 0 12px;font-size:24px;line-height:1.25;color:#1f0b4d;">Falta só um toque!</h1>
+          <p style="margin:0 0 24px;font-size:16px;line-height:1.55;color:#4b3f72;">Confirme o seu e-mail para ativar a conta no B2 Rota e começar a montar as suas rotas.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr><td align="center">
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#b8f02a;color:#1f0b4d;font-size:17px;font-weight:800;text-decoration:none;padding:16px 36px;border-radius:14px;">Confirmar e-mail</a>
+          </td></tr></table>
+          <p style="margin:24px 0 0;font-size:14px;line-height:1.5;color:#6b5f8f;">Depois de confirmar, volte ao app e entre com o seu e-mail e senha.</p>
+        </td></tr>
+        <tr><td style="padding:20px 32px 28px;">
+          <p style="margin:0;font-size:12px;line-height:1.5;color:#9b90c6;">Se o botão não funcionar, copie este link para o navegador:<br><a href="{{ .ConfirmationURL }}" style="color:#6b21d6;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+          <p style="margin:14px 0 0;font-size:12px;color:#9b90c6;">Não criou esta conta? Pode ignorar este e-mail.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>
