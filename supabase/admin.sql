@@ -1,6 +1,6 @@
 -- Painel de administrador do B2 Rota.
 -- Só quem estiver na tabela app_admins (por e-mail da conta) consegue chamar estas funções.
--- Depois de aplicar: insert into public.app_admins(email) values ('o-seu-email@exemplo.com');
+
 
 create table if not exists public.app_admins (email text primary key);
 alter table public.app_admins enable row level security; -- ninguém lê pela API
@@ -30,6 +30,10 @@ begin
           'deliveries', (select count(*) from public.records x where x.team_id = tm.id and x.kind = 'delivery' and not x.deleted),
           'last', (select max(server_updated_at) from public.records x where x.team_id = tm.id)) as t
         from public.teams tm) q), '[]'::jsonb),
+    'user_list', coalesce((select jsonb_agg(jsonb_build_object('email', u.email, 'created', u.created_at, 'last_login', u.last_sign_in_at, 'confirmed', u.email_confirmed_at is not null,
+        'name', (select m.display_name from public.team_members m where m.user_id = u.id limit 1),
+        'team', (select t.name from public.team_members m join public.teams t on t.id = m.team_id where m.user_id = u.id limit 1)) order by u.created_at desc)
+      from auth.users u), '[]'::jsonb),
     'reports', coalesce((select jsonb_agg(jsonb_build_object('at', created_at, 'kind', kind, 'v', app_version, 'device', device, 'n', n_stops,
         'app_km', app_km, 'app_min', app_min, 'ext_km', ext_km, 'ext_min', ext_min, 'problems', problems, 'comment', comment) order by created_at desc)
       from (select * from public.route_reports order by created_at desc limit 50) z), '[]'::jsonb)
@@ -37,3 +41,5 @@ begin
   return r;
 end $$;
 grant execute on function public.admin_overview() to authenticated;
+
+insert into public.app_admins(email) values ('shervensquyas@gmail.com') on conflict do nothing;

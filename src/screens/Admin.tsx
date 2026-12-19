@@ -9,6 +9,7 @@ import { brl } from '../lib/format';
 type Overview = {
   users: number; users_7d: number; active_7d: number; teams: number; deliveries_7d: number; delivered_7d: number;
   team_list: { name: string; created: string; members: string[] | null; deliveries: number; last: string | null }[];
+  user_list: { email: string; name: string | null; team: string | null; created: string; last_login: string | null; confirmed: boolean }[];
   reports: { at: string; kind: string; v: string; device: string; n: number; app_km: number | null; app_min: number | null; ext_km: number | null; ext_min: number | null; problems: string[]; comment: string }[];
 };
 
@@ -38,6 +39,15 @@ export default function Admin() {
               {([['Contas', o.users, `+${o.users_7d} nos últimos 7 dias`], ['Ativas (7 dias)', o.active_7d, 'enviaram dados'], ['Equipes', o.teams, ''], ['Entregas (7 dias)', o.deliveries_7d, `${o.delivered_7d} feitas`]] as const).map(([l, v, h]) => (
                 <div key={l} className="card"><p className="eyebrow">{l}</p><b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.6rem' }}>{v}</b>{h && <p className="small muted">{h}</p>}</div>
               ))}
+            </div>
+            <div className="card">
+              <h3>Pessoas ({o.user_list.length})</h3>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="admin-table">
+                  <thead><tr><th>Nome</th><th>E-mail</th><th>Equipe</th><th>Criou</th><th>Último login</th></tr></thead>
+                  <tbody>{o.user_list.map((u, i) => <tr key={i}><td>{u.name || '—'}</td><td>{u.email}{!u.confirmed && <span className="chip gray" style={{ marginLeft: 6 }}>por confirmar</span>}</td><td>{u.team || <span className="muted">sem equipe</span>}</td><td>{when(u.created)}</td><td>{when(u.last_login)}</td></tr>)}</tbody>
+                </table>
+              </div>
             </div>
             <div className="card">
               <div className="row between"><h3>Equipes</h3><button className="btn ghost sm" onClick={load}><Icon name="refresh" size={16} /> Atualizar</button></div>
