@@ -100,17 +100,28 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
     });
   }, [lines, loaded]);
 
-  // enquadrar
-  useEffect(() => {
+  // enquadrar: mostra sempre todas as paradas e a linha da rota
+  const fitAll = (animate = true, force = false) => {
     const m = map.current; if (!m) return;
+    if (followCar && !force) return; // a navegar, o mapa segue o carro
+    m.resize();
     const pts: [number, number][] = pins.map(p => [p.lng, p.lat]);
     (lines || []).forEach(l => pts.push(...l.coords));
     if (!pts.length) return;
     if (pts.length === 1) { m.easeTo({ center: pts[0], zoom: 15, duration: 600 }); return; }
     const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
     pts.forEach(p => b.extend(p));
-    m.fitBounds(b, { padding: { top: 50, bottom: 60, left: 40, right: 50 }, maxZoom: 16, duration: 700 });
-  }, [fitKey, loaded]);
+    m.fitBounds(b, { padding: { top: 60, bottom: 70, left: 45, right: 60 }, maxZoom: 16, duration: animate ? 700 : 0 });
+  };
+  const lineLen = (lines || []).reduce((a, l) => a + l.coords.length, 0);
+  useEffect(() => { fitAll(); }, [fitKey, loaded, pins.length, lineLen]);
+  // quando o mapa muda de tamanho (rodar o telemóvel, abrir o teclado) volta a enquadrar
+  useEffect(() => {
+    if (!box.current || !('ResizeObserver' in window)) return;
+    let t: number | undefined;
+    const ro = new ResizeObserver(() => { clearTimeout(t); t = window.setTimeout(() => fitAll(false), 200); });
+    ro.observe(box.current); return () => { ro.disconnect(); clearTimeout(t); };
+  }, [loaded]);
 
   // posição atual
   useEffect(() => {
@@ -183,6 +194,7 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
       )}
       <div className="map-overlay tr">
         <button className="iconbtn" aria-label="A minha localização" onClick={locate}><Icon name="locate" /></button>
+        {pins.length > 1 && <button className="iconbtn" aria-label="Ver a rota toda" onClick={() => fitAll(true, true)}><Icon name="maximize" /></button>}
       </div>
       {children}
     </div>

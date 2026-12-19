@@ -4,7 +4,7 @@ import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { flushReports } from './lib/report';
 import { flushFeedback } from './lib/feedback';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
-import { adoptDevice, cloudReady, cloudSession, initSync, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
+import { adoptDevice, cloudReady, cloudSession, initSync, supabase, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
@@ -130,6 +130,13 @@ function Main() {
   const [sync, setSync] = useState<SyncState>();
   useEffect(() => onSync(setSync), []);
   useEffect(() => startReminderLoop(), []);
+  // o painel de administrador só existe para a conta de administrador (o servidor confirma)
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(false);
+    if (session.mode !== 'cloud' || !supabase) return;
+    supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => setIsAdmin(false));
+  }, [session.userId]);
   const online = useOnline();
   const firstNet = useRef(true);
   useEffect(() => {
@@ -161,7 +168,7 @@ function Main() {
     case 'historico': el = <Historico {...props} />; break;
     case 'carro': el = <Carro {...props} />; break;
     case 'relatorio': el = <Relatorio {...props} />; break;
-    case 'admin': el = <Admin />; break;
+    case 'admin': el = isAdmin ? <Admin /> : <Home {...props} sync={sync} />; break;
     default: el = <Home {...props} sync={sync} />;
   }
   const active = NAV.some(n => n.k === screen) ? screen : SIDE_EXTRA.some(n => n.k === screen) ? screen : 'inicio';
