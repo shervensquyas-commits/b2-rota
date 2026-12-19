@@ -1,17 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { TopBar } from '../components/ui';
+import { Confirm, Sheet, TopBar } from '../components/ui';
+import { toast } from '../lib/store';
 import { supabase } from '../lib/sync';
-import { brl } from '../lib/format';
 
-// Painel de administrador: contas, equipes, atividade e relatórios de rota.
-// Os números vêm da função admin_overview() no Supabase (só funciona para e-mails em app_admins).
-type Overview = {
-  users: number; users_7d: number; active_7d: number; teams: number; deliveries_7d: number; delivered_7d: number;
-  team_list: { name: string; created: string; members: string[] | null; deliveries: number; last: string | null }[];
-  user_list: { email: string; name: string | null; team: string | null; created: string; last_login: string | null; confirmed: boolean }[];
-  reports: { at: string; kind: string; v: string; device: string; n: number; app_km: number | null; app_min: number | null; ext_km: number | null; ext_min: number | null; problems: string[]; comment: string }[];
-};
+// Painel de administrador completo (só para e-mails em app_admins; o servidor confirma).
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -98,71 +91,217 @@ export default function Admin() {
   return <AdminPanel />;
 }
 
+type U = { id: string; email: string; created: string; last_login: string | null; confirmed: boolean; name: string | null; team: string | null; team_id: string | null; blocked: boolean; admin: boolean; records: number; last_sync: string | null; errors: number };
+type T = { id: string; name: string; code: string; created: string; members: string[] | null; deliveries: number; delivered: number; failed: number; records: number; last: string | null };
+type Full = {
+  users: U[]; teams: T[]; days: { d: string; n: number; ok: number }[];
+  totals: { deliveries: number; delivered: number; failed: number; records: number; feedback_open: number; errors_7d: number; reports: number };
+  reports: { id: number; created_at: string; kind: string; app_version: string; device: string; n_stops: number; app_km: number | null; app_min: number | null; ext_km: number | null; ext_min: number | null; problems: string[]; comment: string }[];
+};
+type Tab = 'resumo' | 'pessoas' | 'equipes' | 'feedback' | 'erros' | 'rotas' | 'exportar';
+
+function csv(rows: Record<string, any>[], file: string) {
+  if (!rows.length) return toast('Nada para exportar.', 'info');
+  const cols = Object.keys(rows[0]);
+  const esc = (v: any) => { const t = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const body = '\ufeff' + [cols.join(';'), ...rows.map(r => cols.map(c => esc(r[c])).join(';'))].join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' })); a.download = file; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Ficheiro descarregado: ' + file, 'ok');
+}
+
 function AdminPanel() {
-  const [o, setO] = useState<Overview | null>(null);
+  const [o, setO] = useState<Full | null>(null);
   const [err, setErr] = useState('');
+  const [tab, setTab] = useState<Tab>('resumo');
+  const [q, setQ] = useState('');
+  const [act, setAct] = useState<null | { title: string; text: string; ok: string; danger?: boolean; run: () => Promise<void> }>(null);
+  const [edit, setEdit] = useState<null | { title: string; value: string; save: (v: string) => Promise<void> }>(null);
+  const [moveUser, setMoveUser] = useState<U | null>(null);
   const load = async () => {
     setErr('');
-    if (!supabase) return setErr('A nuvem não está ligada nesta versão.');
-    const { data, error } = await supabase.rpc('admin_overview').then(x => x, (e: any) => ({ data: null, error: { message: String(e?.message || e) } }));
-    if (error) setErr(/sem_permissao/.test(error.message) ? 'Esta conta não é de administrador.' : /function|does not exist|schema cache/i.test(error.message) ? 'O painel ainda não foi ativado no servidor (falta aplicar supabase/admin.sql).' : /fetch|network/i.test(error.message) ? 'Sem ligação ao servidor. Tente de novo com internet.' : error.message);
-    else setO(data as Overview);
+    const { data, error } = await supabase!.rpc('admin_full').then(x => x, (e: any) => ({ data: null, error: { message: String(e?.message || e) } }));
+    if (error) setErr(/function|does not exist|schema cache/i.test(error.message) ? 'Falta ativar a parte nova do painel no servidor (admin2.sql).' : /fetch|network/i.test(error.message) ? 'Sem ligação ao servidor.' : error.message);
+    else setO(data as Full);
   };
   useEffect(() => { void load(); }, []);
   alertErr = setErr;
-  void brl;
+
+  const userAction = async (u: U, action: string, value?: string) => {
+    const { error } = await supabase!.rpc('admin_user_action', { p_user: u.id, p_action: action, p_value: value ?? null });
+    if (error) toast(error.message, 'err'); else { toast('Feito ✔', 'ok'); void load(); }
+  };
+  const teamAction = async (t: T, action: string, value?: string) => {
+    const { error } = await supabase!.rpc('admin_team_action', { p_team: t.id, p_action: action, p_value: value ?? null });
+    if (error) toast(error.message, 'err'); else { toast('Feito ✔', 'ok'); void load(); }
+  };
+  const match = (...xs: (string | null | undefined)[]) => !q.trim() || xs.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+
+  const tabs: [Tab, string, string, number?][] = [
+    ['resumo', 'bars', 'Resumo'], ['pessoas', 'users', 'Pessoas', o?.users.length], ['equipes', 'box', 'Equipes', o?.teams.length],
+    ['feedback', 'chat', 'Problemas', o?.totals.feedback_open], ['erros', 'alert', 'Erros', o?.totals.errors_7d], ['rotas', 'route', 'Rotas', o?.reports.length], ['exportar', 'download', 'Exportar'],
+  ];
+  const maxDay = Math.max(1, ...(o?.days || []).map(d => d.n));
+
   return (
     <>
-      <TopBar title="Painel de administrador" />
-      <div className="page" style={{ maxWidth: 980 }}>
+      <TopBar title="Administrador" right={<button className="iconbtn" aria-label="Atualizar" onClick={load}><Icon name="refresh" /></button>} />
+      <div className="page adm" style={{ maxWidth: 1100 }}>
+        <div className="adm-tabs hscroll noscroll">
+          {tabs.map(([k, ic, l, n]) => <button key={k} className={'adm-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}><Icon name={ic as any} size={16} /> {l}{n ? <span className="cnt">{n}</span> : null}</button>)}
+        </div>
         {err && <div className="callout warn"><Icon name="alert" /><p>{err}</p></div>}
-        {!o && !err && <p className="muted">A carregar…</p>}
-        {o && (
+        {!o && !err && <div className="skeleton" style={{ height: 240 }} />}
+
+        {o && tab === 'resumo' && (
           <>
-            <FeedbackAdmin />
-            <ErrorsAdmin />
-            <div className="grid g2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-              {([['Contas', o.users, `+${o.users_7d} nos últimos 7 dias`], ['Ativas (7 dias)', o.active_7d, 'enviaram dados'], ['Equipes', o.teams, ''], ['Entregas (7 dias)', o.deliveries_7d, `${o.delivered_7d} feitas`]] as const).map(([l, v, h]) => (
-                <div key={l} className="card"><p className="eyebrow">{l}</p><b className="num" style={{ fontFamily: 'var(--display)', fontSize: '1.6rem' }}>{v}</b>{h && <p className="small muted">{h}</p>}</div>
+            <div className="adm-kpis">
+              {([['Pessoas', o.users.length, `${o.users.filter(u => u.last_sync && Date.now() - +new Date(u.last_sync) < 7 * 864e5).length} ativas na semana`, 'users'],
+                ['Equipes', o.teams.length, `${o.teams.filter(t => t.records > 0).length} com dados`, 'box'],
+                ['Entregas', o.totals.deliveries, `${o.totals.delivered} feitas · ${o.totals.failed} falharam`, 'check'],
+                ['Problemas abertos', o.totals.feedback_open, 'por responder', 'chat'],
+                ['Erros (7 dias)', o.totals.errors_7d, 'sincronização e fotos', 'alert'],
+                ['Bloqueadas', o.users.filter(u => u.blocked).length, 'contas sem acesso', 'lock']] as const).map(([l, v, h, ic]) => (
+                <div key={l} className="card adm-kpi"><span className="badge-ic"><Icon name={ic as any} size={18} /></span><div><b className="num">{v}</b><span className="eyebrow">{l}</span><span className="tiny muted">{h}</span></div></div>
               ))}
             </div>
             <div className="card">
-              <h3>Pessoas ({o.user_list.length})</h3>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="admin-table">
-                  <thead><tr><th>Nome</th><th>E-mail</th><th>Equipe</th><th>Criou</th><th>Último login</th></tr></thead>
-                  <tbody>{o.user_list.map((u, i) => <tr key={i}><td>{u.name || '—'}</td><td>{u.email}{!u.confirmed && <span className="chip gray" style={{ marginLeft: 6 }}>por confirmar</span>}</td><td>{u.team || <span className="muted">sem equipe</span>}</td><td>{when(u.created)}</td><td>{when(u.last_login)}</td></tr>)}</tbody>
-                </table>
-              </div>
-            </div>
-            <div className="card">
-              <div className="row between"><h3>Equipes</h3><button className="btn ghost sm" onClick={load}><Icon name="refresh" size={16} /> Atualizar</button></div>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="admin-table">
-                  <thead><tr><th>Equipe</th><th>Pessoas</th><th>Entregas</th><th>Última atividade</th></tr></thead>
-                  <tbody>{o.team_list.map((t, i) => <tr key={i}><td>{t.name}</td><td>{(t.members || []).join(', ')}</td><td className="num">{t.deliveries}</td><td>{when(t.last)}</td></tr>)}</tbody>
-                </table>
-              </div>
-            </div>
-            <div className="card">
-              <h3>Relatórios de rota</h3>
-              <p className="small muted">“manual” = alguém tocou em Reportar problema. “auto” = números de cada otimização (app vs Geoapify).</p>
-              <div style={{ overflowX: 'auto' }}>
-                <table className="admin-table">
-                  <thead><tr><th>Quando</th><th>Tipo</th><th>Paradas</th><th>App</th><th>Geoapify</th><th>Problema</th></tr></thead>
-                  <tbody>{o.reports.map((r, i) => (
-                    <tr key={i}><td>{when(r.at)}</td><td><span className={'chip ' + (r.kind === 'manual' ? 'lime' : 'gray')}>{r.kind}</span></td><td className="num">{r.n}</td>
-                      <td className="num">{r.app_km ?? '—'} km · {r.app_min != null ? Math.round(r.app_min) : '—'} min</td>
-                      <td className="num">{r.ext_km ?? '—'} km · {r.ext_min != null ? Math.round(r.ext_min) : '—'} min</td>
-                      <td>{[...(r.problems || []), r.comment].filter(Boolean).join(' · ')}</td></tr>
-                  ))}</tbody>
-                </table>
-              </div>
-              {!o.reports.length && <p className="small muted">Ainda sem relatórios.</p>}
+              <h3>Entregas por dia (últimos 30 dias)</h3>
+              {!o.days.length ? <p className="small muted">Ainda sem entregas na nuvem.</p> : (
+                <div className="adm-chart">{o.days.map(d => (
+                  <div key={d.d} className="adm-bar" title={`${d.d}: ${d.n} (${d.ok} feitas)`}>
+                    <i style={{ height: `${(d.n / maxDay) * 100}%` }}><em style={{ height: `${d.n ? (d.ok / d.n) * 100 : 0}%` }} /></i>
+                    <span>{d.d.slice(8)}</span>
+                  </div>))}
+                </div>)}
+              <p className="tiny muted" style={{ marginTop: 6 }}>Barra clara = entregas do dia · parte verde = feitas.</p>
             </div>
           </>
         )}
+
+        {o && (tab === 'pessoas' || tab === 'equipes') && <div className="input-wrap"><Icon name="search" size={18} /><input className="input" placeholder="Procurar nome, e-mail ou equipe" value={q} onChange={e => setQ(e.target.value)} /></div>}
+
+        {o && tab === 'pessoas' && (
+          <div className="adm-list">
+            {o.users.filter(u => match(u.name, u.email, u.team)).map(u => (
+              <div key={u.id} className={'card adm-item' + (u.blocked ? ' blocked' : '')}>
+                <div className="row between wrap" style={{ gap: 6 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <b>{u.name || 'Sem nome'}</b> {u.admin && <span className="chip lime">admin</span>} {u.blocked && <span className="chip warn">bloqueada</span>} {!u.confirmed && <span className="chip gray">e-mail por confirmar</span>}
+                    <div className="small muted" style={{ overflowWrap: 'anywhere' }}>{u.email}</div>
+                  </div>
+                </div>
+                <div className="adm-meta">
+                  <span><Icon name="box" size={14} /> {u.team || 'sem equipe'}</span>
+                  <span><Icon name="layers" size={14} /> {u.records} registos</span>
+                  <span><Icon name="clock" size={14} /> login {when(u.last_login)}</span>
+                  <span><Icon name="cloud" size={14} /> sincronizou {when(u.last_sync)}</span>
+                  {u.errors > 0 && <span style={{ color: 'var(--warn)' }}><Icon name="alert" size={14} /> {u.errors} erros</span>}
+                  <span><Icon name="calendar" size={14} /> criada {when(u.created)}</span>
+                </div>
+                <div className="adm-actions">
+                  <button className="btn soft sm" onClick={() => setEdit({ title: 'Nome de ' + u.email, value: u.name || '', save: v => userAction(u, 'rename', v) })}><Icon name="edit" size={14} /> Nome</button>
+                  <button className="btn soft sm" onClick={() => setMoveUser(u)}><Icon name="users" size={14} /> Equipe</button>
+                  {!u.admin && (u.blocked
+                    ? <button className="btn soft sm" onClick={() => userAction(u, 'unblock')}><Icon name="check" size={14} /> Desbloquear</button>
+                    : <button className="btn line sm" onClick={() => setAct({ title: 'Bloquear conta?', text: `${u.email} deixa de conseguir ver e enviar dados. Pode desbloquear quando quiser.`, ok: 'Bloquear', run: () => userAction(u, 'block') })}><Icon name="lock" size={14} /> Bloquear</button>)}
+                  {!u.admin && <button className="btn line sm danger-text" onClick={() => setAct({ title: 'Apagar conta?', text: `Apaga a conta ${u.email} para sempre. Os registos da equipe ficam. Não dá para desfazer.`, ok: 'Apagar conta', danger: true, run: () => userAction(u, 'delete') })}><Icon name="x" size={14} /> Apagar</button>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {o && tab === 'equipes' && (
+          <div className="adm-list">
+            {o.teams.filter(t => match(t.name, (t.members || []).join(' '), t.code)).map(t => (
+              <div key={t.id} className="card adm-item">
+                <div className="row between wrap" style={{ gap: 6 }}><b>{t.name}</b><span className="chip gray">código {t.code}</span></div>
+                <div className="small muted">{(t.members || []).join(', ') || 'sem pessoas'}</div>
+                <div className="adm-meta">
+                  <span><Icon name="box" size={14} /> {t.deliveries} entregas</span>
+                  <span style={{ color: 'var(--good)' }}><Icon name="check" size={14} /> {t.delivered} feitas</span>
+                  <span><Icon name="x" size={14} /> {t.failed} falharam</span>
+                  <span><Icon name="layers" size={14} /> {t.records} registos</span>
+                  <span><Icon name="clock" size={14} /> última atividade {when(t.last)}</span>
+                </div>
+                <div className="adm-actions">
+                  <button className="btn soft sm" onClick={() => setEdit({ title: 'Nome da equipe', value: t.name, save: v => teamAction(t, 'rename', v) })}><Icon name="edit" size={14} /> Renomear</button>
+                  <button className="btn line sm danger-text" onClick={() => setAct({ title: 'Apagar equipe?', text: `Apaga "${t.name}" e os ${t.records} registos dela (entregas, despesas…). As pessoas ficam sem equipe. Não dá para desfazer.`, ok: 'Apagar equipe', danger: true, run: () => teamAction(t, 'delete') })}><Icon name="x" size={14} /> Apagar</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {o && tab === 'feedback' && <FeedbackAdmin />}
+        {o && tab === 'erros' && <ErrorsAdmin />}
+
+        {o && tab === 'rotas' && (
+          <div className="adm-list">
+            {!o.reports.length && <p className="small muted">Ainda sem relatórios de rota.</p>}
+            {o.reports.map(r => (
+              <div key={r.id} className="card adm-item">
+                <div className="row between wrap"><span><span className={'chip ' + (r.kind === 'manual' ? 'lime' : 'gray')}>{r.kind === 'manual' ? 'reportado' : 'automático'}</span> <b>{r.n_stops} paradas</b></span><span className="tiny muted">{when(r.created_at)} · {r.device}</span></div>
+                <div className="adm-meta">
+                  <span>App: {r.app_km ?? '—'} km · {r.app_min != null ? Math.round(r.app_min) : '—'} min</span>
+                  <span>Geoapify: {r.ext_km ?? '—'} km · {r.ext_min != null ? Math.round(r.ext_min) : '—'} min</span>
+                </div>
+                {([...(r.problems || []), r.comment].filter(Boolean).length > 0) && <p className="small" style={{ margin: 0 }}>{[...(r.problems || []), r.comment].filter(Boolean).join(' · ')}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {o && tab === 'exportar' && <ExportTab o={o} />}
       </div>
+
+      {act && <Confirm open={!!act} title={act.title} text={act.text} ok={act.ok} danger={act.danger} onOk={() => void act.run()} onClose={() => setAct(null)} />}
+      <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.title || ''}>
+        {edit && <EditValue value={edit.value} onSave={async v => { await edit.save(v); setEdit(null); }} />}
+      </Sheet>
+      <Sheet open={!!moveUser} onClose={() => setMoveUser(null)} title={'Equipe de ' + (moveUser?.name || moveUser?.email || '')}>
+        {moveUser && o && (
+          <div className="list">
+            {o.teams.map(t => <button key={t.id} className="li" disabled={t.id === moveUser.team_id} onClick={async () => { await userAction(moveUser, 'move_team', t.id); setMoveUser(null); }}><span className="badge-ic"><Icon name="box" size={16} /></span><span className="t grow">{t.name}</span>{t.id === moveUser.team_id && <span className="chip gray">atual</span>}</button>)}
+            {moveUser.team_id && <button className="li" onClick={async () => { await userAction(moveUser, 'remove_team'); setMoveUser(null); }}><span className="badge-ic"><Icon name="x" size={16} /></span><span className="t">Tirar da equipe</span></button>}
+          </div>
+        )}
+      </Sheet>
     </>
+  );
+}
+
+function EditValue({ value, onSave }: { value: string; onSave: (v: string) => Promise<void> }) {
+  const [v, setV] = useState(value);
+  return <div className="col"><input className="input" autoFocus value={v} onChange={e => setV(e.target.value)} /><button className="btn lime block" disabled={!v.trim()} onClick={() => void onSave(v.trim())}>Guardar</button></div>;
+}
+
+function ExportTab({ o }: { o: Full }) {
+  const [from, setFrom] = useState(new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10));
+  const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const exportDeliveries = async () => {
+    const { data, error } = await supabase!.rpc('admin_export_deliveries', { p_from: from, p_to: to });
+    if (error) return toast(error.message, 'err');
+    csv((data as any[]) || [], `entregas_${from}_a_${to}.csv`);
+  };
+  return (
+    <div className="col" style={{ gap: 12 }}>
+      <div className="card col">
+        <h3>Entregas de todas as equipes</h3>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <label className="field grow"><span className="lbl">De</span><input className="input" type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+          <label className="field grow"><span className="lbl">Até</span><input className="input" type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        </div>
+        <button className="btn lime block" onClick={exportDeliveries}><Icon name="download" size={18} /> Descarregar entregas (CSV)</button>
+      </div>
+      <div className="card col">
+        <h3>Outras listas</h3>
+        <button className="btn soft block" onClick={() => csv(o.users.map(u => ({ nome: u.name, email: u.email, equipe: u.team, criada: u.created, ultimo_login: u.last_login, ultima_sincronizacao: u.last_sync, registos: u.records, erros: u.errors, bloqueada: u.blocked ? 'sim' : 'não' })), 'pessoas.csv')}><Icon name="users" size={18} /> Pessoas (CSV)</button>
+        <button className="btn soft block" onClick={() => csv(o.teams.map(t => ({ equipe: t.name, codigo: t.code, pessoas: (t.members || []).join(', '), entregas: t.deliveries, feitas: t.delivered, falharam: t.failed, registos: t.records, ultima_atividade: t.last })), 'equipes.csv')}><Icon name="box" size={18} /> Equipes (CSV)</button>
+        <button className="btn soft block" onClick={() => csv(o.reports.map(r => ({ data: r.created_at, tipo: r.kind, paradas: r.n_stops, app_km: r.app_km, app_min: r.app_min, geoapify_km: r.ext_km, geoapify_min: r.ext_min, problemas: (r.problems || []).join(', '), comentario: r.comment, aparelho: r.device, versao: r.app_version })), 'relatorios_rota.csv')}><Icon name="route" size={18} /> Relatórios de rota (CSV)</button>
+        <p className="tiny muted">Os ficheiros abrem no Excel ou no Google Sheets.</p>
+      </div>
+    </div>
   );
 }

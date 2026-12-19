@@ -4,7 +4,7 @@ import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { flushReports } from './lib/report';
 import { flushFeedback } from './lib/feedback';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
-import { adoptDevice, cloudReady, cloudSession, initSync, supabase, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
+import { adoptDevice, cloudReady, cloudSession, initSync, signOut, supabase, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
@@ -135,6 +135,8 @@ function Main() {
   useEffect(() => {
     setIsAdmin(false);
     if (session.mode !== 'cloud' || !supabase) return;
+    // conta bloqueada pelo administrador: sai e avisa
+    supabase.rpc('am_i_blocked').then(async ({ data }) => { if (data === true) { toast('Esta conta foi bloqueada. Fale com o suporte do B2 Rota.', 'err'); await signOut(); } }, () => {});
     supabase.rpc('is_app_admin').then(({ data }) => {
       const yes = data === true; setIsAdmin(yes);
       // o administrador abre direto no painel (uma vez por abertura do app)
