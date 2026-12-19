@@ -21,6 +21,12 @@ export async function POST(req: Request) {
 
 // verificação rápida de saúde da IA (usada no diagnóstico do app)
 export async function GET(req: Request) {
+  // diagnóstico: que modelos a chave do Gemini pode usar (só nomes)
+  if (new URL(req.url).searchParams.has('modelos') && process.env.GEMINI_API_KEY) {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY } });
+    const j: any = await r.json();
+    return json({ models: (j.models || []).filter((m: any) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m: any) => m.name.replace('models/', '')) });
+  }
   try {
     const t = await complete('Responda apenas: ok', [{ role: 'user', content: 'ping' }], 5, req, false, true);
     return json({ ai: true, reply: t.slice(0, 20) });
