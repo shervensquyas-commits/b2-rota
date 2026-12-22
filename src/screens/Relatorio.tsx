@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import { TopBar } from '../components/ui';
 import { type Data, type useRoute as UR } from '../lib/store';
 import { brl, monthName, monthRange, num, parseIso, iso, today, dur } from '../lib/format';
-import { payFor, period, kmPerL } from '../lib/calc';
+import { payFor, period, kmPerL, units } from '../lib/calc';
 import { CATS } from './Financeiro';
 import { downloadText, exportCsv } from './Entregas';
 import type { ExpenseCat } from '../lib/db';
@@ -18,7 +18,7 @@ export function Relatorio({ data }: { data: Data; route: ReturnType<typeof UR> }
   const year = period(`${d.getFullYear()}-01-01`, b, data);
   const dels = data.deliveries.filter(x => x.date >= a && x.date <= b && x.status === 'entregue');
   const bySup = new Map<string, { n: number; v: number }>();
-  for (const x of dels) { const k = data.suppliers.find(s => s.id === x.supplierId)?.name || 'Padrão'; const r = bySup.get(k) || { n: 0, v: 0 }; r.n++; r.v += payFor(x, data); bySup.set(k, r); }
+  for (const x of dels) { const k = data.suppliers.find(s => s.id === x.supplierId)?.name || 'Padrão'; const r = bySup.get(k) || { n: 0, v: 0 }; r.n += units(x); r.v += payFor(x, data); bySup.set(k, r); }
   const workDays = new Set(dels.map(x => x.date)).size;
   const exps = data.expenses.filter(e => e.date >= a && e.date <= b);
   const title = `${monthName(a)[0].toUpperCase() + monthName(a).slice(1)} de ${d.getFullYear()}`;

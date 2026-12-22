@@ -14,6 +14,7 @@ import { Assistant } from './components/Assistant';
 import { NewsAuto, UpdateBar } from './components/News';
 import { markNewsSeen, reportVersion } from './lib/version';
 import { InstallBanner } from './components/InstallBanner';
+import { Replies } from './components/Replies';
 import { LiveRoute } from './components/LiveRoute';
 import { MascotFX } from './components/MascotFX';
 import { Home } from './screens/Home';
@@ -213,6 +214,7 @@ function Main() {
       <InstallBanner />
       <MascotFX />
       <LiveRoute data={data} nav={route.path === 'rotas/nav'} />
+      <Replies hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <Toasts />
     </div>

@@ -38,9 +38,13 @@ export const kmPerL = (c: Ctx) => c.vehicle?.kmPerL || 12;
 export const fuelPerKm = (c: Ctx) => c.settings.fuelPrice / kmPerL(c);
 export const costPerKm = (c: Ctx) => fuelPerKm(c) + c.settings.maintPerKm;
 
+/** Pacotes desta entrega. Vários no mesmo endereço = uma parada, mas cada pacote conta e é pago. */
+export const units = (d: Delivery) => Math.max(1, Math.round(d.packages || 1));
+export const unitsOf = (l: Delivery[]) => sum(l, units);
+
 export function payFor(d: Delivery, c: Ctx) {
   const s = c.suppliers.find(x => x.id === d.supplierId);
-  return s ? s.pay : c.settings.payDefault;
+  return (s ? s.pay : c.settings.payDefault) * units(d);
 }
 
 const inRange = (date: string, a: string, b: string) => date >= a && date <= b;
@@ -66,14 +70,14 @@ export function shiftMinutes(s: Shift, now = Date.now()) {
 // km por entrega aprendido do histórico (dias com hodômetro); senão 1,6 km
 export function learnedKmPerDelivery(c: Ctx) {
   const days = new Map<string, number>();
-  for (const d of c.deliveries) if (d.status === 'entregue') days.set(d.date, (days.get(d.date) || 0) + 1);
+  for (const d of c.deliveries) if (d.status === 'entregue') days.set(d.date, (days.get(d.date) || 0) + units(d));
   let km = 0, n = 0;
   for (const [date, cnt] of days) { const k = dayKm(date, c); if (k.real && cnt) { km += k.km; n += cnt; } }
   return n >= 10 ? { v: km / n, learned: true, days: days.size } : { v: 1.6, learned: false, days: 0 };
 }
 export function learnedMinPerDelivery(c: Ctx) {
   const days = new Map<string, number>();
-  for (const d of c.deliveries) if (d.status === 'entregue') days.set(d.date, (days.get(d.date) || 0) + 1);
+  for (const d of c.deliveries) if (d.status === 'entregue') days.set(d.date, (days.get(d.date) || 0) + units(d));
   let m = 0, n = 0;
   for (const [date, cnt] of days) { const mm = dayMinutes(date, c); if (mm > 0 && cnt) { m += mm; n += cnt; } }
   return n >= 10 ? { v: m / n, learned: true } : null;
@@ -102,7 +106,7 @@ export function period(from: string, to: string, c: Ctx): Period {
   c.shifts.filter(s => inRange(s.date, from, to)).forEach(s => days.add(s.date));
   let km = 0, allReal = true;
   for (const day of days) {
-    const cnt = done.filter(d => d.date === day).length;
+    const cnt = unitsOf(done.filter(d => d.date === day));
     const k = dayKm(day, c, cnt * kpd);
     km += k.km; if (!k.real) allReal = false;
   }
@@ -121,13 +125,13 @@ export function period(from: string, to: string, c: Ctx): Period {
   const profit = revenue - fuel - maintProvision - maintOver - extras - losses;
   let minutes = 0; for (const day of days) minutes += dayMinutes(day, c);
   const byPerson: Record<string, { n: number; rev: number }> = {};
-  for (const d of done) { const k = d.doneBy || '—'; byPerson[k] = byPerson[k] || { n: 0, rev: 0 }; byPerson[k].n++; byPerson[k].rev += payFor(d, c); }
+  for (const d of done) { const k = d.doneBy || '—'; byPerson[k] = byPerson[k] || { n: 0, rev: 0 }; byPerson[k].n += units(d); byPerson[k].rev += payFor(d, c); }
   const bp = c.bills.filter(b => b.paidAt && inRange(b.paidAt.slice(0, 10), from, to));
   const bd = c.bills.filter(b => !b.paidAt && inRange(b.due, from, to));
   const billsPaid = sum(bp, b => b.amount);
   return {
-    from, to, delivered: done.length, failed: dels.filter(d => d.status === 'falhou').length,
-    pending: dels.filter(d => d.status === 'pendente').length, packages: sum(done, d => d.packages || 1),
+    from, to, delivered: unitsOf(done), failed: unitsOf(dels.filter(d => d.status === 'falhou')),
+    pending: unitsOf(dels.filter(d => d.status === 'pendente')), packages: unitsOf(done),
     revenue, km, kmReal: allReal && days.size > 0, fuel, maintProvision, maintSpent, maintOver, extras, losses,
     refuels, refuelLiters, profit, minutes, perHour: minutes > 0 ? profit / (minutes / 60) : 0, byCat, byPerson,
     billsPaid, billsDue: sum(bd, b => b.amount), leftover: profit - billsPaid,
@@ -165,9 +169,9 @@ export function advisorBase(c: Ctx) {
   const k = learnedKmPerDelivery(c);
   const m = learnedMinPerDelivery(c);
   const done = c.deliveries.filter(d => d.status === 'entregue');
-  const avgPay = done.length ? sum(done, d => payFor(d, c)) / done.length : c.settings.payDefault;
+  const avgPay = done.length ? sum(done, d => payFor(d, c)) / unitsOf(done) : c.settings.payDefault;
   const byDay = new Map<string, number>();
-  done.forEach(d => byDay.set(d.date, (byDay.get(d.date) || 0) + 1));
+  done.forEach(d => byDay.set(d.date, (byDay.get(d.date) || 0) + units(d)));
   const ref = byDay.size ? Math.max(20, sum([...byDay.values()], x => x) / byDay.size) : 50;
   return { kmPerDel: k.v, learned: k.learned, minPerDel: m?.v ?? null, avgPay, refN: ref };
 }

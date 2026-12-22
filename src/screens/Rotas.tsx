@@ -9,7 +9,7 @@ import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } fr
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
 import { routeSig, runOptimize, setManual, type Cached } from '../lib/optimize';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
-import { fuelPerKm, payFor } from '../lib/calc';
+import { fuelPerKm, payFor, unitsOf } from '../lib/calc';
 import { autoTelemetry, manualReport, snapshotStops } from '../lib/report';
 import { addrKey, googleRouteTime, haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
 import { offlineStatus } from '../lib/mapOffline';
@@ -248,7 +248,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <div className="row"><Icon name="pin" size={18} style={{ color: 'var(--brand)' }} /><h3>{cache && !stale ? 'Rota otimizada' : 'Rota por otimizar'}</h3>{cache && !stale && <span className="chip lime">{cache.source === 'osrm' ? 'pelas ruas' : 'estimada'}</span>}</div>
                   </div>
                   <div className="grid g4 collapse">
-                    <div className="stat"><b>{pending.length}</b><span>Entregas{cache && !stale && nStops !== pending.length ? ` · ${nStops} paradas` : ''}</span></div>
+                    <div className="stat"><b>{unitsOf(pending)}</b><span>{unitsOf(pending) !== pending.length ? 'Pacotes' : 'Entregas'}{cache && !stale && nStops !== unitsOf(pending) ? ` · ${nStops} paradas` : ''}</span></div>
                     <div className="stat"><b>{num(totals.km)} km</b><span>Distância</span></div>
                     <div className="stat"><b>{dur(remainingMin)}</b><span>Tempo estimado</span></div>
                     <div className="stat"><b>{brl(fuel)}</b><span>Combustível</span></div>

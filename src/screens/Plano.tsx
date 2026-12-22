@@ -5,7 +5,7 @@ import { Field, NumInput, Seg, TopBar } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast } from '../lib/store';
 import { save, type Plan } from '../lib/db';
 import { brl, dayLabel, dur, num, today, tomorrow, addDays, shortDate } from '../lib/format';
-import { advisorBase, evalN, maxFit, remindersFor, verdict } from '../lib/calc';
+import { advisorBase, evalN, maxFit, remindersFor, units, verdict } from '../lib/calc';
 import { planRoutes } from '../lib/geo';
 import { askNotif, notifPermission } from '../lib/notify';
 
@@ -141,7 +141,7 @@ function Advisor({ data }: { data: Data }) {
   const base = advisorBase(data);
   const lastDays = useMemo(() => {
     const m = new Map<string, number>();
-    data.deliveries.filter(d => d.status === 'entregue').forEach(d => m.set(d.date, (m.get(d.date) || 0) + 1));
+    data.deliveries.filter(d => d.status === 'entregue').forEach(d => m.set(d.date, (m.get(d.date) || 0) + units(d)));
     return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]));
   }, [data.deliveries]);
   const lastN = lastDays[0]?.[1];

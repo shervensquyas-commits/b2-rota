@@ -4,7 +4,7 @@ import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../componen
 import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
 import { save, patch, getSession, type Shift } from '../lib/db';
 import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween, dayLabel, shortDate } from '../lib/format';
-import { goalForecast, hasHistory, payFor, periodMonth, periodToday, periodWeek, shiftMinutes } from '../lib/calc';
+import { goalForecast, hasHistory, payFor, periodMonth, periodToday, periodWeek, shiftMinutes, unitsOf } from '../lib/calc';
 import { cloudReady, startUpgrade, syncNow, type SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
@@ -28,6 +28,8 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
   const plan = useMemo(() => autoPlan(data), [data]);
   const [shiftOpen, setShiftOpen] = useState<null | 'start' | 'end'>(null);
   const next = pending[0];
+  // pacotes (vários no mesmo endereço contam todos)
+  const nAll = unitsOf(todays), nDone = unitsOf(done), nLeft = unitsOf(pending);
 
   const alerts = useMemo(() => {
     const out: { tone: 'warn' | 'bad' | 'info'; icon: string; text: string; go: string }[] = [];
@@ -58,7 +60,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
             <img className="avatar" src={avatarFor(me.name)} alt="" />
             <div className="grow">
               <h1>{greeting()}, {me.name}! 👋</h1>
-              <p className="small">{todays.length ? `${weekday(t)[0].toUpperCase() + weekday(t).slice(1)} · ${pending.length} por entregar` : 'Tudo pronto para as entregas de hoje?'}</p>
+              <p className="small">{todays.length ? `${weekday(t)[0].toUpperCase() + weekday(t).slice(1)} · ${nLeft} por entregar` : 'Tudo pronto para as entregas de hoje?'}</p>
             </div>
             <button className="iconbtn" aria-label="Plano e lembretes" onClick={() => go('plano')}><Icon name="bell" />{alerts.length > 0 && <span className="dot" />}</button>
           </div>
@@ -82,8 +84,8 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
         )}
         <div className="today-card rise" style={{ ['--i' as any]: 0 }}>
           <div className="row" style={{ gap: 16, alignItems: 'center' }}>
-            <div className="today-ring" style={{ ['--p' as any]: todays.length ? done.length / todays.length : 0 }}>
-              <div><b className="num">{done.length}</b><span>de {todays.length}</span></div>
+            <div className="today-ring" style={{ ['--p' as any]: nAll ? nDone / nAll : 0 }}>
+              <div><b className="num">{nDone}</b><span>de {nAll}</span></div>
             </div>
             <div className="grow" style={{ minWidth: 0 }}>
               <span className="eyebrow" style={{ color: '#cbb8ff' }}>Hoje</span>
@@ -91,11 +93,11 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               <span className="small" style={{ color: '#d9ccff' }}>previsto · lucro {brl(p.profit)}{p.failed ? ` · ${p.failed} não entregues` : ''}</span>
             </div>
           </div>
-          <div className="today-bar"><i style={{ width: `${todays.length ? (done.length / todays.length) * 100 : 0}%` }} /></div>
+          <div className="today-bar"><i style={{ width: `${nAll ? (nDone / nAll) * 100 : 0}%` }} /></div>
           {todays.length === 0
             ? <button className="btn lime block" onClick={() => go('entregas/lista')}><Icon name="list" size={18} /> Ler a lista do dia</button>
             : pending.length
-              ? <button className="btn lime block" onClick={() => go('rotas')}><Icon name="route" size={18} /> {next?.seq != null ? 'Continuar a rota' : 'Montar a rota'} · faltam {pending.length}</button>
+              ? <button className="btn lime block" onClick={() => go('rotas')}><Icon name="route" size={18} /> {next?.seq != null ? 'Continuar a rota' : 'Montar a rota'} · faltam {nLeft}</button>
               : <p className="small" style={{ color: '#d9ccff', margin: 0 }}>🎉 Tudo entregue hoje! Não se esqueça de terminar a jornada com o km final.</p>}
         </div>
 
@@ -142,7 +144,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
 
         {next ? (
           <div className="nowcard">
-            <div className="row between"><span className="eyebrow" style={{ color: '#cbb8ff' }}>Próxima entrega {next.seq != null ? `· nº ${next.seq + 1}` : ''}</span><span className="chip lime">{pending.length} faltam</span></div>
+            <div className="row between"><span className="eyebrow" style={{ color: '#cbb8ff' }}>Próxima entrega {next.seq != null ? `· nº ${next.seq + 1}` : ''}</span><span className="chip lime">{nLeft} faltam</span></div>
             <div className="addr">{next.street}{next.number ? `, ${next.number}` : ''}</div>
             <p style={{ color: '#d9ccff' }}>{[next.district, next.customer].filter(Boolean).join(' · ')}</p>
             <div className="row">

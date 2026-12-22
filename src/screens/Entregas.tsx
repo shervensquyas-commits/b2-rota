@@ -1,5 +1,6 @@
 import { ListaRota } from './ListaRota';
 import { useEffect, useMemo, useState } from 'react';
+import { Packs } from '../components/Packs';
 import { Icon } from '../components/Icon';
 import { Confirm, Empty, Sheet, TopBar } from '../components/ui';
 import { DeliveryForm, DeliverSheet, FailSheet, ReturnsSheet, StatusChip, ContactRow, addrLine } from '../components/DeliveryParts';
@@ -7,7 +8,7 @@ import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, back, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Delivery } from '../lib/db';
 import { brl, dayLabel, today, tomorrow, addDays, fmtPhone, hhmm, shortDate } from '../lib/format';
-import { payFor } from '../lib/calc';
+import { payFor, units } from '../lib/calc';
 import { navLinks, geocodeParts } from '../lib/geo';
 import { proofUrl } from '../lib/sync';
 
@@ -109,6 +110,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
                     <span className="dl-sub">{[d.district, d.customer, q ? shortDate(d.date) : ''].filter(Boolean).join(' · ')}</span>
                     <div className="dl-tags">
                       <StatusChip d={d} />
+                      <Packs small value={units(d)} onChange={n => void patch<Delivery>(d.id, { packages: n })} />
                       {sup(d.supplierId) && <span className="chip gray">{sup(d.supplierId)!.name}</span>}
                       {d.lat == null && <span className="chip warn">sem mapa</span>}
                       {d.lat != null && (d.geo === 'rua' || d.geo === 'cep') && <span className="chip gray" title="Ponto no meio da rua: confira no mapa">local aprox.</span>}
@@ -179,9 +181,9 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
         </div>
         <div className="card">
           <div className="kv"><span>Fornecedor</span><span>{sup?.name || 'Padrão'}</span></div>
-          <div className="kv"><span>Ganho</span><span>{brl(payFor(d, data))}</span></div>
+          <div className="kv"><span>Ganho</span><span>{units(d) > 1 ? `${units(d)} × ${brl(payFor(d, data) / units(d))} = ` : ''}{brl(payFor(d, data))}</span></div>
           {d.product && <div className="kv"><span>Produto</span><span>{d.product}</span></div>}
-          <div className="kv"><span>Volumes</span><span>{d.packages || 1}</span></div>
+          <div className="kv"><span>Pacotes</span><Packs small value={units(d)} onChange={n => void patch<Delivery>(d.id, { packages: n })} /></div>
           {d.notes && <div className="kv"><span>Observações</span><span>{d.notes}</span></div>}
           {d.rescheduledFrom && <div className="kv"><span>Reagendada de</span><span>{shortDate(d.rescheduledFrom)}{d.failReason ? ` (${d.failReason})` : ''}</span></div>}
           {d.status !== 'pendente' && <div className="kv"><span>{d.status === 'entregue' ? 'Entregue por' : 'Tentativa por'}</span><span>{d.doneBy || '—'} às {hhmm(d.doneAt)}</span></div>}

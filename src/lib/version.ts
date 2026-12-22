@@ -9,12 +9,12 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
-  { id: '2026-12-22-b', date: '2026-12-22', title: 'Suas sugestões já estão no app', items: [
+  { id: '2026-12-22-c', date: '2026-12-22', title: 'Suas sugestões já estão no app', items: [
+    { i: 'dollar', t: 'Cada pacote conta', d: 'Vários pacotes no mesmo endereço contam todos no ganho. Faltou algum? Em Entregas, toque no + ao lado do endereço, mesmo nas já entregues.' },
     { i: 'locate', t: 'Rota a partir de onde você está', d: 'A rota de hoje já começa na sua localização. Para refazer na hora, toque em “Refazer daqui”.' },
     { i: 'refresh', t: 'Terminou uma entrega? A rota se ajusta', d: 'O app vê onde você está e muda a ordem do que falta, só quando isso economiza tempo.' },
     { i: 'bell', t: 'Aviso quando estiver chegando', d: 'Som, vibração e um cartão na tela quando você chega perto da entrega, com o app aberto.' },
     { i: 'pin', t: 'Endereços conferidos', d: 'Cada endereço é comparado com 59 mil casas de Três Lagoas e corrigido se estava no lugar errado.' },
-    { i: 'check', t: '“Estou na porta”', d: 'Parada no lugar errado? Toque nos três pontinhos da rota e acerte o local. Da próxima vez já fica certo.' },
   ] },
 ];
 const SEEN = 'b2-news';

@@ -673,3 +673,10 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .near-card .go { border: 0; border-radius: 12px; padding: 11px 14px; background: #b6ef2b; color: #1b0b3a; font-weight: 700; cursor: pointer; } .near-card .x { border: 0; background: transparent; color: #fff; padding: 8px; cursor: pointer; }
 @keyframes near-in { from { transform: translateY(-30px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .near-card { animation: none; } }
+
+/* quantidade de pacotes */
+.packs { display: inline-flex; align-items: center; border-radius: 14px; background: var(--brand-50); color: var(--brand); overflow: hidden; flex: none; }
+.packs button { width: 46px; height: 46px; border: 0; background: transparent; color: inherit; font-size: 1.5rem; font-weight: 700; line-height: 1; cursor: pointer; } .packs button:disabled { opacity: .3; } .packs button:active { background: rgba(107,33,214,.15); }
+.packs b { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: .95rem; }
+.packs.sm { border-radius: 10px; } .packs.sm button { width: 34px; height: 32px; font-size: 1.15rem; } .packs.sm b { font-size: .82rem; }
+.packs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; } .packs-row > div { display: flex; flex-direction: column; min-width: 0; }

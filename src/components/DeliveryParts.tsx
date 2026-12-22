@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Packs } from './Packs';
 import { Icon, WhatsIcon } from './Icon';
 import { Field, NumInput, Sheet, compressImage } from './ui';
 import { AddressSearch } from './AddressSearch';
@@ -139,7 +140,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
           <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { void onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
           <input ref={galRef} type="file" accept="image/*" hidden onChange={e => { void onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
           <div className="row wrap" style={{ marginTop: 12 }}>
-            <button type="button" className="btn lime grow" disabled={!!reading} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {reading || 'Tirar foto da etiqueta'}</button>
+            <button type="button" className="btn lime grow" disabled={!!reading} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {reading || 'Tirar foto'}</button>
             {!reading && <button type="button" className="btn soft" onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> Da galeria</button>}
           </div>
           {labelInfo && <p className="small" style={{ marginTop: 8 }}><span className={'chip ' + (labelInfo.confidence === 'alta' ? 'good' : labelInfo.confidence === 'media' ? 'warn' : 'bad')}>Leitura {labelInfo.confidence}</span> {labelInfo.supplier && <> · {labelInfo.supplier}</>}</p>}
@@ -157,6 +158,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
           <Field className="s3" label="Complemento"><input className="input" value={f.complement} onChange={e => set({ complement: e.target.value })} placeholder="Casa, apto, referência" /></Field>
           <Field className="s3" label="Cidade"><input className="input" value={f.city} onChange={e => set({ city: e.target.value })} /></Field>
         </div>
+        <div className="packs-row"><div><b>Quantos pacotes neste endereço?</b><span className="small muted">Cada pacote conta no ganho: {brl(pay * Math.max(1, f.packages || 1))}</span></div><Packs value={f.packages || 1} onChange={v => set({ packages: v })} /></div>
         <div className="row wrap">
           {f.lat != null ? <span className="chip good"><Icon name="pin" size={12} /> No mapa</span> : <span className="chip warn"><Icon name="pin" size={12} /> Ainda sem ponto no mapa</span>}
           <button type="button" className="btn soft sm" onClick={() => setPick(true)}><Icon name="pin" size={16} /> Marcar no mapa</button>
@@ -168,7 +170,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
         <div className="form-grid">
           <Field className="s3" label="Nome do cliente"><input className="input" value={f.customer} onChange={e => set({ customer: e.target.value })} autoComplete="off" /></Field>
           <Field className="s3" label="Telefone"><input className="input" type="tel" value={f.phone} onChange={e => set({ phone: e.target.value })} onBlur={() => set({ phone: fmtPhone(f.phone) })} placeholder="(67) 9 9999-9999" /></Field>
-          <Field className="s3" label="Fornecedor" hint={`Paga ${brl(pay)} por entrega`}>
+          <Field className="s3" label="Fornecedor" hint={`Paga ${brl(pay)} por pacote`}>
             <select className="input" value={f.supplierId} onChange={e => set({ supplierId: e.target.value })}>
               <option value="">Padrão ({brl(data.settings.payDefault)})</option>
               {data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -179,8 +181,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
               <input className="input" type="date" value={f.date} onChange={e => set({ date: e.target.value })} />
             </div>
           </Field>
-          <Field className="s4" label="Produto"><input className="input" value={f.product} onChange={e => set({ product: e.target.value })} /></Field>
-          <Field className="s2" label="Volumes"><NumInput value={f.packages} onChange={v => set({ packages: v || 1 })} decimals={0} /></Field>
+          <Field label="Produto"><input className="input" value={f.product} onChange={e => set({ product: e.target.value })} /></Field>
           <Field label="Código de rastreio" hint={dup ? <span className="err">Atenção: este código já está noutra entrega ({dup.date}).</span> : undefined}><input className="input" value={f.tracking} onChange={e => set({ tracking: e.target.value.toUpperCase() })} style={{ fontFamily: 'ui-monospace, monospace' }} /></Field>
           <Field label="Observações"><textarea className="input" value={f.notes} onChange={e => set({ notes: e.target.value })} placeholder="Portão azul, deixar com o vizinho…" /></Field>
         </div>
@@ -219,19 +220,20 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
   const [preview, setPreview] = useState<string>('');
   const [sig, setSig] = useState<string | null>(null);
   const [receiver, setReceiver] = useState('');
+  const [packs, setPacks] = useState(1);
   const [mode, setMode] = useState<'nada' | 'foto' | 'assinatura'>('nada');
   const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) { setPhoto(null); setPreview(''); setSig(null); setReceiver(''); setMode('nada'); } }, [open]);
+  useEffect(() => { if (open) { setPhoto(null); setPreview(''); setSig(null); setReceiver(''); setMode('nada'); setPacks(Math.max(1, d?.packages || 1)); } }, [open]);
   if (!d) return null;
   const ok = async () => {
     let proofId: string | undefined;
     if (photo) { proofId = uid(); await db.blobs.put({ id: proofId, blob: photo, uploaded: false, recId: d.id }); }
     let pos: LatLng | null = null;
     try { pos = await new Promise<LatLng | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude }), () => r(null), { timeout: 3000, maximumAge: 60000 }) : r(null)); } catch { /* */ }
-    await patch<Delivery>(d.id, { status: 'entregue', doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
+    await patch<Delivery>(d.id, { status: 'entregue', packages: packs, doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
     scheduleSync(300);
     window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos } }));
-    celebrate(payValue ?? 0);
+    celebrate(((payValue ?? 0) / Math.max(1, d.packages || 1)) * packs);
     if (app) setTimeout(() => toast(`Confirme também no app ${app.name}`, 'info', { label: `Abrir ${app.name}`, run: () => { location.href = app.url; } }), 1800);
     onClose(); onDone?.();
   };
@@ -239,6 +241,7 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
     <Sheet open={open} onClose={onClose} title="Confirmar entrega">
       <div className="col">
         <p className="muted">{addrLine(d)}{d.customer ? ` · ${d.customer}` : ''}</p>
+        <div className="packs-row"><div><b>Quantos pacotes entregou aqui?</b>{payValue ? <span className="small muted">Ganho: {brl((payValue / Math.max(1, d.packages || 1)) * packs)}</span> : null}</div><Packs value={packs} onChange={setPacks} /></div>
         <div className="seg">
           <button className={mode === 'nada' ? 'on' : ''} onClick={() => setMode('nada')}>Sem prova</button>
           <button className={mode === 'foto' ? 'on' : ''} onClick={() => { setMode('foto'); setTimeout(() => fileRef.current?.click(), 50); }}>Foto</button>
