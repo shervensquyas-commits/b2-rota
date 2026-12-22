@@ -7,6 +7,7 @@ import { reviewPoints } from '../lib/geoFix';
 import { pdfToImages } from '../lib/pdfPages';
 import { readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
 import { addrKey, geocodeParts } from '../lib/geo';
+import { payRate } from '../lib/pay';
 import { brl, dayLabel, today } from '../lib/format';
 
 type Step = 'fotos' | 'conferir' | 'importar';
@@ -70,7 +71,7 @@ export function ListaRota({ data }: { data: Data }) {
   const chosen = rows.filter(r => !skip.has(r.n));
   const known = useMemo(() => new Set(data.deliveries.map(d => d.tracking).filter(Boolean)), [data.deliveries]);
   const sameAddr = useMemo(() => { const m = new Map<string, number>(); rows.forEach(r => { const k = (r.street + r.number).toLowerCase(); m.set(k, (m.get(k) || 0) + 1); }); return m; }, [rows]);
-  const pay = data.suppliers.find(s => s.id === supplierId)?.pay ?? data.settings.payDefault;
+  const pay = payRate(date, supplierId || undefined, data).rate;
 
   const doImport = async () => {
     if (!chosen.length) return;

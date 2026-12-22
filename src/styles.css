@@ -680,3 +680,6 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .packs b { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: .95rem; }
 .packs.sm { border-radius: 10px; } .packs.sm button { width: 34px; height: 32px; font-size: 1.15rem; } .packs.sm b { font-size: .82rem; }
 .packs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; } .packs-row > div { display: flex; flex-direction: column; min-width: 0; }
+
+.special-day { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; border-radius: 18px; padding: 14px 16px; background: linear-gradient(120deg, #b6ef2b, #8fd40a); color: #1b0b3a; cursor: pointer; font: inherit; }
+.special-day > span { font-size: 1.7rem; font-weight: 800; } .special-day b, .special-day small { display: block; } .special-day small { font-size: .86rem; opacity: .85; }

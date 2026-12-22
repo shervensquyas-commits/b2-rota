@@ -1,3 +1,4 @@
+import { payRate } from './pay';
 import type { Bill, Delivery, Expense, Settings, Shift, Supplier, Vehicle, Damage } from './db';
 import { addDays, daysBetween, monthRange, parseIso, sum, today, weekRange } from './format';
 
@@ -43,8 +44,7 @@ export const units = (d: Delivery) => Math.max(1, Math.round(d.packages || 1));
 export const unitsOf = (l: Delivery[]) => sum(l, units);
 
 export function payFor(d: Delivery, c: Ctx) {
-  const s = c.suppliers.find(x => x.id === d.supplierId);
-  return (s ? s.pay : c.settings.payDefault) * units(d);
+  return payRate(d.date, d.supplierId, c).rate * units(d);
 }
 
 const inRange = (date: string, a: string, b: string) => date >= a && date <= b;

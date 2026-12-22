@@ -56,7 +56,7 @@ export interface Delivery extends Base {
   returnedBy?: string;
 }
 
-export interface Supplier extends Base { kind: 'supplier'; name: string; pay: number; color: string; appName?: string; appLink?: string }
+export interface Supplier extends Base { kind: 'supplier'; name: string; pay: number; payLog?: { until: string; pay: number }[]; color: string; appName?: string; appLink?: string }
 export interface Vehicle extends Base { kind: 'vehicle'; model: string; kmPerL: number; plate: string; year: string; fuel: 'gasolina' | 'etanol' | 'flex' | 'diesel'; odometer?: number; nextServiceKm?: number; nextServiceNote?: string; color?: string; body?: 'hatch' | 'sedan' | 'suv' | 'picape' | 'furgao' }
 export interface Shift extends Base { kind: 'shift'; date: string; by: string; kmStart?: number; kmEnd?: number; startAt?: string; endAt?: string; pauses?: { from: string; to?: string }[] }
 export type ExpenseCat = 'combustivel' | 'manutencao' | 'estacionamento' | 'alimentacao' | 'perda' | 'outros';
@@ -84,6 +84,10 @@ export interface Settings extends Base {
   fuelRegion: string;
   maintPerKm: number;
   payDefault: number;
+  payLog?: { until: string; pay: number }[]; // valores antigos
+  payHolidayX?: number;                 // feriado: multiplicador que a equipe definiu
+  payDays?: Record<number, number>;     // dia da semana (0=domingo) → multiplicador
+  payDates?: Record<string, number>;    // data combinada → multiplicador
   speedKmh: number;
   stopMin: number;
   learnSince?: string;   // aprendizagem do tempo só conta a partir daqui (botão “Recomeçar”)

@@ -104,7 +104,7 @@ export function Onboarding({ data }: { data: Data }) {
 
         {step === 2 && (
           <div className="col">
-            <Field label="Valor padrão por entrega"><NumInput value={pay} onChange={v => { setPay(v); setSups(sups.map(x => ({ ...x, pay: x.pay || v || 0 }))); }} prefix="R$" placeholder="ex.: 3,00" autoFocus /></Field>
+            <Field label="Valor por pacote"><NumInput value={pay} onChange={v => { setPay(v); setSups(sups.map(x => ({ ...x, pay: x.pay || v || 0 }))); }} prefix="R$" placeholder="ex.: 3,00" autoFocus /></Field>
             <div className="field">
               <span className="lbl">Para quem entrega? (opcional)</span>
               <div className="row wrap">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { payRate } from '../lib/pay';
 import { Packs } from './Packs';
 import { Icon, WhatsIcon } from './Icon';
 import { Field, NumInput, Sheet, compressImage } from './ui';
@@ -120,7 +121,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
   };
 
   const dup = f.tracking && data.deliveries.find(d => d.tracking === f.tracking.trim() && d.id !== initial?.id);
-  const pay = data.suppliers.find(s => s.id === f.supplierId)?.pay ?? data.settings.payDefault;
+  const rate = payRate(f.date, f.supplierId || undefined, data); const pay = rate.rate;
 
   return (
     <div className="col" style={{ gap: 14 }}>
@@ -158,7 +159,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
           <Field className="s3" label="Complemento"><input className="input" value={f.complement} onChange={e => set({ complement: e.target.value })} placeholder="Casa, apto, referência" /></Field>
           <Field className="s3" label="Cidade"><input className="input" value={f.city} onChange={e => set({ city: e.target.value })} /></Field>
         </div>
-        <div className="packs-row"><div><b>Quantos pacotes neste endereço?</b><span className="small muted">Cada pacote conta no ganho: {brl(pay * Math.max(1, f.packages || 1))}</span></div><Packs value={f.packages || 1} onChange={v => set({ packages: v })} /></div>
+        <div className="packs-row"><div><b>Quantos pacotes neste endereço?</b><span className="small muted">{rate.x !== 1 ? `${rate.why}: ${brl(pay)} por pacote · ` : 'Cada pacote conta no ganho: '}{brl(pay * Math.max(1, f.packages || 1))}</span></div><Packs value={f.packages || 1} onChange={v => set({ packages: v })} /></div>
         <div className="row wrap">
           {f.lat != null ? <span className="chip good"><Icon name="pin" size={12} /> No mapa</span> : <span className="chip warn"><Icon name="pin" size={12} /> Ainda sem ponto no mapa</span>}
           <button type="button" className="btn soft sm" onClick={() => setPick(true)}><Icon name="pin" size={16} /> Marcar no mapa</button>

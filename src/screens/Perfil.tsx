@@ -7,10 +7,11 @@ import { type Data, type useRoute as UR, applyTheme, getTheme, go, saveSettings,
 import { appPackage } from '../lib/appLink';
 import { db, getSession, patch, remove, save, wipeLocal, type AnyRec, type Profile, type Settings, type Supplier, type Vehicle } from '../lib/db';
 import { CARS, FUEL_REGIONS, kmPerLFor } from '../lib/cars';
-import { brl, num, shortDate } from '../lib/format';
+import { brl, num, shortDate, today } from '../lib/format';
 import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
 import { startUpgrade, supabase } from '../lib/sync';
 import { Ajuda } from './Ajuda';
+import { HOLIDAY_X, WEEKDAYS, changeFrom, nextHoliday } from '../lib/pay';
 import { NewsSheet } from '../components/News';
 import { BUILD } from '../lib/version';
 import { syncLabel } from '../App';
@@ -54,7 +55,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const items: [string, string, string, string][] = [
     ['perfil/ajuda', 'chat', 'Problemas e sugestões', 'Reportar um erro, sugerir melhorias ou tirar dúvidas'],
     ['perfil/carro', 'car', 'Carro e combustível', `${data.vehicle?.model || '—'} · ${brl(data.settings.fuelPrice)}/L`],
-    ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por entrega · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
+    ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por pacote${(data.settings.payHolidayX ?? 1) !== 1 ? ` · feriado ${data.settings.payHolidayX}×` : ''} · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
     ['perfil/fornecedores', 'tag', 'Fornecedores', `${data.suppliers.length} cadastrados`],
     ['perfil/metas', 'target', 'Metas', data.settings.goals.profitWeek || data.settings.goals.profitMonth ? `${brl(data.settings.goals.profitWeek)}/semana · ${brl(data.settings.goals.profitMonth)}/mês` : 'Ainda não definidas'],
     ['perfil/rota', 'route', 'Rota e ponto de partida', data.settings.base?.label || 'Base não definida'],
@@ -223,13 +224,17 @@ function GanhosCfg({ data }: { data: Data }) {
   const [cycle, setCycle] = useState<'semanal' | 'mensal'>(s.payCycle || 'semanal');
   const [wd, setWd] = useState(s.payWeekday ?? 3);
   const [md, setMd] = useState<number | undefined>(s.payMonthDay ?? 5);
+  const [past, setPast] = useState(false);
+  const [hx, setHx] = useState(s.payHolidayX ?? HOLIDAY_X); const [days, setDays] = useState<Record<number, number>>(s.payDays || {}); const [dates, setDates] = useState<Record<string, number>>(s.payDates || {});
   return (
     <div className="col">
       <div className="card col">
-        <Field label="Valor padrão por entrega" hint="Para entregas sem fornecedor. Cada fornecedor pode ter o seu valor."><NumInput value={pay} onChange={setPay} prefix="R$" /></Field>
+        <Field label="Valor por pacote" hint="Vários pacotes no mesmo endereço contam todos. Cada fornecedor pode ter o seu valor."><NumInput value={pay} onChange={setPay} prefix="R$" /></Field>
+        {pay !== s.payDefault && <PastToggle on={past} set={setPast} old={s.payDefault} />}
         <div className="field"><span className="lbl">Como dividir o lucro entre as duas</span><Seg value={split} onChange={setSplit} options={[['entregas', 'Pelas entregas de cada uma'], ['metade', 'Meio a meio']]} /></div>
         <Field label="Mínimo que compensa por hora" hint="Usado no “Vale a pena?”."><NumInput value={minH} onChange={setMinH} prefix="R$" suffix="/h" /></Field>
       </div>
+      <PayDays base={pay || s.payDefault} hx={hx} setHx={setHx} days={days} setDays={setDays} dates={dates} setDates={setDates} />
       <div className="card col">
         <h3>Quando recebem</h3>
         <Seg value={cycle} onChange={setCycle} options={[['semanal', 'Toda semana'], ['mensal', 'Uma vez por mês']]} />
@@ -237,7 +242,7 @@ function GanhosCfg({ data }: { data: Data }) {
           ? <Field label="Dia do pagamento" hint="Paga as entregas da semana anterior (segunda a domingo)."><select className="input" value={wd} onChange={e => setWd(Number(e.target.value))}>{['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((d, i) => <option key={i} value={i}>{d}</option>)}</select></Field>
           : <Field label="Dia do mês" hint="Paga as entregas do mês anterior."><NumInput value={md} onChange={setMd} decimals={0} /></Field>}
       </div>
-      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { payDefault: pay || 3, splitMode: split, minPerHour: minH || 0, payCycle: cycle, payWeekday: wd, payMonthDay: Math.min(28, Math.max(1, md || 5)) }); toast('Guardado'); go('perfil'); }}>Guardar</button>
+      <button className="btn lime lg block" onClick={async () => { const np = pay || 3; await saveSettings(s, { payDefault: np, payLog: np === s.payDefault ? s.payLog : past ? [] : changeFrom(s.payLog, s.payDefault, today()), payHolidayX: hx, payDays: days, payDates: dates, splitMode: split, minPerHour: minH || 0, payCycle: cycle, payWeekday: wd, payMonthDay: Math.min(28, Math.max(1, md || 5)) }); toast('Guardado'); go('perfil'); }}>Guardar</button>
     </div>
   );
 }
@@ -246,8 +251,8 @@ function Fornecedores({ data }: { data: Data }) {
   const [edit, setEdit] = useState<Supplier | 'new' | null>(null);
   const [name, setName] = useState(''); const [pay, setPay] = useState<number | undefined>(); const [color, setColor] = useState('#6b21d6');
   const [appName, setAppName] = useState(''); const [appLink, setAppLink] = useState('');
-  const [del, setDel] = useState(false);
-  useEffect(() => { if (edit && edit !== 'new') { setName(edit.name); setPay(edit.pay); setColor(edit.color); setAppName(edit.appName || ''); setAppLink(edit.appLink || ''); } else if (edit) { setName(''); setPay(data.settings.payDefault); setColor('#6b21d6'); setAppName(''); setAppLink(''); } }, [edit]);
+  const [del, setDel] = useState(false); const [past, setPast] = useState(false);
+  useEffect(() => { setPast(false); if (edit && edit !== 'new') { setName(edit.name); setPay(edit.pay); setColor(edit.color); setAppName(edit.appName || ''); setAppLink(edit.appLink || ''); } else if (edit) { setName(''); setPay(data.settings.payDefault); setColor('#6b21d6'); setAppName(''); setAppLink(''); } }, [edit]);
   const count = (id: string) => data.deliveries.filter(d => d.supplierId === id).length;
   return (
     <div className="col">
@@ -268,9 +273,11 @@ function Fornecedores({ data }: { data: Data }) {
         <div className="col">
           <Field label="Nome"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Shopee, TikTok Shop…" /></Field>
           <div className="form-grid">
-            <Field className="s4" label="Valor por entrega"><NumInput value={pay} onChange={setPay} prefix="R$" /></Field>
+            <Field className="s4" label="Valor por pacote"><NumInput value={pay} onChange={setPay} prefix="R$" /></Field>
             <Field className="s2" label="Cor"><input className="input" type="color" value={color} onChange={e => setColor(e.target.value)} style={{ padding: 6 }} /></Field>
           </div>
+          {edit && edit !== 'new' && pay !== edit.pay && <PastToggle on={past} set={setPast} old={edit.pay} />}
+          <p className="small muted">Feriados e dias especiais valem para todos: Perfil → Ganhos e divisão.</p>
           <div className="card col" style={{ background: 'var(--surface)' }}>
             <b>App onde confirmam as entregas</b>
             <p className="small muted">Ex.: Azul Logística. Na Play Store, abra o app deles → ⋮ → Partilhar → Copiar link, e cole aqui. Depois de cada entrega aparece o botão para o abrir.</p>
@@ -278,7 +285,7 @@ function Fornecedores({ data }: { data: Data }) {
             <Field label="Link da Play Store (ou do app)"><input className="input" value={appLink} onChange={e => setAppLink(e.target.value)} placeholder="https://play.google.com/store/apps/details?id=…" /></Field>
             {appLink && !appPackage(appLink) && !/^[a-z][\w+.-]*:/i.test(appLink) && <p className="small" style={{ color: 'var(--warn)' }}>Este link não parece da Play Store. Copie pelo botão “Partilhar” da página do app.</p>}
           </div>
-          <button className="btn lime lg block" onClick={async () => { if (!name.trim()) return; await save<Supplier>({ ...(edit !== 'new' && edit ? edit : {}), kind: 'supplier', name: name.trim(), pay: pay || 0, color, appName: appName.trim() || undefined, appLink: appLink.trim() || undefined } as any); toast('Guardado'); setEdit(null); }}>Guardar</button>
+          <button className="btn lime lg block" onClick={async () => { if (!name.trim()) return; await save<Supplier>({ ...(edit !== 'new' && edit ? edit : {}), kind: 'supplier', name: name.trim(), pay: pay || 0, payLog: edit && edit !== 'new' && (pay || 0) !== edit.pay ? (past ? [] : changeFrom(edit.payLog, edit.pay, today())) : edit && edit !== 'new' ? edit.payLog : undefined, color, appName: appName.trim() || undefined, appLink: appLink.trim() || undefined } as any); toast('Guardado'); setEdit(null); }}>Guardar</button>
           {edit && edit !== 'new' && <button className="btn danger" onClick={() => setDel(true)}>Apagar</button>}
         </div>
       </Sheet>
@@ -421,4 +428,35 @@ function NewsCard() {
     </button>
     <NewsSheet open={open} onClose={() => setOpen(false)} />
   </>;
+}
+
+function PastToggle({ on, set, old }: { on: boolean; set: (v: boolean) => void; old: number }) {
+  return <div className="row between" style={{ gap: 12 }}><span className="small">{on ? 'O valor novo vale também para os dias que já passaram.' : `O valor novo vale a partir de hoje. Os dias anteriores ficam com ${brl(old)}.`}<br /><b>Mudar também os dias anteriores</b></span><Toggle checked={on} onChange={set} label="Mudar também os dias anteriores" /></div>;
+}
+
+const FACTORS: [number, string][] = [[1, 'Normal'], [1.5, '1,5×'], [2, 'Dobro'], [3, 'Triplo']];
+const XSelect = ({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) => (
+  <select className="input" aria-label={label} style={{ width: 118, flex: 'none' }} value={value} onChange={e => onChange(Number(e.target.value))}>
+    {FACTORS.some(f => f[0] === value) ? null : <option value={value}>{num(value, 2)}×</option>}{FACTORS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+  </select>
+);
+/** Dias que pagam diferente: feriados, dias da semana e datas combinadas. */
+function PayDays({ base, hx, setHx, days, setDays, dates, setDates }: { base: number; hx: number; setHx: (n: number) => void; days: Record<number, number>; setDays: (d: Record<number, number>) => void; dates: Record<string, number>; setDates: (d: Record<string, number>) => void }) {
+  const [nd, setNd] = useState(''); const [nx, setNx] = useState(2);
+  const nh = nextHoliday(today()); const next = nh ? `${nh.name}, ${shortDate(nh.date)}` : '';
+  return (
+    <div className="card col">
+      <h3>Dias que pagam diferente</h3>
+      <div className="row between" style={{ gap: 12 }}><span><b>Feriados</b><br /><span className="small muted">{hx !== 1 ? `${brl(base * hx)} por pacote. ` : ''}Nacionais, de MS e de Três Lagoas. Próximo: {next}</span></span><XSelect label="Quanto paga no feriado" value={hx} onChange={setHx} /></div>
+      <details open={Object.values(days).some(x => x !== 1)}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '6px 0' }}>Dias da semana{Object.entries(days).filter(([, x]) => x !== 1).map(([k, x]) => ` · ${WEEKDAYS[+k]} ${num(x, 1)}×`).join('')}</summary>
+        <div className="col" style={{ gap: 8, marginTop: 6 }}>{[1, 2, 3, 4, 5, 6, 0].map(k => <div key={k} className="row between"><span>{WEEKDAYS[k]}</span><XSelect label={`Quanto paga: ${WEEKDAYS[k]}`} value={days[k] ?? 1} onChange={v => { const n = { ...days }; if (v === 1) delete n[k]; else n[k] = v; setDays(n); }} /></div>)}</div>
+      </details>
+      <b>Datas combinadas</b>
+      <p className="small muted" style={{ marginTop: -6 }}>Negociou um valor para um dia? Marque aqui. Também serve para um feriado que paga normal.</p>
+      {Object.entries(dates).sort().map(([d, x]) => <div key={d} className="row between"><span>{shortDate(d)}/{d.slice(0, 4)} · {brl(base * x)} por pacote</span><button className="iconbtn ghost" aria-label={`Tirar ${shortDate(d)}`} onClick={() => { const n = { ...dates }; delete n[d]; setDates(n); }}><Icon name="x" size={18} /></button></div>)}
+      <div className="row" style={{ gap: 8 }}><input className="input grow" type="date" aria-label="Data combinada" value={nd} onChange={e => setNd(e.target.value)} style={{ minWidth: 0 }} /><XSelect label="Quanto paga nessa data" value={nx} onChange={setNx} /><button className="btn soft sm" disabled={!nd} onClick={() => { setDates({ ...dates, [nd]: nx }); setNd(''); }}>Juntar</button></div>
+      <p className="tiny muted">Se um feriado cair num dia que também paga mais, vale o maior dos dois. Toque em Guardar no fim.</p>
+    </div>
+  );
 }

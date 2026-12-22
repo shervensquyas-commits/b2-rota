@@ -1,3 +1,5 @@
+import { payRate } from '../lib/pay';
+import { today } from '../lib/format';
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from './ui';
 import { Icon } from './Icon';
@@ -30,7 +32,7 @@ export function Assistant() {
       `Hoje: ${d.delivered} entregues, ${d.pending} pendentes, ganho ${brl(d.revenue)}, lucro ${brl(d.profit)}.`,
       `Semana: ${w.delivered} entregas, lucro ${brl(w.profit)} (meta ${brl(g.profitWeek)}), gastos ${brl(w.spending)} (teto ${brl(g.spendWeek)}).`,
       `Mês: ${m.delivered} entregas, lucro ${brl(m.profit)} (meta ${brl(g.profitMonth)}).`,
-      `Carro: ${data.vehicle?.model || 'não cadastrado'} ${data.vehicle?.kmPerL || ''} km/L; combustível ${brl(data.settings.fuelPrice)}/L; valor por entrega padrão ${brl(data.settings.payDefault)}.`,
+      `Carro: ${data.vehicle?.model || 'não cadastrado'} ${data.vehicle?.kmPerL || ''} km/L; combustível ${brl(data.settings.fuelPrice)}/L; valor padrão por pacote ${brl(data.settings.payDefault)}; hoje cada pacote vale ${brl(payRate(today(), undefined, data).rate)}${payRate(today(), undefined, data).x !== 1 ? ` (${payRate(today(), undefined, data).why})` : ''}; feriado paga ×${data.settings.payHolidayX ?? 1}.`,
       `Contas por pagar: ${data.bills.filter(b => !b.paidAt).length}. Danos abertos no carro: ${data.damages.filter(x => x.status === 'aberto').length}.`,
     ].join('\n');
   };

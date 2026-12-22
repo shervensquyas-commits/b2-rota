@@ -4,6 +4,7 @@ import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../componen
 import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
 import { save, patch, getSession, type Shift } from '../lib/db';
 import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween, dayLabel, shortDate } from '../lib/format';
+import { nextHoliday, payRate } from '../lib/pay';
 import { goalForecast, hasHistory, payFor, periodMonth, periodToday, periodWeek, shiftMinutes, unitsOf } from '../lib/calc';
 import { cloudReady, startUpgrade, syncNow, type SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
@@ -28,6 +29,8 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
   const plan = useMemo(() => autoPlan(data), [data]);
   const [shiftOpen, setShiftOpen] = useState<null | 'start' | 'end'>(null);
   const next = pending[0];
+  const nh = nextHoliday(t);
+  const special = [[t, 'Hoje'], [addDays(t, 1), 'Amanhã']].map(([d, day]) => ({ ...payRate(d, undefined, data), day })).find(r => r.x !== 1);
   // pacotes (vários no mesmo endereço contam todos)
   const nAll = unitsOf(todays), nDone = unitsOf(done), nLeft = unitsOf(pending);
 
@@ -75,6 +78,8 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
       <div className="page">
        <div className="home-grid">
         <div className="col" style={{ gap: 16 }}>
+        {data.settings.payHolidayX == null && nh && <div className="callout info" style={{ alignItems: 'center' }}><Icon name="calendar" /><p className="grow"><b>Quanto vocês ganham no feriado?</b> O próximo é {nh.name}, {shortDate(nh.date)}. Defina uma vez e o app soma o valor certo.</p><button className="btn lime sm" onClick={() => go('perfil/ganhos')}>Definir</button></div>}
+        {special && <button className="special-day" onClick={() => go('perfil/ganhos')}><span>{special.x}×</span><div><b>{special.day}: {special.why}</b><small>Cada pacote vale {brl(special.rate)} em vez de {brl(special.base)}</small></div></button>}
         {me.mode === 'local' && cloudReady && (
           <div className="callout warn" style={{ alignItems: 'center' }}>
             <Icon name="cloud" />

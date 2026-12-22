@@ -9,8 +9,9 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
-  { id: '2026-12-22-c', date: '2026-12-22', title: 'Suas sugestões já estão no app', items: [
+  { id: '2026-12-22-d', date: '2026-12-22', title: 'Suas sugestões já estão no app', items: [
     { i: 'dollar', t: 'Cada pacote conta', d: 'Vários pacotes no mesmo endereço contam todos no ganho. Faltou algum? Em Entregas, toque no + ao lado do endereço, mesmo nas já entregues.' },
+    { i: 'calendar', t: 'Feriado e dias que pagam mais', d: 'Defina quanto vale o pacote no feriado, na sexta ou numa data combinada: Perfil, Ganhos e divisão.' },
     { i: 'locate', t: 'Rota a partir de onde você está', d: 'A rota de hoje já começa na sua localização. Para refazer na hora, toque em “Refazer daqui”.' },
     { i: 'refresh', t: 'Terminou uma entrega? A rota se ajusta', d: 'O app vê onde você está e muda a ordem do que falta, só quando isso economiza tempo.' },
     { i: 'bell', t: 'Aviso quando estiver chegando', d: 'Som, vibração e um cartão na tela quando você chega perto da entrega, com o app aberto.' },
