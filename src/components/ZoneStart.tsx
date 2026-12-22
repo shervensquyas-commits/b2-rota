@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Icon } from './Icon';
-import { Sheet } from './ui';
+import { Sheet, Toggle } from './ui';
+import { saveSettings } from '../lib/store';
 import { addrLine } from './DeliveryParts';
-import type { Delivery, LatLng } from '../lib/db';
+import type { Delivery, LatLng, Settings } from '../lib/db';
 import { haversine } from '../lib/geo';
 
 // Zona do dia: fazer só uma parte das entregas (o resto fica para depois)
@@ -78,7 +79,7 @@ export function ZoneSheet({ open, onClose, zone, setZone, pending, onDrawCircle 
   );
 }
 
-export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase, onPickMap }: { open: boolean; onClose: () => void; choice: StartChoice; setChoice: (c: StartChoice) => void; pending: Delivery[]; hasBase: boolean; onPickMap: () => void }) {
+export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase, onPickMap, settings }: { settings: Settings; open: boolean; onClose: () => void; choice: StartChoice; setChoice: (c: StartChoice) => void; pending: Delivery[]; hasBase: boolean; onPickMap: () => void }) {
   const [pickOne, setPickOne] = useState(false);
   const opt = (c: StartChoice, t: string, sub: string, ic: string, disabled = false) => (
     <button className={'pick' + (choice.type === c.type ? ' on' : '')} disabled={disabled} style={disabled ? { opacity: .5 } : undefined} onClick={() => { setChoice(c); onClose(); }}>
@@ -88,7 +89,7 @@ export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase,
   return (
     <Sheet open={open} onClose={onClose} title="Por onde começar?">
       <div className="col" style={{ gap: 8 }}>
-        {opt({ type: 'auto' }, 'Automático', 'Base, ou onde está agora, ou a última entrega feita', 'sparkle')}
+        {opt({ type: 'auto' }, 'Automático', 'Hoje: de onde você está. Outro dia: da base', 'sparkle')}
         {opt({ type: 'gps' }, 'Onde estou agora', 'Usa o GPS do telemóvel', 'locate')}
         {opt({ type: 'base' }, 'Base', hasBase ? 'O ponto de partida definido em Perfil' : 'Ainda não definiu a base (Perfil → Rota)', 'home', !hasBase)}
         <button className={'pick' + (choice.type === 'entrega' ? ' on' : '')} onClick={() => setPickOne(!pickOne)}>
@@ -98,6 +99,9 @@ export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase,
         <button className={'pick' + (choice.type === 'mapa' ? ' on' : '')} onClick={() => { onClose(); onPickMap(); }}>
           <span className="badge-ic"><Icon name="pin" size={18} /></span><span className="grow" style={{ textAlign: 'left' }}><b>Tocar no mapa</b><br /><span className="small muted">Marca o ponto exato de saída</span></span><span className="dot" />
         </button>
+        <h3 style={{ marginTop: 8 }}>Durante a rota</h3>
+        <div className="row between" style={{ gap: 12 }}><span>Reorganizar a rota ao terminar cada entrega</span><Toggle checked={settings.autoReorder !== false} onChange={v => void saveSettings(settings, { autoReorder: v })} label="Reorganizar a rota ao terminar cada entrega" /></div>
+        <div className="row between" style={{ gap: 12 }}><span>Avisar quando estiver perto da entrega</span><Toggle checked={settings.nearAlert !== false} onChange={v => void saveSettings(settings, { nearAlert: v })} label="Avisar quando estiver perto da entrega" /></div>
       </div>
     </Sheet>
   );

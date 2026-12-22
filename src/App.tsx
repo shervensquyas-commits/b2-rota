@@ -14,6 +14,7 @@ import { Assistant } from './components/Assistant';
 import { NewsAuto, UpdateBar } from './components/News';
 import { markNewsSeen, reportVersion } from './lib/version';
 import { InstallBanner } from './components/InstallBanner';
+import { LiveRoute } from './components/LiveRoute';
 import { MascotFX } from './components/MascotFX';
 import { Home } from './screens/Home';
 import { Entregas } from './screens/Entregas';
@@ -211,6 +212,7 @@ function Main() {
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
       <InstallBanner />
       <MascotFX />
+      <LiveRoute data={data} nav={route.path === 'rotas/nav'} />
       <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <Toasts />
     </div>

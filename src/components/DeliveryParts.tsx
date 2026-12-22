@@ -230,6 +230,7 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
     try { pos = await new Promise<LatLng | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude }), () => r(null), { timeout: 3000, maximumAge: 60000 }) : r(null)); } catch { /* */ }
     await patch<Delivery>(d.id, { status: 'entregue', doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
     scheduleSync(300);
+    window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos } }));
     celebrate(payValue ?? 0);
     if (app) setTimeout(() => toast(`Confirme também no app ${app.name}`, 'info', { label: `Abrir ${app.name}`, run: () => { location.href = app.url; } }), 1800);
     onClose(); onDone?.();
@@ -269,6 +270,7 @@ export function FailSheet({ d, open, onClose, onDone }: { d: Delivery | null; op
     const who = getSession()?.name;
     if (act === 'reagendar') await patch<Delivery>(d.id, { status: 'pendente', rescheduledFrom: d.date, date, failReason: why, seq: undefined, trip: undefined });
     else await patch<Delivery>(d.id, { status: 'falhou', failReason: why, doneAt: new Date().toISOString(), doneBy: who, returnState: act === 'devolver' ? 'devolver' : undefined });
+    window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos: null } }));
     mourn(act === 'reagendar' ? `Reagendada para ${date.split('-').reverse().slice(0, 2).join('/')}. Bora para a próxima! 💪`
       : act === 'devolver' ? 'Separada para devolver à base. Bora para a próxima! 💪' : 'Marcada como não entregue. Acontece, bora para a próxima! 💪');
     onClose(); onDone?.();

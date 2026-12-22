@@ -90,6 +90,8 @@ export interface Settings extends Base {
   detour: number;
   tripCapacity: number;
   endAtBase: boolean;
+  autoReorder?: boolean; // reorganiza ao terminar cada entrega (ligado por omissão)
+  nearAlert?: boolean;   // avisa ao chegar perto (ligado por omissão)
   base: Place | null;
   goals: Goals;
   hoursPerDay: number;

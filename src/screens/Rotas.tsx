@@ -7,20 +7,19 @@ import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/Deli
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } from '../lib/store';
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
-import { reviewPoints } from '../lib/geoFix';
+import { routeSig, runOptimize, setManual, type Cached } from '../lib/optimize';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor } from '../lib/calc';
 import { autoTelemetry, manualReport, snapshotStops } from '../lib/report';
 import { addrKey, googleRouteTime, haversine, insideCity, navLinks, osrmRoute, planRoutes } from '../lib/geo';
 import { offlineStatus } from '../lib/mapOffline';
-import { locateNow } from '../lib/device';
+import { fixNow, geoPerm } from '../lib/device';
 import { routeModel, routeRuns, liveEtas, clock } from '../lib/learn';
 import { ShareRouteSheet } from '../components/ShareRoute';
 import { StartSheet, ZoneSheet, circleCoords, inZone, loadStart, loadZone, saveStart, saveZone, startLabel, zoneLabel, type StartChoice, type Zone } from '../components/ZoneStart';
 import { ClearRouteSheet, RowActions, StopSheet, STOP_TYPES, finishStop, stopMinutesBefore, stopSlots } from '../components/RouteEdit';
 import type { RouteStop } from '../lib/db';
 
-interface Cached { at: string; source: 'osrm' | 'estimativa'; trips: { ids: string[]; coords: [number, number][]; km: number; min: number }[]; sig: string; startAt?: string; start?: { lat: number; lng: number; label?: string } | null; model?: { stopMin: number; driveFactor: number; samples: number }; google?: { min: number; km: number; via?: string } | null; driveMin?: number }
 const TRES_LAGOAS_PT = { lat: -20.7849, lng: -51.7007 };
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
 
@@ -51,7 +50,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const stopNo = new Map<string, number>(); const stopCount = new Map<number, number>();
   { let k = 0; let prevKey = ''; for (const d of ordered) { const key = addrKey(d).endsWith('|') ? `${d.lat!.toFixed(4)},${d.lng!.toFixed(4)}` : addrKey(d); if (key !== prevKey) k++; prevKey = key; stopNo.set(d.id, k); stopCount.set(k, (stopCount.get(k) || 0) + 1); } }
   const nStops = stopCount.size;
-  const sigOf = (list: Delivery[]) => list.map(d => d.id + d.lat!.toFixed(5)).sort().join('|') + (s.base ? s.base.lat.toFixed(5) : '') + '#' + JSON.stringify(zone) + JSON.stringify(startC);
+  const sigOf = (list: Delivery[]) => routeSig(list, s, zone, startC);
   const sig = sigOf(located);
   const key = `route:${getSession()?.teamId}:${date}`;
   const [cache, setCache] = useState<Cached | null>(null);
@@ -67,83 +66,32 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const dayStops = data.routeStops.filter(x => x.date === date);
 
   useEffect(() => { db.meta.get(key).then(r => setCache(r?.value ?? null)); }, [key]);
+  useEffect(() => { const f = () => { void db.meta.get(key).then(r => setCache(r?.value ?? null)); }; addEventListener('b2-route', f); return () => removeEventListener('b2-route', f); }, [key]);
   useEffect(() => { offlineStatus().then(st => setMapOk(!!st)); }, []);
 
   // a meio do dia, otimiza a partir da última entrega feita (não da base)
   // sem base definida, hoje: parte de onde ela está (GPS)
-  const startPoint = async (): Promise<{ lat: number; lng: number; label?: string } | null> => {
+  const startPoint = async (forceGps = false): Promise<{ lat: number; lng: number; label?: string } | null> => {
+    if (forceGps) { const g = await fixNow(9000); if (g && insideCity(g)) return { lat: g.lat, lng: g.lng, label: 'Onde você está' }; toast('Não consegui a localização. Ligue o GPS do celular e permita o acesso.', 'err'); }
     if (startC.type === 'base' && s.base) return s.base;
     if (startC.type === 'mapa') return { ...startC.point, label: 'Ponto escolhido' };
     if (startC.type === 'entrega') { const d = pendingAll.find(x => x.id === startC.id); if (d) return { lat: d.lat!, lng: d.lng!, label: addrLine(d) }; }
-    if (startC.type === 'gps') { const here = await locateNow(8000); if (here && insideCity(here)) return { lat: here.lat, lng: here.lng, label: 'Onde está agora' }; toast('Não consegui o GPS: uso o automático.', 'info'); }
+    if (startC.type === 'gps') { const here = await fixNow(9000); if (here && insideCity(here)) return { lat: here.lat, lng: here.lng, label: 'Onde está agora' }; toast('Não consegui o GPS: uso o automático.', 'info'); }
     if (date !== today()) return s.base;
+    // hoje: parte de onde a pessoa está mesmo; sem GPS, da última entrega ou da base
+    if ((await geoPerm()) !== 'denied') { const g = await fixNow(8000); if (g && g.acc < 500 && insideCity(g)) return { lat: g.lat, lng: g.lng, label: 'Onde você está' }; }
     const last = all.filter(d => d.status !== 'pendente' && d.doneAt && d.lat != null).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''))[0];
     if (last) return { lat: last.lat!, lng: last.lng!, label: 'Última entrega' };
-    if (s.base) return s.base;
-    const here = await locateNow(6000);
-    return here && insideCity(here) ? { lat: here.lat, lng: here.lng, label: 'Onde está agora' } : null;
+    return s.base;
   };
-  const optimize = async () => {
+  const optimize = async (here = false) => {
     const pendingRaw = pending;
     if (!pendingRaw.length) return;
     setBusy(true);
     try {
-      const sp = await startPoint();
-      // antes de ordenar, confere cada ponto com o cadastro de casas da cidade
-      const moved = await reviewPoints(all, date).catch(() => new Map<string, { lat: number; lng: number; geo: Delivery['geo'] }>());
-      const pending = pendingRaw.map(d => (moved.has(d.id) ? { ...d, ...moved.get(d.id)! } : d));
-      if (moved.size) toast(moved.size === 1 ? '1 morada estava no sítio errado do mapa: corrigida.' : `${moved.size} moradas estavam no sítio errado do mapa: corrigidas.`, 'info');
-      // mesma morada (ou a menos de ~15 m) = uma só parada, com todos os pacotes juntos
-      const groups = new Map<string, Delivery[]>();
-      for (const d of pending) {
-        const k = addrKey(d).endsWith('|') ? `${d.lat!.toFixed(4)},${d.lng!.toFixed(4)}` : addrKey(d);
-        const near = [...groups.entries()].find(([, g]) => haversine({ lat: g[0].lat!, lng: g[0].lng! }, { lat: d.lat!, lng: d.lng! }) < 0.015);
-        const kk = groups.has(k) ? k : near ? near[0] : k;
-        (groups.get(kk) || groups.set(kk, []).get(kk)!).push(d);
-      }
-      const members = new Map<string, Delivery[]>([...groups.values()].map(g => [g[0].id, g]));
-      const plan = await planRoutes([...members.values()].map(g => ({ id: g[0].id, lat: g[0].lat!, lng: g[0].lng!, packages: g.reduce((a, d) => a + (d.packages || 1), 0) })), {
-        base: sp, returnToBase: s.endAtBase && sp === s.base, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor, end: s.endAtBase ? s.base : null,
-      });
-      let seq = 0, eta = 0;
-      const trips: Cached['trips'] = [];
-      for (let ti = 0; ti < plan.trips.length; ti++) {
-        const t = plan.trips[ti];
-        for (let k = 0; k < t.stops.length; k++) {
-          const leg = t.legsMin[k] ?? 0;
-          const g = members.get(t.stops[k]) || [];
-          for (let gi = 0; gi < g.length; gi++) {
-            const l = gi === 0 ? leg : 0;              // mesmo sítio: sem carro entre eles
-            const st = gi === 0 ? model.stopMin : Math.min(model.stopMin, 1.5); // pacote extra na mesma porta
-            eta += l + st;
-            await patch<Delivery>(g[gi].id, { seq: seq++, trip: ti + 1, legMin: +l.toFixed(2), etaMin: +eta.toFixed(1), planStopMin: st });
-          }
-        }
-        eta += t.backMin;
-        const pts: LatLng[] = [...(sp ? [plan.start] : []), ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
-        const closed = s.endAtBase || ti < plan.trips.length - 1;
-        if (closed && s.base) pts.push(s.base);
-        const geo = await osrmRoute(pts);
-        trips.push({ ids: t.stops.flatMap(id => (members.get(id) || []).map(d => d.id)), coords: geo?.coords || pts.map(p => [p.lng, p.lat]), km: geo?.km ?? t.km, min: (geo?.min ?? t.driveMin) + t.stopMin });
-      }
-      // compara com o Google (se houver chave): só o tempo de carro, sem as paradas
-      let google: { min: number; km: number; via?: string } | null = null;
-      try {
-        let gm = 0, gk = 0, ok = true, via = 'Google';
-        for (let ti = 0; ti < plan.trips.length && ok; ti++) {
-          const t = plan.trips[ti];
-          const pts: LatLng[] = [...(sp ? [plan.start] : []), ...t.stops.map(id => { const d = pending.find(x => x.id === id)!; return { lat: d.lat!, lng: d.lng! }; })];
-          if ((s.endAtBase || ti < plan.trips.length - 1) && s.base) pts.push(s.base);
-          const g = await googleRouteTime(pts); if (!g) ok = false; else { gm += g.min; gk += g.km; via = g.via || via; }
-        }
-        if (ok) google = { min: gm, km: gk, via };
-      } catch { /* sem Google */ }
-      const driveMin = plan.trips.reduce((a, t) => a + t.driveMin, 0);
-      const startAt = date === today() ? new Date().toISOString() : (() => { const pl = data.plans?.find(p => p.date === date); const [h, m] = (pl?.startTime || '08:00').split(':').map(Number); const d = new Date(date + 'T00:00:00'); d.setHours(h || 8, m || 0, 0, 0); return d.toISOString(); })();
-      const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig: sigOf(located.map(d => (moved.has(d.id) ? { ...d, ...moved.get(d.id)! } : d))), startAt, start: sp && sp !== s.base ? { lat: sp.lat, lng: sp.lng, label: sp.label } : null, model: { stopMin: model.stopMin, driveFactor: model.driveFactor, samples: model.samples }, google, driveMin };
-      await db.meta.put({ key, value: c });
-      setCache(c);
-      void autoTelemetry({ n: pending.length, appKm: trips.reduce((a, t) => a + t.km, 0), appMin: driveMin, extKm: google?.km, extMin: google?.min, via: google?.via, base: !!s.base, legsMin: plan.trips.flatMap(t => t.legsMin) });
+      const sp = await startPoint(here);
+      const r = await runOptimize({ all, pending: pendingRaw, date, s, model, sp, sigOf, base: located, plans: data.plans });
+      const plan = r.plan; setCache(r.cached); setManual(date, false);
       toast(plan.source === 'osrm' ? 'Rota otimizada pelas ruas ✨' : 'Rota otimizada (estimativa, sem internet)', plan.source === 'osrm' ? 'ok' : 'info');
     } catch (e) {
       toast('Não consegui otimizar agora. Tente de novo.', 'err');
@@ -272,7 +220,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
               </button>
               <button className="route-opt" onClick={() => setStartSheet(true)}>
                 <span className="badge-ic"><Icon name="play" size={18} /></span>
-                <span className="grow"><span className="eyebrow">Começar em</span><b>{startLabel(startC, pendingAll)}</b></span>
+                <span className="grow"><span className="eyebrow">Começar em</span><b>{startC.type === 'auto' && isToday ? 'Onde estou (automático)' : startLabel(startC, pendingAll)}</b></span>
                 <Icon name="right" size={16} />
               </button>
             </div>
@@ -318,7 +266,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                   {stale && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>As entregas mudaram: otimize de novo.</p>}
                   {!s.base && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Sem base definida: hoje a rota parte de onde estiver (GPS). <a href="#perfil/rota">Definir base</a></p>}
                   <div className="row" style={{ marginTop: 12 }}>
-                    <button className="btn soft grow" disabled={busy || !pending.length} onClick={optimize}><Icon name="sparkle" size={18} /> {busy ? 'A calcular…' : cache && !stale ? 'Otimizar de novo' : 'Otimizar rota'}</button>
+                    <button className="btn soft grow" disabled={busy || !pending.length} onClick={() => optimize(isToday && !!cache)}><Icon name={isToday && cache && !stale ? 'locate' : 'sparkle'} size={18} /> {busy ? 'Calculando…' : cache && !stale ? (isToday ? 'Refazer daqui' : 'Otimizar de novo') : 'Otimizar rota'}</button>
                     <button className="btn lime grow" disabled={!pending.length} onClick={async () => { if (!cache || stale) await optimize(); go('rotas/nav'); }}>Iniciar rota <Icon name="play" size={16} /></button>
                   </div>
                   <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
@@ -378,7 +326,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
         </div>
       </div>
       <ZoneSheet open={zoneSheet} onClose={() => setZoneSheet(false)} zone={zone} setZone={setZone} pending={pendingAll} onDrawCircle={() => { if (zone.mode !== 'circulo') setZone({ mode: 'circulo', center: pendingAll[0] ? { lat: pendingAll[0].lat!, lng: pendingAll[0].lng! } : TRES_LAGOAS_PT, km: 1.5 }); setMapMode('zona'); }} />
-      <StartSheet open={startSheet} onClose={() => setStartSheet(false)} choice={startC} setChoice={setStartC} pending={pendingAll} hasBase={!!s.base} onPickMap={() => setMapMode('inicio')} />
+      <StartSheet open={startSheet} onClose={() => setStartSheet(false)} choice={startC} setChoice={setStartC} pending={pendingAll} hasBase={!!s.base} onPickMap={() => setMapMode('inicio')} settings={s} />
       <StopSheet open={!!stopSheet} onClose={() => setStopSheet(null)} date={date} ordered={ordered} editing={stopSheet?.edit} />
       <RowActions d={rowAct} onClose={() => setRowAct(null)} />
       <ReportSheet open={reportOpen} onClose={() => setReportOpen(false)} snap={() => ({ n: ordered.length, appKm: cache?.trips.reduce((a, t) => a + t.km, 0) || 0, appMin: cache?.driveMin || 0, extKm: cache?.google?.km, extMin: cache?.google?.min, via: cache?.google?.via, start: cache?.start ? { lat: +cache.start.lat.toFixed(5), lng: +cache.start.lng.toFixed(5) } : null, base: !!s.base, stops: snapshotStops(ordered) })} />
@@ -424,6 +372,7 @@ function LearnCard({ runs, model, settings }: { runs: ReturnType<typeof routeRun
 }
 
 async function swap(list: Delivery[], a: number, b: number) {
+  setManual(list[a].date, true);
   const A = list[a], B = list[b];
   await patch<Delivery>(A.id, { seq: B.seq ?? b, trip: B.trip });
   await patch<Delivery>(B.id, { seq: A.seq ?? a, trip: A.trip });

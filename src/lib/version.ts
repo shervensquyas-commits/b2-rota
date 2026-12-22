@@ -9,12 +9,12 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
-  { id: '2026-12-22', date: '2026-12-22', title: 'A rota ficou mais certa', items: [
-    { i: 'pin', t: 'Endereços conferidos', d: 'Cada endereço é comparado com 59 mil casas de Três Lagoas. Se o ponto estava no lugar errado do mapa, o app corrige sozinho.' },
-    { i: 'refresh', t: 'A rota se refaz sozinha', d: 'Entrou entrega nova ou um ponto foi corrigido? A ordem é recalculada na hora.' },
-    { i: 'check', t: '“Estou na porta”', d: 'Parada no lugar errado? Na rota, toque nos três pontinhos e em “Estou na porta: acertar o local”. Da próxima vez já fica certo.' },
-    { i: 'info', t: 'Posição aproximada', d: 'Ruas novas que não estão no mapa entram na região certa, com um aviso para você confirmar a casa.' },
-    { i: 'car', t: 'Carro 3D novo', d: 'Escolha o tipo e a cor do seu carro na tela Carro.' },
+  { id: '2026-12-22-b', date: '2026-12-22', title: 'Suas sugestões já estão no app', items: [
+    { i: 'locate', t: 'Rota a partir de onde você está', d: 'A rota de hoje já começa na sua localização. Para refazer na hora, toque em “Refazer daqui”.' },
+    { i: 'refresh', t: 'Terminou uma entrega? A rota se ajusta', d: 'O app vê onde você está e muda a ordem do que falta, só quando isso economiza tempo.' },
+    { i: 'bell', t: 'Aviso quando estiver chegando', d: 'Som, vibração e um cartão na tela quando você chega perto da entrega, com o app aberto.' },
+    { i: 'pin', t: 'Endereços conferidos', d: 'Cada endereço é comparado com 59 mil casas de Três Lagoas e corrigido se estava no lugar errado.' },
+    { i: 'check', t: '“Estou na porta”', d: 'Parada no lugar errado? Toque nos três pontinhos da rota e acerte o local. Da próxima vez já fica certo.' },
   ] },
 ];
 const SEEN = 'b2-news';

@@ -666,3 +666,10 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .news-head { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 16px; background: linear-gradient(135deg, #6d28d9, #3b1580); color: #fff; }
 .news-head b { display: block; font-size: 1.1rem; } .news-head span { font-size: .8rem; opacity: .85; }
 .news-row { display: flex; gap: 12px; align-items: flex-start; } .news-row p { margin: 2px 0 0; font-size: .88rem; color: var(--muted); line-height: 1.4; }
+
+/* cartão "está a chegar" */
+.near-card { position: fixed; z-index: 70; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px); max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: #14532d; color: #fff; box-shadow: 0 14px 34px rgba(0,0,0,.35); animation: near-in .35s cubic-bezier(.2,.9,.3,1.2); }
+.near-card .txt { flex: 1; min-width: 0; } .near-card b { display: block; font-size: 1.02rem; line-height: 1.25; } .near-card span.s { font-size: .84rem; opacity: .9; }
+.near-card .go { border: 0; border-radius: 12px; padding: 11px 14px; background: #b6ef2b; color: #1b0b3a; font-weight: 700; cursor: pointer; } .near-card .x { border: 0; background: transparent; color: #fff; padding: 8px; cursor: pointer; }
+@keyframes near-in { from { transform: translateY(-30px); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .near-card { animation: none; } }

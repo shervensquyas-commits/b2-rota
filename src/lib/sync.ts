@@ -134,7 +134,15 @@ export async function syncNow() {
 let netRetries = 0;
 const isNetErr = (e: any) => /failed to fetch|networkerror|load failed|network request failed|fetch failed|timeout|aborted/i.test(String(e?.message || e));
 async function step(name: string, fn: () => Promise<void>) {
-  try { await fn(); } catch (e) { if (!isNetErr(e)) void reportError(name, e); throw e; }
+  try { await fn(); } catch (e0) {
+    let e: any = e0;
+    // sessão caducada (telemóvel esteve parado): renova e tenta de novo, sem mostrar erro
+    if (/jwt|token.*expired/i.test(String(e?.message || e)) && supabase) {
+      const { error } = await supabase.auth.refreshSession().catch(x => ({ error: x }));
+      if (!error) { try { await fn(); return; } catch (e2) { e = e2; } }
+    }
+    if (!isNetErr(e)) void reportError(name, e); throw e;
+  }
 }
 
 // Guarda o erro no servidor (no máximo 1 vez por hora por tipo) para o administrador ver e corrigir

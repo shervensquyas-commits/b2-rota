@@ -42,3 +42,15 @@ export function startReminderLoop() {
   const id = window.setInterval(() => void tick(), 30000);
   return () => window.clearInterval(id);
 }
+
+/** Está a chegar a uma entrega: som curto, vibração e notificação (o cartão no ecrã é do LiveRoute). */
+export async function alertNear(title: string, body: string, tag: string) {
+  try { navigator.vibrate?.([220, 90, 220]); } catch { /* */ }
+  try {
+    const AC = window.AudioContext || (window as any).webkitAudioContext; const ac = new AC(); await ac.resume();
+    [[880, 0], [1175, 0.16]].forEach(([f, t]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.0001, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.35, ac.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.3); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.32); });
+    setTimeout(() => void ac.close(), 900);
+  } catch { /* */ }
+  if (notifPermission() !== 'granted') return;
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.showNotification(title, { body, tag, icon: '/icons/icon-192.png', badge: '/icons/favicon-64.png' }); } catch { /* */ }
+}

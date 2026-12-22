@@ -487,11 +487,11 @@ export function solveOrder(m: number[][], closed: boolean, budgetMs = 900): numb
 }
 export interface Stop extends LatLng { id: string; packages: number }
 export interface TripPlan { stops: string[]; km: number; driveMin: number; stopMin: number; legsKm: number[]; legsMin: number[]; backMin: number }
-export interface RoutePlan { trips: TripPlan[]; km: number; min: number; source: 'osrm' | 'estimativa'; start: LatLng }
+export interface RoutePlan { trips: TripPlan[]; km: number; min: number; source: 'osrm' | 'estimativa'; start: LatLng; gain?: { cur: number; best: number } }
 
 export async function planRoutes(
   stops: Stop[],
-  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number; freeStart?: boolean; end?: LatLng | null },
+  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number; freeStart?: boolean; end?: LatLng | null; current?: string[] },
 ): Promise<RoutePlan> {
   if (!opt.base) opt = { ...opt, freeStart: true };
   const start: LatLng = opt.base ?? (stops.length ? centroidStart(stops) : TRES_LAGOAS);
@@ -507,13 +507,17 @@ export async function planRoutes(
   if (f !== 1) M = { ...M, min: M.min.map(r => r.map(v => v * f)) };
   const idx = new Map(stops.map((s, i) => [s.id, i + 1]));
   const trips: TripPlan[] = [];
-  let km = 0, min = 0;
+  let km = 0, min = 0; let gain: RoutePlan['gain'];
   groups.forEach((g, gi) => {
     const ids = [0, ...g.map(s => idx.get(s.id)!)];
     // o que importa é o tempo; os km só desempatam. Sem ponto de partida, o início é livre (custo 0)
     const sub = ids.map((a, ia) => ids.map((b, ib) => (opt.freeStart && (ia === 0 || ib === 0)) ? 0 : M!.min[a][ib === 0 ? E : b] + M!.km[a][ib === 0 ? E : b] * 0.15));
     const closed = !!opt.base && (opt.returnToBase || !!end || gi < groups.length - 1);
     const order = solveOrder(sub, closed);
+    if (opt.current && groups.length === 1 && opt.current.length === g.length) { // vale a pena mudar a ordem que já tem?
+      const cost = (o: number[]) => { let c = 0; for (let i = 0; i < o.length - 1; i++) c += sub[o[i]][o[i + 1]]; return closed ? c + sub[o[o.length - 1]][0] : c; };
+      gain = { cur: cost([0, ...opt.current.map(id => g.findIndex(x => x.id === id) + 1)]), best: cost(order) };
+    }
     const seq = order.map(o => ids[o]);
     const legsKm: number[] = [], legsMin: number[] = [];
     let tk = 0, tm = 0, backMin = 0;
@@ -527,7 +531,7 @@ export async function planRoutes(
     trips.push({ stops: seq.slice(1).map(i => stops[i - 1].id), km: tk, driveMin: tm, stopMin, legsKm, legsMin, backMin });
     km += tk; min += tm + stopMin;
   });
-  return { trips, km, min, source: M.source, start };
+  return { trips, km, min, source: M.source, start, gain };
 }
 
 function centroidStart(stops: LatLng[]): LatLng {

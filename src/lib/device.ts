@@ -46,3 +46,13 @@ export function useHere(fallback: LatLng) {
   }, []);
   return { pos: here || fallback, city: here?.city || '', gps: !!here, perm, setPerm };
 }
+
+/** Posição exata e recente (para montar a rota a partir daqui). Não usa posições velhas. */
+export function fixNow(timeout = 9000, maxAge = 20000): Promise<(LatLng & { acc: number }) | null> {
+  return new Promise(resolve => {
+    if (!('geolocation' in navigator)) return resolve(null);
+    let ended = false; const end = (v: (LatLng & { acc: number }) | null) => { if (!ended) { ended = true; resolve(v); } };
+    setTimeout(() => end(null), timeout + 1500);
+    navigator.geolocation.getCurrentPosition(p => end({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 999 }), () => end(null), { enableHighAccuracy: true, timeout, maximumAge: maxAge });
+  });
+}
