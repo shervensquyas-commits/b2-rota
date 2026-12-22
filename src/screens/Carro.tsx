@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Car3D, DAMAGE_HEX, DAMAGE_LABEL, KA_COLORS, type CarFocus } from '../components/Car3D';
+import { Car3D, DAMAGE_HEX, DAMAGE_LABEL, CAR_COLORS, BODY_TYPES, bodyFromModel, type BodyType, type CarFocus } from '../components/Car3D';
 import { Confirm, Field, NumInput, Ring, Seg, Sheet, TopBar } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Checklist, type Damage, type DamageType, type Vehicle } from '../lib/db';
@@ -12,7 +12,7 @@ const ITEMS: { k: string; l: string; hint: string; icon: string; focus: CarFocus
   { k: 'oleo', l: 'Óleo', hint: 'Vareta entre o MIN e o MAX, com o motor frio.', icon: 'drop', focus: 'capo', color: '#f5b301' },
   { k: 'agua', l: 'Água', hint: 'Reservatório do radiador no nível, sem vazamento.', icon: 'water', focus: 'capo', color: '#0ea5e9' },
   { k: 'freio', l: 'Fluido de freio', hint: 'Reservatório perto do volante, no nível.', icon: 'disc', focus: 'capo', color: '#a855f7' },
-  { k: 'pneus', l: 'Pneus', hint: 'Calibrados (Ka 1.0: ~30 psi) e sem cortes ou bolhas.', icon: 'tire', focus: 'pneus', color: '#334155' },
+  { k: 'pneus', l: 'Pneus', hint: 'Calibrados (veja a etiqueta na porta do motorista) e sem cortes ou bolhas.', icon: 'tire', focus: 'pneus', color: '#334155' },
   { k: 'luzes', l: 'Luzes', hint: 'Faróis, setas, pisca-alerta e luz de freio.', icon: 'bulb', focus: 'luzes', color: '#eab308' },
   { k: 'combustivel', l: 'Combustível', hint: 'Dá para a rota do dia sem parar?', icon: 'fuel', focus: 'tanque', color: '#16a34a' },
   { k: 'vidros', l: 'Vidros e retrovisores', hint: 'Limpos e bem regulados; limpador a funcionar.', icon: 'eye', focus: 'vidros', color: '#38bdf8' },
@@ -39,6 +39,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
   const lastKm = Math.max(v?.odometer || 0, ...data.shifts.map(s => s.kmEnd || s.kmStart || 0));
   const maintExp = data.expenses.filter(e => e.cat === 'manutencao').slice(0, 6);
   const color = (v as any)?.color || '#b9bcc2';
+  const body: BodyType = (v as any)?.body || bodyFromModel(v?.model);
 
   const saveChecklist = async (next: Record<string, boolean>) => {
     setItems(next);
@@ -60,7 +61,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
           <div className="row">
             <span className="badge-ic" style={{ width: 52, height: 52 }}><Icon name="car" size={26} /></span>
             <div className="grow">
-              <h2>{v?.model || 'Ford Ka 2015 1.0'}</h2>
+              <h2>{v?.model || 'O meu carro'}</h2>
               <p className="small muted">{[v?.plate, v?.fuel && v.fuel[0].toUpperCase() + v.fuel.slice(1), v?.kmPerL && `${v.kmPerL} km/L`].filter(Boolean).join(' · ')}</p>
             </div>
             <button className="iconbtn" aria-label="Editar carro" onClick={() => go('perfil/carro')}><Icon name="edit" /></button>
@@ -79,7 +80,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
         <div className="two-col">
           <div className="col">
             <div className="card col" style={{ position: 'relative' }}>
-              <Car3D damages={mode === 'danos' ? data.damages : []} color={color} focus={mode === 'checklist' ? focus : null} selected={sel?.id}
+              <Car3D body={body} damages={mode === 'danos' ? data.damages : []} color={color} focus={mode === 'checklist' ? focus : null} selected={sel?.id}
                 onSelect={mode === 'danos' ? (id => setSel(data.damages.find(d => d.id === id) || null)) : undefined}
                 onPick={mode === 'danos' ? ((p, n, part) => setPick({ p, n, part })) : undefined} />
               {mode === 'checklist' && curItem && (
@@ -90,9 +91,17 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
                 </div>
               )}
               {mode === 'danos' && <div className="row wrap">{Object.entries(DAMAGE_LABEL).map(([k, l]) => <span key={k} className="chip gray"><i style={{ width: 9, height: 9, borderRadius: 9, background: DAMAGE_HEX[k], display: 'inline-block' }} />{l}</span>)}</div>}
+              <div className="car-types" role="radiogroup" aria-label="Tipo de carro">
+                {BODY_TYPES.map(t => (
+                  <button key={t.k} role="radio" aria-checked={body === t.k} className={'car-type' + (body === t.k ? ' on' : '')} title={t.ex}
+                    onClick={() => v && patch<Vehicle>(v.id, { body: t.k } as any)}>
+                    <CarIcon t={t.k} /><span>{t.l}</span>
+                  </button>
+                ))}
+              </div>
               <div className="row wrap" aria-label="Cor do carro">
                 <span className="small muted">Cor:</span>
-                {KA_COLORS.map(c => (
+                {CAR_COLORS.map(c => (
                   <button key={c.hex} title={c.name} aria-label={c.name} onClick={() => v && patch<Vehicle>(v.id, { color: c.hex } as any)}
                     style={{ width: 26, height: 26, borderRadius: 99, background: c.hex, border: color === c.hex ? '3px solid var(--brand)' : '2px solid var(--line)', padding: 0 }} />
                 ))}
@@ -214,4 +223,16 @@ function ServiceSheet({ open, onClose, v, lastKm }: { open: boolean; onClose: ()
       </div>
     </Sheet>
   );
+}
+
+// silhuetas pequenas para escolher o tipo de carro
+function CarIcon({ t }: { t: BodyType }) {
+  const d: Record<BodyType, string> = {
+    hatch: 'M3 17h2a2 2 0 0 0 4 0h6a2 2 0 0 0 4 0h2v-4l-3-1-3-4H8L5 12H3z',
+    sedan: 'M2 17h2a2 2 0 0 0 4 0h8a2 2 0 0 0 4 0h2v-3l-4-1-3-4H9l-3 4-4 1z',
+    suv: 'M3 17h2a2 2 0 0 0 4 0h6a2 2 0 0 0 4 0h2v-5l-2-1-2-5H6L4 11H3z',
+    picape: 'M2 17h2a2 2 0 0 0 4 0h8a2 2 0 0 0 4 0h2v-4h-9V8H8l-3 4H2z',
+    furgao: 'M3 17h2a2 2 0 0 0 4 0h6a2 2 0 0 0 4 0h2V6H8L5 11H3z',
+  };
+  return <svg width="34" height="22" viewBox="0 0 24 20" fill="currentColor" aria-hidden="true"><path d={d[t]} /></svg>;
 }

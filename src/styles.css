@@ -650,3 +650,9 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .adm-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .adm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .danger-text { color: var(--bad, #e11d48) !important; }
+
+/* escolha do tipo de carro (3D) */
+.car-types { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.car-type { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+.car-type.on { border-color: var(--brand); color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, var(--surface)); }
+.car-type:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
