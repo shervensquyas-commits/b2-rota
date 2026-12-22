@@ -1,6 +1,6 @@
 import type React from 'react';
 import { Component, type ReactNode, useEffect, useRef, useState, lazy, Suspense } from 'react';
-import { geocodeMissing, revalidateGeo } from './lib/geoFix';
+import { geocodeMissing, revalidateGeo, fixBySameStreet } from './lib/geoFix';
 import { flushReports } from './lib/report';
 import { flushFeedback } from './lib/feedback';
 import { db, getSession, loadSession, setSession, type Session } from './lib/db';
@@ -150,7 +150,7 @@ function Main() {
     if (online) { toast('Internet de volta: a sincronizar tudo… ☁️'); void syncNow(); }
     else toast('Sem internet: modo offline ligado. Pode continuar, fica tudo guardado.', 'info');
   }, [online]);
-  useEffect(() => { if (data.ready) void revalidateGeo(data.deliveries); }, [data.ready]);
+  useEffect(() => { if (data.ready) { void fixBySameStreet(data.deliveries).catch(() => {}); void revalidateGeo(data.deliveries); } }, [data.ready]);
   // entregas sem ponto no mapa: localiza todas em segundo plano
   const dataRef = useRef(data); dataRef.current = data;
   const missingCount = data.deliveries.filter(d => d.status === 'pendente' && d.lat == null && d.street).length;

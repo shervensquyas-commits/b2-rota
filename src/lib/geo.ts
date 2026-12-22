@@ -204,6 +204,29 @@ function along(line: StreetLine, d: number): LatLng {
   const f = (x - line.cum[i - 1]) / Math.max(1e-6, line.cum[i] - line.cum[i - 1]);
   return { lat: line.pts[i - 1].lat + (line.pts[i].lat - line.pts[i - 1].lat) * f, lng: line.pts[i - 1].lng + (line.pts[i].lng - line.pts[i - 1].lng) * f };
 }
+/** Posição de um número pela numeração de outras casas da mesma rua (com número exato).
+ *  Duas ou mais âncoras: interpola/extrapola em linha; uma só: usa-a se o número for perto. */
+export function estimateFromAnchors(num: number, anchors: { n: number; p: LatLng }[]): LatLng | null {
+  const a = anchors.filter(x => x.n > 0 && Number.isFinite(x.p?.lat) && Number.isFinite(x.p?.lng));
+  if (!num || !a.length) return null;
+  const uniq = [...new Map(a.map(x => [x.n, x])).values()].sort((x, y) => Math.abs(x.n - num) - Math.abs(y.n - num));
+  const near = uniq[0];
+  if (uniq.length === 1) return Math.abs(near.n - num) <= 600 ? { ...near.p } : null;
+  // as duas âncoras mais próximas em número, mas suficientemente afastadas entre si
+  const other = uniq.slice(1).find(x => Math.abs(x.n - near.n) >= 40) || uniq[1];
+  if (Math.abs(other.n - near.n) < 1) return { ...near.p };
+  const t = (num - near.n) / (other.n - near.n);
+  // extrapolar demasiado é arriscado: limita a ±600 números além da âncora mais perto
+  const lo = Math.min(near.n, other.n) - 600, hi = Math.max(near.n, other.n) + 600;
+  if (num < lo || num > hi) return null;
+  const pos = { lat: near.p.lat + (other.p.lat - near.p.lat) * t, lng: near.p.lng + (other.p.lng - near.p.lng) * t };
+  // linha absurda (âncoras em sítios incoerentes): não confia
+  if (haversine(pos, near.p) > Math.max(1.2, haversine(near.p, other.p) * 2)) return null;
+  return insideCity(pos) ? pos : null;
+}
+/** Mesma rua? (nomes normalizados) */
+export function sameStreet(a: string, b: string) { return streetMatch(a, b) >= 0.85 && streetMatch(b, a) >= 0.85; }
+
 /** Âncoras: moradas da mesma rua com número exato já conhecido (melhoram o sentido e a escala). */
 async function anchorsFor(street: string): Promise<{ n: number; p: LatLng }[]> {
   const rows = await db.meta.where('key').startsWith('geo6:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
@@ -270,6 +293,10 @@ export async function geocodeParts(p: { street: string; number: string; district
   const key = 'geo6:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
   const cached = await db.meta.get(key);
   if (cached) {
+    if (cached.value?.precision === 'rua' && number) {
+      const est = estimateFromAnchors(+number, await anchorsFor(street));
+      if (est && haversine(est, cached.value) > 0.35) { const h: GeoHit = { ...est, precision: 'interp' }; await db.meta.put({ key, value: h }); return h; }
+    }
     if (cached.value) return cached.value;
     if (cached.value === null && Date.now() - (cached as any).at < 6 * 3600e3) return null; // falhou há pouco: não insiste
   }
@@ -290,6 +317,7 @@ export async function geocodeParts(p: { street: string; number: string; district
     // 3) Photon costuma ter mais números de casa
     if ((!hit || hit.precision !== 'num') && street) { const ph = await photonValidated(street, number).catch(() => null); online = true; if (ph && (!hit || ph.precision === 'num')) hit = ph; }
     // 4) só a rua: põe o ponto pelo número (metros desde o início da rua)
+    if (hit && hit.precision === 'rua' && number) { const est = estimateFromAnchors(+number, await anchorsFor(street)); if (est) hit = { ...est, precision: 'interp' }; }
     if (hit && hit.precision === 'rua' && number) { const ip = await interpolate(street, number).catch(() => null); if (ip && haversine(ip, hit) < 2.5) hit = ip; }
     if (!hit && p.cep && onlyNum(p.cep).length === 8 && !/^79600000$/.test(onlyNum(p.cep))) {
       const list = await nominatim({ postalcode: onlyNum(p.cep) }); online = true;

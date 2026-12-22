@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Bar, Field, TopBar, compressImage } from '../components/ui';
 import { type Data, go, toast } from '../lib/store';
-import { patch, save, type Delivery, type Supplier } from '../lib/db';
+import { all, patch, save, type Delivery, type Supplier } from '../lib/db';
+import { fixBySameStreet } from '../lib/geoFix';
 import { pdfToImages } from '../lib/pdfPages';
 import { readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
 import { addrKey, geocodeParts } from '../lib/geo';
@@ -102,6 +103,8 @@ export function ListaRota({ data }: { data: Data }) {
       if (g) { await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision }); found++; }
       setProg({ done: i + 1, total: saved.length, found });
     }
+    // paradas que só ficaram com a rua: acerta pela numeração das outras da mesma rua
+    try { const fresh = await all<Delivery>('delivery'); await fixBySameStreet(fresh, date); } catch { /* */ }
     try { sessionStorage.setItem('b2-auto-opt', date); } catch { /* */ }
     toast(`${saved.length} entregas importadas · ${found} no mapa. A montar a rota…`);
     go('rotas');

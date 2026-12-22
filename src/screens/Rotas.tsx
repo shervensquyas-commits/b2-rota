@@ -7,6 +7,7 @@ import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/Deli
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } from '../lib/store';
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
+import { fixBySameStreet } from '../lib/geoFix';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor } from '../lib/calc';
 import { autoTelemetry, manualReport, snapshotStops } from '../lib/report';
@@ -81,10 +82,15 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     return here && insideCity(here) ? { lat: here.lat, lng: here.lng, label: 'Onde está agora' } : null;
   };
   const optimize = async () => {
-    if (!pending.length) return;
+    const pendingRaw = pending;
+    if (!pendingRaw.length) return;
     setBusy(true);
     try {
       const sp = await startPoint();
+      // paradas só com a rua: acerta pela numeração das outras paradas da mesma rua
+      const moved = await fixBySameStreet(all, date).catch(() => new Map<string, LatLng>());
+      const pending = moved.size ? pendingRaw.map(d => moved.has(d.id) ? { ...d, ...moved.get(d.id)!, geo: 'interp' as const } : d) : pendingRaw;
+      if (moved.size) toast(`${moved.size === 1 ? '1 parada acertada' : moved.size + ' paradas acertadas'} pela numeração da mesma rua.`, 'info');
       // mesma morada (ou a menos de ~15 m) = uma só parada, com todos os pacotes juntos
       const groups = new Map<string, Delivery[]>();
       for (const d of pending) {
