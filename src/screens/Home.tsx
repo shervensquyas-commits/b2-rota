@@ -1,4 +1,5 @@
-import { FestaCard, FestaGarland, FestaScene } from '../components/Festa';
+import { BotStage } from '../components/BotStage';
+import { FestaGarland, FestaScene } from '../components/Festa';
 import { useSeason } from '../lib/season';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
@@ -110,7 +111,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               : <p className="small" style={{ color: '#d9ccff', margin: 0 }}>🎉 Tudo entregue hoje! Não se esqueça de terminar a jornada com o km final.</p>}
         </div>
 
-        <FestaCard name={me.name} />
+        <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed }} />
         <div className="quick-actions">
           {([
             ['entregas/lista', 'list', 'Ler lista'],

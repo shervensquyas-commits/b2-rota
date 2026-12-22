@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from './ui';
 import { shortDate, today } from '../lib/format';
-import { daysTo, mascot, previewSeason, upcoming, usePreview, useSeason, type Fall, type Garland, type Season } from '../lib/season';
+import { previewSeason, upcoming, usePreview, useSeason, type Fall, type Garland } from '../lib/season';
 import { go } from '../lib/store';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -84,25 +84,6 @@ export function FestaGarland() {
       <svg className="wire" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="M0 2Q50 22 100 8T200 8T300 8T400 2" fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="1.500" vectorEffect="non-scaling-stroke" /></svg>
       {Array.from({ length: N }, (_, i) => <button key={i} className={on.includes(i) ? 'on' : ''} style={{ ['--gc' as any]: s.tint[i % s.tint.length], ['--gi' as any]: i }} aria-label={`Enfeite ${i + 1}`} aria-pressed={on.includes(i)} onClick={() => tap(i)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><Item k={s.gar} c={s.tint[i % s.tint.length]} /></svg></button>)}
     </div>
-  );
-}
-
-const when = (s: Season) => { const n = daysTo(s); return n === 0 ? 'É hoje!' : n === 1 ? 'É amanhã!' : n > 1 ? `Faltam ${n} dias` : ''; };
-/** Cartão com o mascote fantasiado. Tocar nele faz a festa. */
-export function FestaCard({ name }: { name: string }) {
-  const s = useSeason(); const [hop, setHop] = useState(0); const [full, setFull] = useState(false);
-  useEffect(() => { setFull(false); const f = () => { setFull(true); setHop(h => h + 1); }; addEventListener('b2-festa-full', f); return () => removeEventListener('b2-festa-full', f); }, [s?.id]);
-  if (!s) return null;
-  const n = daysTo(s);
-  return (
-    <button className="festa-card" onClick={() => { setHop(h => h + 1); dispatchEvent(new Event('b2-festa-boom')); scrollTo({ top: 0, behavior: 'smooth' }); }}>
-      <img key={hop} className={hop ? 'hop' : ''} src={mascot()} alt="" />
-      <div>
-        {when(s) && <span className="festa-when">{when(s)}</span>}
-        <b>{n > 0 ? `${s.name} está chegando` : `${s.hi}, ${name}!`}</b>
-        <small>{full ? 'Você acendeu todos os enfeites! 🎉' : n > 1 ? 'Toque nos enfeites lá em cima para acender um por um.' : s.wish}</small>
-      </div>
-    </button>
   );
 }
 

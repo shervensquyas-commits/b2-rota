@@ -355,7 +355,6 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 
 /* assistente */
 .fab { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 14px); z-index: 45; width: 50px; height: 50px; border-radius: 17px; border: 3px solid var(--lime); background: #2a0b6e; overflow: hidden; box-shadow: 0 12px 28px -10px rgba(76,29,149,.8); padding: 0; }
-.fab img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; transform: scale(1.5); transform-origin: 50% 20%; }
 @media (min-width: 900px) { .fab { bottom: 24px; right: 24px; } }
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 640px) { .fab { bottom: 14px; } }
 .chat { display: flex; flex-direction: column; gap: 10px; }
@@ -497,11 +496,9 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .mfx-card b { font-family: var(--display); font-size: 2.1rem; line-height: 1; text-shadow: 0 6px 20px rgba(0,0,0,.4); }
 .mfx.happy .mfx-card b { color: var(--lime); }
 .mfx-card > span { font-weight: 700; font-size: 1rem; max-width: 300px; }
-.mfx-bot { position: relative; width: 190px; height: 210px; border-radius: 40px; overflow: hidden; background: #ece6ff; box-shadow: 0 24px 60px -16px rgba(0,0,0,.7); border: 4px solid #fff; }
-.mfx-bot img { width: 100%; height: auto; display: block; transform: translateY(-4%); }
-.mfx.happy .mfx-bot { border-color: var(--lime); animation: hop .55s cubic-bezier(.3,1.6,.5,1) 3; }
-.mfx.sad .mfx-bot { animation: droop .9s ease forwards; filter: saturate(.55) brightness(.92); }
-.sadface { position: absolute; left: 33%; top: 15%; width: 52%; }
+.mfx-bot { position: relative; width: 210px; }
+.mfx.happy .mfx-bot .bot-in { animation-iteration-count: 3; }
+
 .tear { animation: tear 1.1s ease-in infinite; }
 .tear.t2 { animation-delay: .45s; }
 .spark { position: absolute; font-size: 1.6rem; animation: twinkle .8s ease-in-out infinite alternate; }
@@ -692,11 +689,7 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 :root[data-festa] .bottomnav { border-top: 2px solid color-mix(in srgb, var(--f3) 60%, var(--line)); }
 :root[data-festa] .hero .avatar { border-color: var(--f3); }
 :root[data-festa] .fab { border-color: var(--f3); background: var(--f1); }
-:root[data-festa] .fab img { object-position: 50% 22%; transform: scale(1.12); transform-origin: 50% 40%; }
 :root[data-festa] .avatar[src*="/festas/"], :root[data-festa] .foot img[src*="/festas/"] { object-position: 50% 24%; }
-:root[data-festa] .mfx-bot { height: 240px; }
-:root[data-festa] .mfx-bot img { transform: none; }
-:root[data-festa] .mfx-bot .sadface { margin-top: 26px; }
 .festa-cv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .festa-gar { position: relative; z-index: 1; display: flex; justify-content: space-between; max-width: 620px; margin: -14px auto 6px; }
 .festa-gar .wire { position: absolute; left: -16px; right: -16px; top: 0; width: calc(100% + 32px); height: 20px; pointer-events: none; }
@@ -704,10 +697,46 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .festa-gar button svg { opacity: .78; filter: saturate(.85) brightness(.82); transition: filter .2s, opacity .2s, scale .25s cubic-bezier(.3,1.8,.5,1); }
 .festa-gar button.on svg { opacity: 1; scale: 1.18; filter: brightness(1.12) drop-shadow(0 0 7px var(--gc)) drop-shadow(0 0 14px var(--gc)); }
 @keyframes gsway { 0%, 100% { rotate: -5deg; } 50% { rotate: 5deg; } }
-.festa-card { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; border-radius: 20px; padding: 0 16px 0 0; color: #fff; font: inherit; cursor: pointer; background: linear-gradient(110deg, var(--f1), var(--f2)); box-shadow: var(--shadow); }
-.festa-card img { width: 96px; min-height: 118px; height: auto; align-self: stretch; object-fit: cover; object-position: 50% 12%; flex: none; }
-.festa-card img.hop { animation: hop .5s cubic-bezier(.3,1.6,.5,1) 2; }
-.festa-card > div { min-width: 0; padding: 12px 0; } .festa-card b, .festa-card small { display: block; } .festa-card b { font-family: var(--display); font-size: 1.05rem; line-height: 1.25; } .festa-card small { margin-top: 4px; font-size: .84rem; line-height: 1.4; opacity: .92; }
-.festa-when { display: inline-block; margin-bottom: 6px; padding: 2px 10px; border-radius: 99px; background: var(--lime); color: var(--lime-ink); font-size: .76rem; font-weight: 700; }
 .festa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
 .festa-grid button { border: 0; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 2px; } .festa-grid img { width: 100%; aspect-ratio: 3/4; object-fit: cover; object-position: top; border-radius: 16px; margin-bottom: 4px; } .festa-grid b { font-size: .82rem; line-height: 1.25; } .festa-grid span { font-size: .76rem; color: var(--muted); }
+
+/* ---------- B2-Bot articulado ---------- */
+.bot { position: relative; aspect-ratio: 2/3; width: 100%; --lx: 0; --ly: 0; user-select: none; -webkit-user-select: none; }
+.bot-in, .bot-look, .bot-head { position: absolute; inset: 0; }
+.bot-in { transform-origin: 52% 98%; } .bot img, .bot svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; -webkit-user-drag: none; } .bot svg { overflow: visible; }
+.bot-shadow { position: absolute; left: 20%; right: 8%; bottom: -1.5%; height: 6%; border-radius: 50%; background: radial-gradient(closest-side, rgba(10,0,30,.5), transparent); }
+.bot-arm { transform-origin: 74% 64%; } .bot-look { transform-origin: 53% 53%; transform: translate(calc(var(--lx) * 1.4%), calc(var(--ly) * .8%)) rotate(calc(var(--lx) * 5deg)); transition: transform .28s ease-out; }
+.bot-head { transform-origin: 53% 53%; animation: botHead 4.4s ease-in-out infinite; } .bot-x .bot-arm { transform-origin: 80% 64.6%; } .bot-x .bot-head, .bot-x .bot-look { transform-origin: 57% 54%; }
+.bot-face { transform: translate(calc(var(--lx) * 20px), calc(var(--ly) * 12px)); transition: transform .2s ease-out; }
+.bot-body { transform-origin: 52% 98%; animation: botBreath 3.2s ease-in-out infinite; }
+@keyframes botHead { 0%, 100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(-.7%) rotate(1.4deg); } }
+@keyframes botBreath { 50% { transform: scale(1.008, 1.012); } }
+.a-aceno .bot-arm { animation: botWave .5s ease-in-out 4 alternate; } @keyframes botWave { from { transform: rotate(-16deg); } to { transform: rotate(22deg); } }
+.a-aceno .bot-head { animation: botTilt 1s ease-in-out 2 alternate; } @keyframes botTilt { from { transform: rotate(-2deg); } to { transform: rotate(6deg); } }
+.a-pulo .bot-in { animation: botJump .75s cubic-bezier(.35,0,.4,1) 2; } @keyframes botJump { 0%, 100% { transform: none; } 14% { transform: scale(1.08, .88); } 45% { transform: translateY(-14%) scale(.96, 1.05); } 78% { transform: scale(1.07, .91); } }
+.a-pulo .bot-arm { animation: botUp .75s ease-in-out 2; } @keyframes botUp { 45% { transform: rotate(-24deg) translateY(-3%); } }
+.a-danca .bot-in { animation: botDance .8s ease-in-out 4; } @keyframes botDance { 0%, 100% { transform: rotate(-5deg) translateX(-3%); } 25%, 75% { transform: translateY(-3.5%); } 50% { transform: rotate(5deg) translateX(3%); } }
+.a-danca .bot-head { animation: botBop .4s ease-in-out 8 alternate; } @keyframes botBop { from { transform: rotate(-7deg); } to { transform: rotate(7deg) translateY(-1%); } } .a-danca .bot-arm { animation: botWave .4s ease-in-out 8 alternate; }
+.a-giro .bot-in { animation: botTurn 1.1s cubic-bezier(.5,0,.3,1); } @keyframes botTurn { 0% { transform: none; } 12% { transform: scale(1.06, .9); } 50% { transform: translateY(-9%) scaleX(-1); } 82% { transform: scale(1.05, .93); } 100% { transform: none; } }
+.a-tonto .bot-head { animation: botDizzy .9s linear infinite; } @keyframes botDizzy { 0%, 100% { transform: rotate(-7deg); } 25% { transform: translate(2%, -1%); } 50% { transform: rotate(7deg); } 75% { transform: translate(-2%, 1%); } } .a-tonto .bot-in { animation: botDance 1.8s ease-in-out infinite; }
+.a-carinho .bot-head { animation: botPet .7s ease-in-out infinite alternate; } @keyframes botPet { from { transform: rotate(3deg) translateY(1.5%); } to { transform: rotate(9deg) translateY(2.2%); } }
+.a-dorme .bot-head { animation: botSleep 3.4s ease-in-out infinite; } @keyframes botSleep { 0%, 100% { transform: rotate(7deg) translateY(1.6%); } 50% { transform: rotate(9deg) translateY(2.8%); } }
+.a-triste .bot-head { animation: botSad 2.4s ease-in-out infinite alternate; } @keyframes botSad { from { transform: rotate(5deg) translateY(2%); } to { transform: rotate(-3deg) translateY(2.6%); } } .a-triste .bot-arm { transform: rotate(38deg); }
+.a-pensa .bot-head { animation: botThink 1.6s ease-in-out infinite alternate; } @keyframes botThink { from { transform: rotate(-7deg); } to { transform: rotate(-3deg) translateY(-1%); } }
+.a-pensa .bot-face { animation: botEyes 1.8s ease-in-out infinite; } .a-espia .bot-face { animation: botEyes 2.1s ease-in-out; } @keyframes botEyes { 0%, 100% { transform: none; } 25%, 40% { transform: translate(-24px, -8px); } 65%, 80% { transform: translate(24px, -8px); } }
+.a-fala .bot-head { animation: botBop .5s ease-in-out infinite alternate; animation-timing-function: ease-in-out; } .a-fala .bot-arm { animation: botWave .7s ease-in-out infinite alternate; }
+.a-susto .bot-in { animation: botJump .5s ease-out; }
+.bot-talk { transform-box: fill-box; transform-origin: 50% 20%; animation: botTalk .26s ease-in-out infinite alternate; } @keyframes botTalk { from { transform: scaleY(.35); } to { transform: scaleY(1.15); } }
+.bot-beat, .bot-spin { transform-box: fill-box; transform-origin: center; animation: botBeat .45s ease-in-out infinite alternate; } @keyframes botBeat { from { scale: .88; } to { scale: 1.12; } } .bot-spin { animation: botSpin 1s linear infinite; } @keyframes botSpin { to { rotate: 360deg; } }
+.bot-tear { animation: botTear 1.4s ease-in infinite; } @keyframes botTear { 0% { transform: translateY(-14px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(46px); opacity: 0; } }
+.bot-z, .bot-h { position: absolute; left: 80%; top: 14%; pointer-events: none; } .bot-z i, .bot-h i { position: absolute; font-style: normal; font-weight: 800; color: #fff; animation: botZ 2.7s ease-out infinite; opacity: 0; } .bot-z i:nth-child(2) { animation-delay: .9s; } .bot-z i:nth-child(3) { animation-delay: 1.8s; font-size: 1.3em; }
+.bot-h { left: 40%; } .bot-h i { animation-duration: 1.4s; animation-delay: calc(var(--i) * .3s); left: calc(var(--i) * 18px - 20px); } @keyframes botZ { 0% { transform: none; opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(14px, -34px) scale(1.2); opacity: 0; } }
+.bot-only { position: absolute; width: 74px; left: -14px; top: -17px; } .bot-only.bot-x { width: 68px; top: -13px; left: -13px; }
+.bot-stage { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 26px; min-height: 142px; border-radius: 22px; padding-right: 14px; color: #fff; background: linear-gradient(115deg, #2a0b6e, #6b21d6); box-shadow: var(--shadow); }
+:root[data-festa] .bot-stage { background: linear-gradient(115deg, var(--f1), var(--f2)); }
+.bot-tap { flex: none; width: 128px; height: 142px; position: relative; border: 0; padding: 0; background: none; touch-action: pan-y; -webkit-tap-highlight-color: transparent; } .bot-tap .bot { position: absolute; left: 0; bottom: 4px; width: 124px; }
+.bot-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 0; }
+.bot-say { position: relative; background: var(--surface); color: var(--ink); border-radius: 16px; padding: 10px 13px; font-size: .92rem; font-weight: 600; line-height: 1.35; animation: botSay .28s cubic-bezier(.3,1.5,.5,1); transform-origin: 0 60%; } .bot-say::before { content: ''; position: absolute; left: -7px; top: 50%; margin-top: -7px; border: 7px solid transparent; border-right-color: var(--surface); border-left: 0; } @keyframes botSay { from { transform: scale(.85); opacity: 0; } }
+.bot-chip { min-height: 36px; border: 1px solid rgba(255,255,255,.3); border-radius: 99px; padding: 6px 14px; background: rgba(255,255,255,.14); color: #fff; font-weight: 700; font-size: .82rem; }
+.bot-chat { height: 120px; width: 96px; margin: 0 auto 8px; } .bot-chat .bot { width: 84px; margin: 0 auto; }
+.chat { align-content: start; justify-content: flex-start; grid-auto-rows: max-content; } .chat > .bubble { flex: none; }

@@ -1,4 +1,5 @@
-import { mascot, season } from '../lib/season';
+import { Bot } from './Bot';
+import { season } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { brl } from '../lib/format';
 
@@ -45,17 +46,7 @@ export function MascotFX() {
       {bills.map((b, i) => <span key={i} className="bill" style={{ left: `${b.left}%`, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`, ['--r' as any]: `${b.rot}deg` }}>{b.e}</span>)}
       <div className="mfx-card">
         <div className="mfx-bot">
-          <img src={mascot()} alt="" />
-          {!happy && (
-            <svg className="sadface" viewBox="0 0 200 90" aria-hidden="true">
-              <ellipse cx="100" cy="45" rx="98" ry="44" fill="#0b0812" />
-              <path d="M38 34 q18 -14 36 4" stroke="#c9a6ff" strokeWidth="9" fill="none" strokeLinecap="round" />
-              <path d="M126 38 q18 -18 36 -4" stroke="#c9a6ff" strokeWidth="9" fill="none" strokeLinecap="round" />
-              <path d="M78 74 q22 -18 44 0" stroke="#c9a6ff" strokeWidth="8" fill="none" strokeLinecap="round" />
-              <circle className="tear t1" cx="50" cy="52" r="6" fill="#7dd3fc" />
-              <circle className="tear t2" cx="150" cy="54" r="6" fill="#7dd3fc" />
-            </svg>
-          )}
+          <Bot act={happy ? 'pulo' : 'triste'} />
           {happy && <span className="spark s1">✨</span>}
           {happy && <span className="spark s2">✨</span>}
         </div>

@@ -1,4 +1,5 @@
-import { mascot, useSeason } from '../lib/season';
+import { useSeason } from '../lib/season';
+import { Bot } from './Bot';
 import { payRate } from '../lib/pay';
 import { today } from '../lib/format';
 import { useEffect, useRef, useState } from 'react';
@@ -22,6 +23,10 @@ export function Assistant() {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, busy]);
   useEffect(() => { const f = () => setOpen(false); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+
+  const [talk, setTalk] = useState(false);
+  useEffect(() => { if (msgs[msgs.length - 1]?.role !== 'assistant') return; setTalk(true); const t = setTimeout(() => setTalk(false), 2600); return () => clearTimeout(t); }, [msgs]);
+  useEffect(() => { const f = () => setOpen(true); addEventListener('b2-ask', f); return () => removeEventListener('b2-ask', f); }, []);
 
   const name = getSession()?.name || '';
   const context = () => {
@@ -64,9 +69,10 @@ export function Assistant() {
   return (
     <>
       <button className="fab" aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
-        <img src={mascot()} alt="" />
+        <Bot head live />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="B2-Bot · ajuda">
+        <div className="bot-chat"><Bot live act={busy ? 'pensa' : talk ? 'fala' : undefined} play={{ act: 'aceno', n: open ? 1 : 0 }} /></div>
         <div className="chat">
           <div className="bubble bot">
             Olá{name ? `, ${name}` : ''}! Sou o B2-Bot 💜 Pergunte-me qualquer coisa sobre o app.
