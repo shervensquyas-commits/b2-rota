@@ -10,7 +10,7 @@ export const BUILD: string = __B2_BUILD__;
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
   { id: '2026-12-22-f', date: '2026-12-22', title: 'O B2 Rota entrou no clima de Natal', items: [
-    { i: 'bot', t: 'O B2-Bot ganhou vida', d: 'No Início ele acena, dança e conta como vai o seu dia. Toque nele, faça carinho passando o dedo de um lado para o outro, ou toque muitas vezes seguidas.' },
+    { i: 'bot', t: 'O B2-Bot ganhou vida', d: 'No Início ele acena, aponta, faz sinal de paz, dança e conta como vai o seu dia. Toque nele, faça carinho passando o dedo de um lado para o outro, ou toque muitas vezes seguidas.' },
     { i: 'sparkle', t: 'Mascote de Papai Noel', d: 'Neve no Início, luzinhas e uma comemoração nova a cada entrega.' },
     { i: 'sun', t: 'Acenda as luzes', d: 'Toque nas luzinhas no alto do Início. Acendeu todas? Tem surpresa.' },
     { i: 'calendar', t: 'Uma cara nova em cada festa', d: 'Ano Novo, Carnaval, Páscoa, Festa Junina e outras. Veja todas em Perfil, Clima de festa. Dá para desligar ali também.' },

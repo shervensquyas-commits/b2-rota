@@ -34,7 +34,8 @@ export function BotStage({ info }: { info: BotInfo }) {
     const t = Date.now(); taps.current = [...taps.current.filter(x => t - x < 1800), t]; navigator.vibrate?.(15);
     if (taps.current.length >= 5) { taps.current = []; go('tonto', pick(['Opa, tô vendo dois mapas…', 'Calma, fiquei tonto!'])); return; }
     if (s) dispatchEvent(new Event('b2-festa-boom'));
-    go(pick<Act>(['aceno', 'pulo', 'danca', 'giro'], play.act), pick(lines(), say));
+    const text = pick(lines(), say);
+    go(text.startsWith('A próxima') ? 'aponta' : text === s?.wish ? 'entrega' : /Orgulho|voando|rendeu/.test(text) ? 'paz' : pick<Act>(['aceno', 'pulo', 'danca', 'giro', 'paz', 'entrega', 'aponta'], play.act), text);
   };
   const move = (e: React.PointerEvent) => {
     const r = rub.current; if (!r.on) return; const dx = e.clientX - r.x; r.x = e.clientX; r.sum += Math.abs(dx); const dir = Math.sign(dx); if (dir && dir !== r.dir) { r.dir = dir; r.turns++; }
