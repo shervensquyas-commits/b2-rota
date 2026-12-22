@@ -701,9 +701,9 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .festa-grid button { border: 0; background: none; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 2px; } .festa-grid img { width: 100%; aspect-ratio: 3/4; object-fit: cover; object-position: top; border-radius: 16px; margin-bottom: 4px; } .festa-grid b { font-size: .82rem; line-height: 1.25; } .festa-grid span { font-size: .76rem; color: var(--muted); }
 
 /* ---------- B2-Bot articulado ---------- */
-.bot { position: relative; aspect-ratio: 2/3; width: 100%; --lx: 0; --ly: 0; user-select: none; -webkit-user-select: none; }
+.b2bot { position: relative; aspect-ratio: 2/3; width: 100%; --lx: 0; --ly: 0; user-select: none; -webkit-user-select: none; }
 .bot-in, .bot-look, .bot-head { position: absolute; inset: 0; }
-.bot-in { transform-origin: 52% 98%; } .bot img, .bot svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; -webkit-user-drag: none; } .bot svg { overflow: visible; }
+.bot-in { transform-origin: 52% 98%; } .b2bot img, .b2bot svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; -webkit-user-drag: none; } .b2bot svg { overflow: visible; }
 .bot-shadow { position: absolute; left: 20%; right: 8%; bottom: -1.5%; height: 6%; border-radius: 50%; background: radial-gradient(closest-side, rgba(10,0,30,.5), transparent); }
 .bot-arm { transform-origin: 74% 64%; } .bot-look { transform-origin: 53% 53%; transform: translate(calc(var(--lx) * 1.4%), calc(var(--ly) * .8%)) rotate(calc(var(--lx) * 5deg)); transition: transform .28s ease-out; }
 .bot-head { transform-origin: 53% 53%; animation: botHead 4.4s ease-in-out infinite; } .bot-x .bot-arm { transform-origin: 80% 64.6%; } .bot-x .bot-head, .bot-x .bot-look { transform-origin: 57% 54%; }
@@ -734,12 +734,11 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .bot-only { position: absolute; width: 74px; left: -14px; top: -17px; } .bot-only.bot-x { width: 68px; top: -13px; left: -13px; }
 .bot-stage { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 26px; min-height: 142px; border-radius: 22px; padding-right: 14px; color: #fff; background: linear-gradient(115deg, #2a0b6e, #6b21d6); box-shadow: var(--shadow); }
 :root[data-festa] .bot-stage { background: linear-gradient(115deg, var(--f1), var(--f2)); }
-.bot-tap { flex: none; width: 128px; height: 142px; position: relative; border: 0; padding: 0; background: none; touch-action: pan-y; -webkit-tap-highlight-color: transparent; } .bot-tap .bot { position: absolute; left: 0; bottom: 4px; width: 124px; }
+.bot-tap { z-index: 2; flex: none; width: 128px; height: 142px; position: relative; border: 0; padding: 0; background: none; touch-action: pan-y; -webkit-tap-highlight-color: transparent; } .bot-tap .b2bot { position: absolute; left: 0; bottom: 4px; width: 124px; }
 .bot-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 0; }
 .bot-say { position: relative; background: var(--surface); color: var(--ink); border-radius: 16px; padding: 10px 13px; font-size: .92rem; font-weight: 600; line-height: 1.35; animation: botSay .28s cubic-bezier(.3,1.5,.5,1); transform-origin: 0 60%; } .bot-say::before { content: ''; position: absolute; left: -7px; top: 50%; margin-top: -7px; border: 7px solid transparent; border-right-color: var(--surface); border-left: 0; } @keyframes botSay { from { transform: scale(.85); opacity: 0; } }
 .bot-chip { min-height: 36px; border: 1px solid rgba(255,255,255,.3); border-radius: 99px; padding: 6px 14px; background: rgba(255,255,255,.14); color: #fff; font-weight: 700; font-size: .82rem; }
-.bot-chat { height: 120px; width: 96px; margin: 0 auto 8px; } .bot-chat .bot { width: 84px; margin: 0 auto; }
-.chat { align-content: start; justify-content: flex-start; grid-auto-rows: max-content; } .chat > .bubble { flex: none; }
+.bot-chat { height: 120px; width: 96px; margin: 0 auto 8px; } .bot-chat .b2bot { width: 84px; margin: 0 auto; }
 .bot-hand { position: absolute; width: 30%; aspect-ratio: 220/360; transform-origin: 50% 86%; rotate: var(--a); transition: rotate .25s ease-out; animation: handIn .22s cubic-bezier(.3,1.5,.5,1); pointer-events: none; }
 @keyframes handIn { from { scale: .6; opacity: 0; } }
 .bot-hand > span { position: absolute; inset: 0; transform-origin: 50% 86%; } .bot-hand img { inset: 0; }

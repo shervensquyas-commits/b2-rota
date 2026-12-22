@@ -17,13 +17,13 @@ const ARMS: Partial<Record<Act, { r?: Arm; l?: Arm; front?: boolean }>> = {
   danca: { r: ['aponta', 30, 'beat'], l: ['aponta', 46, 'beat2'] },
   giro: { r: ['aberta', 62], l: ['aberta', 66] },
   tonto: { r: ['aberta', 66, 'wave'], l: ['aberta', 72, 'wave'] },
-  carinho: { r: ['aberta', -4, 'pet'], l: ['aberta', 26, 'pet'], front: true },
+  carinho: { r: ['aberta', 14, 'pet'], l: ['aberta', 26, 'pet'], front: true },
   dorme: { r: ['aberta', 158], l: ['aberta', 166] },
   triste: { r: ['aberta', 152, 'pet'], l: ['aberta', 162, 'pet'] },
   pensa: { r: ['aponta', -38, 'tap'], front: true },
   fala: { r: ['aberta', 44, 'talk'], l: ['aberta', 74, 'talk2'] },
   susto: { r: ['aberta', 34], l: ['aberta', 44] },
-  aponta: { r: ['aponta', 74, 'tap'] },
+  aponta: { r: ['aponta', 54, 'tap'] },
   paz: { r: ['paz', 18, 'pet'] },
   entrega: { r: ['segura', 26, 'offer'] },
 };
@@ -107,7 +107,7 @@ export function Bot({ act, head, live, play, className = '', style }: BotProps) 
   const hand = (a: Arm, side: 'r' | 'l') => <span key={side} className={`bot-hand h-${side}`} style={{ ['--a' as any]: `${side === 'r' ? a[1] : -a[1]}deg` }}><span className={a[2] ? 'hm-' + a[2] : ''}><img src={src(`mao-${a[0]}${hs}`)} alt="" draggable={false} /></span></span>;
   const right = arms?.r ? hand(arms.r, 'r') : null;
   return (
-    <div ref={root} className={`bot a-${cur} ${head ? 'bot-only' : ''} ${xmas ? 'bot-x' : ''} ${className}`} style={style} aria-hidden="true">
+    <div ref={root} className={`b2bot a-${cur} ${head ? 'bot-only' : ''} ${xmas ? 'bot-x' : ''} ${className}`} style={style} aria-hidden="true">
       <div className="bot-in" key={n}>
         {!head && <><i className="bot-shadow" />{right ? !arms!.front && right : <img className="bot-arm" src={src('braco' + hs)} alt="" draggable={false} />}<img className="bot-body" src={src('corpo-' + id)} alt="" draggable={false} />{arms?.l ? !arms.front && hand(arms.l, 'l') : <img className="bot-body" src={src('braco2' + hs)} alt="" draggable={false} />}{arms?.l && <img className="bot-body bot-sleeve" src={src('corpo-' + id)} alt="" draggable={false} />}</>}
         <div className="bot-look"><div className="bot-head">
