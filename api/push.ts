@@ -1,4 +1,5 @@
 import webpush from 'web-push';
+import { SB_KEY, SB_URL } from './_lib/pub.js';
 import { json } from './_lib/llm.js';
 
 // Envia um recado do administrador como notificação push. Tudo é feito com a sessão de quem chama:
@@ -9,7 +10,7 @@ const okHost = (u: string) => { try { const x = new URL(u); return x.protocol ==
 const time = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Campo_Grande', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export async function POST(req: Request) {
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL, key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  const url = SB_URL, key = SB_KEY;
   const auth = req.headers.get('authorization') || '';
   if (!url || !key) return json({ error: 'servidor sem configuração' }, 500);
   if (!/^Bearer .{20,}/.test(auth)) return json({ error: 'sem sessão' }, 401);

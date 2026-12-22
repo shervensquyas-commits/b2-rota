@@ -1,3 +1,4 @@
+import { SB_KEY, SB_URL } from './_lib/pub.js';
 import { json } from './_lib/llm.js';
 
 // Recebe relatórios de rota (manuais e automáticos) e guarda-os na tabela route_reports do Supabase.
@@ -18,8 +19,7 @@ export async function POST(req: Request) {
     payload: body,
   };
   console.log('B2_REPORT', JSON.stringify({ ...row, payload: undefined, size: raw.length }));
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  const url = SB_URL, key = SB_KEY;
   if (!url || !key) return json({ ok: true, stored: 'log' });
   try {
     const r = await fetch(`${url}/rest/v1/route_reports`, {
