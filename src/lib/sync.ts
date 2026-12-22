@@ -117,16 +117,24 @@ export async function syncNow() {
     try { await uploadBlobs(s); } catch (e) { void reportError('fotos', e); } // fotos nunca travam o resto
     await step('receber', () => pull(s));
     emit({ status: 'idle', last: new Date().toISOString() });
+    netRetries = 0;
   } catch (e: any) {
-    emit({ status: navigator.onLine ? 'error' : 'offline', error: String(e?.message || e) });
+    if (isNetErr(e)) {
+      // sinal fraco / rede caiu a meio: não é erro do app, tenta de novo sozinho
+      emit({ status: 'offline', error: undefined });
+      netRetries = Math.min(netRetries + 1, 6);
+      scheduleSync(Math.min(15000 * netRetries, 90000));
+    } else emit({ status: navigator.onLine ? 'error' : 'offline', error: String(e?.message || e) });
   } finally {
     running = false;
     await countPending();
   }
 }
 
+let netRetries = 0;
+const isNetErr = (e: any) => /failed to fetch|networkerror|load failed|network request failed|fetch failed|timeout|aborted/i.test(String(e?.message || e));
 async function step(name: string, fn: () => Promise<void>) {
-  try { await fn(); } catch (e) { void reportError(name, e); throw e; }
+  try { await fn(); } catch (e) { if (!isNetErr(e)) void reportError(name, e); throw e; }
 }
 
 // Guarda o erro no servidor (no máximo 1 vez por hora por tipo) para o administrador ver e corrigir
