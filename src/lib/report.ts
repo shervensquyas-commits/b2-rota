@@ -2,7 +2,7 @@ import { db, type Delivery } from './db';
 import { supabase } from './sync';
 
 // Envia relatórios de rota para o servidor. Se estiver sem internet, guarda e tenta de novo depois.
-export const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string) || '2026.12.19';
+export const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string) || '2026.12.22';
 const QKEY = 'report-queue';
 
 export interface RouteSnapshot {

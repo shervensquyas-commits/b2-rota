@@ -7,7 +7,7 @@ import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/Deli
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } from '../lib/store';
 import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
-import { fixBySameStreet } from '../lib/geoFix';
+import { reviewPoints } from '../lib/geoFix';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor } from '../lib/calc';
 import { autoTelemetry, manualReport, snapshotStops } from '../lib/report';
@@ -44,13 +44,15 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const [startSheet, setStartSheet] = useState(false);
   const pendingAll = located.filter(d => d.status === 'pendente');
   const pending = pendingAll.filter(d => inZone(zone, d));
+  const approx = pendingAll.filter(d => d.geo === 'cep' || d.geo === 'rua');
   const outZone = pendingAll.filter(d => !inZone(zone, d));
   const ordered = [...pending].sort((a, b) => (a.trip ?? 99) - (b.trip ?? 99) || (a.seq ?? 999) - (b.seq ?? 999));
   // nº da parada: entregas na mesma morada partilham o número (no mapa é um só pino)
   const stopNo = new Map<string, number>(); const stopCount = new Map<number, number>();
   { let k = 0; let prevKey = ''; for (const d of ordered) { const key = addrKey(d).endsWith('|') ? `${d.lat!.toFixed(4)},${d.lng!.toFixed(4)}` : addrKey(d); if (key !== prevKey) k++; prevKey = key; stopNo.set(d.id, k); stopCount.set(k, (stopCount.get(k) || 0) + 1); } }
   const nStops = stopCount.size;
-  const sig = located.map(d => d.id + d.lat!.toFixed(5)).sort().join('|') + (s.base ? s.base.lat.toFixed(5) : '') + '#' + JSON.stringify(zone) + JSON.stringify(startC);
+  const sigOf = (list: Delivery[]) => list.map(d => d.id + d.lat!.toFixed(5)).sort().join('|') + (s.base ? s.base.lat.toFixed(5) : '') + '#' + JSON.stringify(zone) + JSON.stringify(startC);
+  const sig = sigOf(located);
   const key = `route:${getSession()?.teamId}:${date}`;
   const [cache, setCache] = useState<Cached | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,10 +89,10 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     setBusy(true);
     try {
       const sp = await startPoint();
-      // paradas só com a rua: acerta pela numeração das outras paradas da mesma rua
-      const moved = await fixBySameStreet(all, date).catch(() => new Map<string, LatLng>());
-      const pending = moved.size ? pendingRaw.map(d => moved.has(d.id) ? { ...d, ...moved.get(d.id)!, geo: 'interp' as const } : d) : pendingRaw;
-      if (moved.size) toast(`${moved.size === 1 ? '1 parada acertada' : moved.size + ' paradas acertadas'} pela numeração da mesma rua.`, 'info');
+      // antes de ordenar, confere cada ponto com o cadastro de casas da cidade
+      const moved = await reviewPoints(all, date).catch(() => new Map<string, { lat: number; lng: number; geo: Delivery['geo'] }>());
+      const pending = pendingRaw.map(d => (moved.has(d.id) ? { ...d, ...moved.get(d.id)! } : d));
+      if (moved.size) toast(moved.size === 1 ? '1 morada estava no sítio errado do mapa: corrigida.' : `${moved.size} moradas estavam no sítio errado do mapa: corrigidas.`, 'info');
       // mesma morada (ou a menos de ~15 m) = uma só parada, com todos os pacotes juntos
       const groups = new Map<string, Delivery[]>();
       for (const d of pending) {
@@ -101,7 +103,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       }
       const members = new Map<string, Delivery[]>([...groups.values()].map(g => [g[0].id, g]));
       const plan = await planRoutes([...members.values()].map(g => ({ id: g[0].id, lat: g[0].lat!, lng: g[0].lng!, packages: g.reduce((a, d) => a + (d.packages || 1), 0) })), {
-        base: sp, returnToBase: s.endAtBase && sp === s.base, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor,
+        base: sp, returnToBase: s.endAtBase && sp === s.base, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor, end: s.endAtBase ? s.base : null,
       });
       let seq = 0, eta = 0;
       const trips: Cached['trips'] = [];
@@ -138,7 +140,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       } catch { /* sem Google */ }
       const driveMin = plan.trips.reduce((a, t) => a + t.driveMin, 0);
       const startAt = date === today() ? new Date().toISOString() : (() => { const pl = data.plans?.find(p => p.date === date); const [h, m] = (pl?.startTime || '08:00').split(':').map(Number); const d = new Date(date + 'T00:00:00'); d.setHours(h || 8, m || 0, 0, 0); return d.toISOString(); })();
-      const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig, startAt, start: sp && sp !== s.base ? { lat: sp.lat, lng: sp.lng, label: sp.label } : null, model: { stopMin: model.stopMin, driveFactor: model.driveFactor, samples: model.samples }, google, driveMin };
+      const c: Cached = { at: new Date().toISOString(), source: plan.source, trips, sig: sigOf(located.map(d => (moved.has(d.id) ? { ...d, ...moved.get(d.id)! } : d))), startAt, start: sp && sp !== s.base ? { lat: sp.lat, lng: sp.lng, label: sp.label } : null, model: { stopMin: model.stopMin, driveFactor: model.driveFactor, samples: model.samples }, google, driveMin };
       await db.meta.put({ key, value: c });
       setCache(c);
       void autoTelemetry({ n: pending.length, appKm: trips.reduce((a, t) => a + t.km, 0), appMin: driveMin, extKm: google?.km, extMin: google?.min, via: google?.via, base: !!s.base, legsMin: plan.trips.flatMap(t => t.legsMin) });
@@ -159,6 +161,13 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   }, [date, pending.length, missing.length]);
 
   const stale = cache && cache.sig !== sig;
+  // entraram entregas novas ou um ponto foi corrigido: refaz a ordem sozinha (uma vez por mudança)
+  const redone = useRef('');
+  useEffect(() => {
+    if (!cache || !stale || busy || navMode || !online || pending.length < 2 || date < today() || redone.current === sig) return;
+    const t = setTimeout(() => { redone.current = sig; void optimize(); }, 2500);
+    return () => clearTimeout(t);
+  }, [cache, sig, busy, navMode, online, date]);
   const totals = useMemo(() => {
     if (cache && !stale) return { km: cache.trips.reduce((a, t) => a + t.km, 0), min: cache.trips.reduce((a, t) => a + t.min, 0), trips: cache.trips.length };
     // estimativa rápida em linha reta
@@ -318,6 +327,10 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <button className="btn ghost sm grow" disabled={!all.length} onClick={() => setClear(true)}><Icon name="trash" size={16} /> Apagar rota</button>
                   </div>
                 </div>
+                {approx.length > 0 && (
+                  <div className="callout info"><Icon name="pin" /><div className="grow"><p><b>{approx.length} com posição aproximada.</b> O mapa conhece a zona, mas não a casa. Confirme antes de sair:</p>
+                    <div className="row wrap" style={{ marginTop: 6 }}>{approx.slice(0, 8).map(d => <a key={d.id} className="chip gray" href={'#entregas/editar/' + d.id}>{addrLine(d)}</a>)}</div></div></div>
+                )}
                 {missing.length > 0 && (
                   <div className="callout warn"><Icon name="alert" /><div className="grow"><p><b>{missing.length} sem ponto no mapa</b> {online ? '(a localizar…)' : '(sem internet)'}. Toque para marcar:</p>
                     <div className="row wrap" style={{ marginTop: 6 }}>{missing.slice(0, 6).map(d => <a key={d.id} className="chip gray" href={'#entregas/editar/' + d.id}>{addrLine(d) || d.customer || 'sem morada'}</a>)}</div></div></div>

@@ -1,3 +1,5 @@
+import { locateNow } from '../lib/device';
+import { insideCity } from '../lib/geo';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { Field, NumInput, Sheet } from './ui';
@@ -76,6 +78,7 @@ export async function finishStop(s: RouteStop) {
 export function RowActions({ d, onClose }: { d: Delivery | null; onClose: () => void }) {
   const [other, setOther] = useState('');
   const [sure, setSure] = useState(false);
+  const [gps, setGps] = useState(false);
   useEffect(() => { setOther(''); setSure(false); }, [d?.id]);
   if (!d) return null;
   const move = async (date: string) => {
@@ -88,6 +91,12 @@ export function RowActions({ d, onClose }: { d: Delivery | null; onClose: () => 
         <button className="li" onClick={() => move(addDays(d.date > today() ? d.date : today(), 1))}><span className="badge-ic"><Icon name="calendar" size={18} /></span><span className="t grow">Passar para o dia seguinte</span></button>
         <label className="li"><span className="badge-ic"><Icon name="calendar" size={18} /></span><span className="t grow">Passar para outro dia</span>
           <input type="date" className="input" style={{ width: 150 }} value={other} min={today()} onChange={e => { setOther(e.target.value); if (e.target.value) void move(e.target.value); }} /></label>
+        <button className="li" disabled={gps} onClick={async () => {
+          setGps(true); const here = await locateNow(12000); setGps(false);
+          if (!here || !insideCity(here)) return toast('Não consegui o GPS. Tente ao ar livre.', 'err');
+          await patch<Delivery>(d.id, { lat: here.lat, lng: here.lng, geo: 'manual' });
+          toast('Local acertado. Da próxima vez esta morada já fica no sítio certo.', 'ok'); onClose();
+        }}><span className="badge-ic"><Icon name="pin" size={18} /></span><span className="t grow">{gps ? 'A ler o GPS…' : 'Estou na porta: acertar o local'}</span></button>
         <button className="li" onClick={() => { onClose(); go('entregas/editar/' + d.id); }}><span className="badge-ic"><Icon name="pen" size={18} /></span><span className="t grow">Editar morada ou dados</span></button>
         <button className="li" onClick={async () => { if (!sure) return setSure(true); await remove(d.id); toast('Entrega apagada'); onClose(); }} style={{ color: 'var(--bad)' }}>
           <span className="badge-ic" style={{ background: 'var(--bad-50)', color: 'var(--bad)' }}><Icon name="trash" size={18} /></span><span className="t grow">{sure ? 'Toque de novo para apagar de vez' : 'Apagar esta entrega'}</span></button>

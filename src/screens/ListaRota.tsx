@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import { Bar, Field, TopBar, compressImage } from '../components/ui';
 import { type Data, go, toast } from '../lib/store';
 import { all, patch, save, type Delivery, type Supplier } from '../lib/db';
-import { fixBySameStreet } from '../lib/geoFix';
+import { reviewPoints } from '../lib/geoFix';
 import { pdfToImages } from '../lib/pdfPages';
 import { readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
 import { addrKey, geocodeParts } from '../lib/geo';
@@ -96,15 +96,15 @@ export function ListaRota({ data }: { data: Data }) {
       const d = saved[i];
       const k = addrKey(d);
       let g = cache.get(k);
-      if (g === undefined && navigator.onLine) {
+      if (g === undefined) {
         g = await geocodeParts({ street: d.street, number: d.number, district: d.district, city: d.city });
         cache.set(k, g);
       }
       if (g) { await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision }); found++; }
       setProg({ done: i + 1, total: saved.length, found });
     }
-    // paradas que só ficaram com a rua: acerta pela numeração das outras da mesma rua
-    try { const fresh = await all<Delivery>('delivery'); await fixBySameStreet(fresh, date); } catch { /* */ }
+    // confere o dia todo com o cadastro de casas (mesma rua e número em dois sítios, pontos fora da rua…)
+    try { await reviewPoints(await all<Delivery>('delivery'), date); } catch { /* */ }
     try { sessionStorage.setItem('b2-auto-opt', date); } catch { /* */ }
     toast(`${saved.length} entregas importadas · ${found} no mapa. A montar a rota…`);
     go('rotas');

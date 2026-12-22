@@ -1,63 +1,56 @@
-// Corrige pontos antigos (de antes da validação): havia entregas atiradas para
-// fora das ruas certas (ex.: aeroporto). Revalida as pendentes em segundo plano.
+// Localiza e corrige os pontos das entregas pendentes em segundo plano.
 import { patch, type Delivery } from './db';
-import { geocodeParts, insideCity, estimateFromAnchors, sameStreet, haversine } from './geo';
+import { geocodeParts } from './geo';
+import { loadCasas, reviewDay } from './casas';
+import { distM } from './casasCore';
 import { addDays, today } from './format';
 
+/** Confere os pontos das entregas pendentes de um dia (funciona sem internet). Devolve id → ponto novo. */
+export async function reviewPoints(deliveries: Delivery[], date: string) {
+  const c = await loadCasas(); if (!c) return new Map<string, { lat: number; lng: number; geo: Delivery['geo'] }>();
+  const day = deliveries.filter(d => d.date === date);
+  const fixes = reviewDay(c, day); const out = new Map<string, { lat: number; lng: number; geo: Delivery['geo'] }>();
+  for (const d of day) {
+    const f = fixes.get(d.id); if (!f || d.status !== 'pendente') continue;
+    const v = { lat: +f.lat.toFixed(6), lng: +f.lng.toFixed(6), geo: f.precision as Delivery['geo'] };
+    await patch<Delivery>(d.id, v); out.set(d.id, v); // mantém a ordem: o ecrã avisa que é preciso otimizar de novo
+  }
+  return out;
+}
+
 let running = false;
+/** Ao abrir o app: confere hoje e os próximos dias, e tenta melhorar os que só têm a rua. */
 export async function revalidateGeo(deliveries: Delivery[]) {
-  if (running || !navigator.onLine) return;
-  running = true;
+  if (running) return; running = true;
   try {
-    const from = addDays(today(), -3);
-    const todo = deliveries.filter(d => d.status === 'pendente' && d.date >= from && d.lat != null && d.lng != null && (!d.geo || d.geo === 'rua' || d.geo === 'interp') && d.street);
-    for (const d of todo) {
+    const pend = deliveries.filter(d => d.status === 'pendente' && d.date >= addDays(today(), -1) && d.street);
+    const done = new Set<string>();
+    for (const date of new Set(pend.map(d => d.date))) for (const id of (await reviewPoints(deliveries, date)).keys()) done.add(id);
+    for (const d of pend) {
       if (!navigator.onLine) break;
-      const out = !insideCity({ lat: d.lat!, lng: d.lng! });
-      const g = await geocodeParts(d);
-      if (g) { if (g.lat !== d.lat || g.lng !== d.lng || g.precision !== d.geo) await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision, seq: undefined, trip: undefined }); }
-      else if (d.geo === 'rua' || d.geo === 'interp') { /* mantém o ponto */ }
-      else if (navigator.onLine) await patch<Delivery>(d.id, { lat: undefined, lng: undefined, seq: undefined, trip: undefined }); // não confirmado: melhor “sem mapa” do que ponto errado
-      void out;
+      if (done.has(d.id) || d.lat == null || !(d.geo === 'rua' || d.geo === 'cep' || !d.geo)) continue;
+      const g = await geocodeParts(d).catch(() => null);
+      if (g && (g.precision !== d.geo || distM(g, { lat: d.lat!, lng: d.lng! }) > 120)) await patch<Delivery>(d.id, { lat: g.lat, lng: g.lng, geo: g.precision });
     }
   } finally { running = false; }
 }
 
-// Localiza em segundo plano TODAS as entregas pendentes sem ponto (uma a uma, sem parar a meio).
+// Localiza TODAS as entregas pendentes sem ponto (uma a uma, sem parar a meio).
 let locating = false;
 const tried = new Map<string, number>();
+const offTried = new Set<string>(); // tentadas sem internet: voltam a tentar assim que houver rede
 export async function geocodeMissing(getDeliveries: () => Delivery[]) {
-  if (locating || !navigator.onLine) return;
+  if (locating) return;
   locating = true;
+  if (navigator.onLine) { for (const id of offTried) tried.delete(id); offTried.clear(); }
   try {
     for (;;) {
       const now = Date.now();
       const next = getDeliveries().find(d => d.status === 'pendente' && d.lat == null && d.street && now - (tried.get(d.id) || 0) > 10 * 60e3);
-      if (!next || !navigator.onLine) break;
-      tried.set(next.id, now);
+      if (!next) break;
+      tried.set(next.id, now); if (!navigator.onLine) offTried.add(next.id);
       const g = await geocodeParts(next).catch(() => null);
-      if (g) await patch<Delivery>(next.id, { lat: g.lat, lng: g.lng, geo: g.precision, seq: undefined, trip: undefined });
+      if (g) await patch<Delivery>(next.id, { lat: g.lat, lng: g.lng, geo: g.precision });
     }
   } finally { locating = false; }
-}
-
-/** Paradas só com a rua (sem o número exato) podem cair longe, noutro troço da rua.
- *  Se outras entregas do mesmo dia estão na MESMA rua com número exato, usa a numeração
- *  delas para pôr a parada no sítio certo. Devolve as corrigidas (id → posição nova). */
-export async function fixBySameStreet(deliveries: Delivery[], date?: string) {
-  const day = deliveries.filter(d => (!date || d.date === date) && d.lat != null && d.lng != null && d.street);
-  const anchorsAll = day.filter(d => (d.geo === 'num' || d.geo === 'manual') && +String(d.number || '').replace(/\D/g, '') > 0);
-  const fixed = new Map<string, { lat: number; lng: number }>();
-  for (const d of day) {
-    if (d.status !== 'pendente' || !(d.geo === 'rua' || d.geo === 'cep' || d.geo === 'interp' || !d.geo)) continue;
-    const num = +String(d.number || '').replace(/\D/g, ''); if (!num) continue;
-    const anchors = anchorsAll.filter(a => a.id !== d.id && sameStreet(a.street, d.street)).map(a => ({ n: +String(a.number).replace(/\D/g, ''), p: { lat: a.lat!, lng: a.lng! } }));
-    if (!anchors.length) continue;
-    const est = estimateFromAnchors(num, anchors);
-    if (!est) continue;
-    if (haversine(est, { lat: d.lat!, lng: d.lng! }) < 0.35) continue; // já está perto
-    await patch<Delivery>(d.id, { lat: est.lat, lng: est.lng, geo: 'interp', seq: undefined, trip: undefined });
-    fixed.set(d.id, est);
-  }
-  return fixed;
 }

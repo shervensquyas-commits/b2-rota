@@ -1,6 +1,7 @@
 import type { LatLng, Place } from './db';
 import { TL_BBOX, TRES_LAGOAS } from './cars';
 import { db } from './db';
+import { approxArea, decide, loadCasas, sure } from './casas';
 
 export function haversine(a: LatLng, b: LatLng) {
   const R = 6371, toR = Math.PI / 180;
@@ -229,7 +230,7 @@ export function sameStreet(a: string, b: string) { return streetMatch(a, b) >= 0
 
 /** Âncoras: moradas da mesma rua com número exato já conhecido (melhoram o sentido e a escala). */
 async function anchorsFor(street: string): Promise<{ n: number; p: LatLng }[]> {
-  const rows = await db.meta.where('key').startsWith('geo6:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
+  const rows = await db.meta.where('key').startsWith('geo7:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
   return rows.filter((r: any) => r.value?.precision === 'num').map((r: any) => ({ n: +r.key.split('|')[1], p: r.value })).filter((a: any) => a.n > 0);
 }
 async function interpolate(street: string, number: string): Promise<GeoHit | null> {
@@ -287,16 +288,25 @@ export async function googleRouteTime(points: LatLng[]): Promise<{ min: number; 
   return { min, km, via };
 }
 
+async function manualPoint(street: string, number: string): Promise<GeoHit | null> {
+  const k = addrKey({ street, number }); if (k.startsWith('|')) return null;
+  const recs = await db.recs.where('kind').equals('delivery').toArray().catch(() => [] as any[]);
+  const m = (recs as any[]).filter(d => d.geo === 'manual' && d.lat != null && !d.deleted && addrKey(d) === k).sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)))[0];
+  return m ? { lat: m.lat, lng: m.lng, precision: 'manual' } : null;
+}
+
 export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<GeoHit | null> {
   const street = normStreet(p.street);
   const number = onlyNum(p.number);
-  const key = 'geo6:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
+  const key = 'geo7:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
+  // ponto que alguém da equipe já acertou à mão nesta mesma morada: vale mais do que qualquer mapa
+  if (number) { const known = await manualPoint(street, number); if (known) return known; }
+  const casas = await loadCasas();
+  const addr = { street, number, district: p.district, cep: p.cep };
+  const cands = casas && number ? casas.find(addr) : [];
+  const easy = sure(cands); if (easy) return easy; // o cadastro do IBGE resolve sozinho (até sem internet)
   const cached = await db.meta.get(key);
   if (cached) {
-    if (cached.value?.precision === 'rua' && number) {
-      const est = estimateFromAnchors(+number, await anchorsFor(street));
-      if (est && haversine(est, cached.value) > 0.35) { const h: GeoHit = { ...est, precision: 'interp' }; await db.meta.put({ key, value: h }); return h; }
-    }
     if (cached.value) return cached.value;
     if (cached.value === null && Date.now() - (cached as any).at < 6 * 3600e3) return null; // falhou há pouco: não insiste
   }
@@ -325,6 +335,12 @@ export async function geocodeParts(p: { street: string; number: string; district
       if (r) hit = { lat: +r.lat, lng: +r.lon, precision: 'cep' };
     }
   } catch { /* sem rede ou serviço fora: tenta de novo mais tarde */ }
+  // confere com o cadastro de casas: rejeita "número exato" que caiu longe do resto da rua
+  if (casas && number) {
+    const r = decide(casas, addr, hit && hit.precision === 'num' ? hit : null, cands);
+    if (r.pick) hit = r.pick; else if (hit && casas.check(addr, hit) === false) hit = { ...hit, precision: 'rua' };
+  }
+  if (!hit) { const z = await approxArea(casas, addr); if (z && insideCity(z)) return { ...z, precision: 'cep' }; } // não guarda: pode melhorar depois
   if (hit) await db.meta.put({ key, value: hit });
   else if (online) await db.meta.put({ key, value: null, at: Date.now() } as any);
   return hit;
@@ -475,13 +491,16 @@ export interface RoutePlan { trips: TripPlan[]; km: number; min: number; source:
 
 export async function planRoutes(
   stops: Stop[],
-  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number; freeStart?: boolean },
+  opt: { base: LatLng | null; returnToBase: boolean; capacity: number; detour: number; speedKmh: number; stopMin: number; online?: boolean; driveFactor?: number; freeStart?: boolean; end?: LatLng | null },
 ): Promise<RoutePlan> {
   if (!opt.base) opt = { ...opt, freeStart: true };
   const start: LatLng = opt.base ?? (stops.length ? centroidStart(stops) : TRES_LAGOAS);
   // viagens só fazem sentido com base (voltar para recarregar); sem base é uma rota só, aberta
   const groups = opt.base ? splitTrips(stops, start, Math.max(1, opt.capacity)) : [stops];
-  const allPts = [start, ...stops];
+  // fim fixo (voltar a casa) mesmo quando a rota começa noutro sítio, a meio do dia
+  const end = opt.end && !opt.freeStart && !(opt.base && haversine(opt.end, opt.base) < 0.02) ? opt.end : null;
+  const allPts = end ? [start, ...stops, end] : [start, ...stops];
+  const E = end ? stops.length + 1 : 0;
   let M: Matrix | null = opt.online === false ? null : await osrmMatrix(allPts);
   if (!M) M = estimateMatrix(allPts, opt.detour, opt.speedKmh);
   const f = opt.driveFactor || 1; // aprendido: trânsito real face ao mapa
@@ -492,8 +511,8 @@ export async function planRoutes(
   groups.forEach((g, gi) => {
     const ids = [0, ...g.map(s => idx.get(s.id)!)];
     // o que importa é o tempo; os km só desempatam. Sem ponto de partida, o início é livre (custo 0)
-    const sub = ids.map((a, ia) => ids.map((b, ib) => (opt.freeStart && (ia === 0 || ib === 0)) ? 0 : M!.min[a][b] + M!.km[a][b] * 0.15));
-    const closed = !!opt.base && (opt.returnToBase || gi < groups.length - 1);
+    const sub = ids.map((a, ia) => ids.map((b, ib) => (opt.freeStart && (ia === 0 || ib === 0)) ? 0 : M!.min[a][ib === 0 ? E : b] + M!.km[a][ib === 0 ? E : b] * 0.15));
+    const closed = !!opt.base && (opt.returnToBase || !!end || gi < groups.length - 1);
     const order = solveOrder(sub, closed);
     const seq = order.map(o => ids[o]);
     const legsKm: number[] = [], legsMin: number[] = [];
@@ -503,7 +522,7 @@ export async function planRoutes(
       const lk = free ? 0 : M!.km[seq[i]][seq[i + 1]], lm = free ? 0 : M!.min[seq[i]][seq[i + 1]];
       legsKm.push(lk); legsMin.push(lm); tk += lk; tm += lm;
     }
-    if (closed && seq.length > 1) { tk += M!.km[seq[seq.length - 1]][0]; backMin = M!.min[seq[seq.length - 1]][0]; tm += backMin; }
+    if (closed && seq.length > 1) { tk += M!.km[seq[seq.length - 1]][E]; backMin = M!.min[seq[seq.length - 1]][E]; tm += backMin; }
     const stopMin = g.length * opt.stopMin;
     trips.push({ stops: seq.slice(1).map(i => stops[i - 1].id), km: tk, driveMin: tm, stopMin, legsKm, legsMin, backMin });
     km += tk; min += tm + stopMin;
