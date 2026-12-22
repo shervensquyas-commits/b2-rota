@@ -1,3 +1,4 @@
+import { mascot } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { cancelUpgrade, resendConfirmation, cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
@@ -261,7 +262,7 @@ function WelcomeTour({ name, onClose }: { name: string; onClose: () => void }) {
     <div className="welcome tour" role="dialog" aria-label="Como começar">
       <div className="tour-card" key={i}>
         <div className="tour-art">
-          <img src="/media/mascote.webp" alt="" className="tour-bot" />
+          <img src={mascot()} alt="" className="tour-bot" />
           <span className="tour-badge"><Icon name={sl.icon as any} size={26} /></span>
         </div>
         <h1>{sl.t}</h1>

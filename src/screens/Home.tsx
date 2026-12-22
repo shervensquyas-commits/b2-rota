@@ -1,3 +1,5 @@
+import { FestaCard, FestaGarland, FestaScene } from '../components/Festa';
+import { useSeason } from '../lib/season';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../components/ui';
@@ -50,6 +52,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
     return out;
   }, [data, t]);
 
+  useSeason();
   const shiftState = !shift?.startAt ? 'none' : shift.endAt ? 'ended' : shift.pauses?.some(x => !x.to) ? 'paused' : 'active';
   const [, force] = useState(0);
   useEffect(() => { if (shiftState === 'active') { const i = setInterval(() => force(x => x + 1), 30000); return () => clearInterval(i); } }, [shiftState]);
@@ -57,6 +60,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
   return (
     <>
       <section className="hero">
+        <FestaScene /><FestaGarland />
         <svg className="road" viewBox="0 0 260 120" aria-hidden="true"><path d="M0 110 C 80 110, 90 40, 170 40 S 250 10, 260 0" fill="none" stroke="#b6ef2b" strokeWidth="18" strokeLinecap="round" /><path d="M0 110 C 80 110, 90 40, 170 40 S 250 10, 260 0" fill="none" stroke="#2a0b6e" strokeWidth="2" strokeDasharray="8 10" /></svg>
         <div className="hero-in">
           <div className="row">
@@ -106,6 +110,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               : <p className="small" style={{ color: '#d9ccff', margin: 0 }}>🎉 Tudo entregue hoje! Não se esqueça de terminar a jornada com o km final.</p>}
         </div>
 
+        <FestaCard name={me.name} />
         <div className="quick-actions">
           {([
             ['entregas/lista', 'list', 'Ler lista'],

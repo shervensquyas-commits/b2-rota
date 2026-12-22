@@ -1,3 +1,4 @@
+import { mascot } from '../lib/season';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { navRoute, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
 import { Icon, WhatsIcon } from '../components/Icon';
@@ -556,7 +557,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
               </div>
             ) : (
               <div className="nowcard" style={{ alignItems: 'center', textAlign: 'center' }}>
-                <img src="/media/mascote.webp" alt="" style={{ width: 120, height: 150, objectFit: 'cover', objectPosition: 'top', borderRadius: 20 }} />
+                <img src={mascot()} alt="" style={{ width: 120, height: 150, objectFit: 'cover', objectPosition: 'top', borderRadius: 20 }} />
                 <div className="addr">Rota concluída! 🎉</div>
                 <p style={{ color: '#d9ccff' }}>{done} entregas feitas. {data.settings.base && data.settings.endAtBase ? 'Hora de voltar à base.' : ''}</p>
                 {data.settings.base && <a className="btn lime" href={navLinks(data.settings.base).waze} target="_blank" rel="noreferrer"><Icon name="home" size={18} /> Voltar à base (Waze)</a>}

@@ -1,3 +1,4 @@
+import { mascot, season } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { brl } from '../lib/format';
 
@@ -38,13 +39,13 @@ export function MascotFX() {
   }, []);
   if (!fx) return null;
   const happy = fx.kind === 'happy';
-  const bills = Array.from({ length: happy ? 26 : 0 }, (_, i) => ({ left: (i * 37) % 100, delay: (i % 9) * 0.11, dur: 1.4 + (i % 5) * 0.25, rot: (i * 47) % 360, e: ['💵', '💸', '🪙', '💰'][i % 4] }));
+  const bills = Array.from({ length: happy ? 26 : 0 }, (_, i) => ({ left: (i * 37) % 100, delay: (i % 9) * 0.11, dur: 1.4 + (i % 5) * 0.25, rot: (i * 47) % 360, e: (season()?.fx || ['💵', '💸', '🪙', '💰'])[i % 4] }));
   return (
     <div className={'mfx ' + fx.kind} key={fx.id} onClick={() => setFx(null)} role="status" aria-live="polite">
       {bills.map((b, i) => <span key={i} className="bill" style={{ left: `${b.left}%`, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`, ['--r' as any]: `${b.rot}deg` }}>{b.e}</span>)}
       <div className="mfx-card">
         <div className="mfx-bot">
-          <img src="/media/mascote.webp" alt="" />
+          <img src={mascot()} alt="" />
           {!happy && (
             <svg className="sadface" viewBox="0 0 200 90" aria-hidden="true">
               <ellipse cx="100" cy="45" rx="98" ry="44" fill="#0b0812" />
@@ -59,7 +60,7 @@ export function MascotFX() {
           {happy && <span className="spark s2">✨</span>}
         </div>
         <b>{happy ? `+${brl(fx.amount || 0)}` : 'Não foi desta vez…'}</b>
-        <span>{happy ? 'Entregue! Mandou bem 💜' : fx.text || 'Fica reagendada. Bora para a próxima! 💪'}</span>
+        <span>{happy ? season() ? `Entregue! ${season()!.id === 'natal' ? 'Ho ho ho! 🎅' : 'Mandou bem 💜'}` : 'Entregue! Mandou bem 💜' : fx.text || 'Fica reagendada. Bora para a próxima! 💪'}</span>
       </div>
     </div>
   );

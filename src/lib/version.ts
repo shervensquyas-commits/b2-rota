@@ -9,6 +9,11 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2026-12-22-e', date: '2026-12-22', title: 'O B2 Rota entrou no clima de Natal', items: [
+    { i: 'sparkle', t: 'Mascote de Papai Noel', d: 'Neve no Início, luzinhas e uma comemoração nova a cada entrega.' },
+    { i: 'sun', t: 'Acenda as luzes', d: 'Toque nas luzinhas no alto do Início. Acendeu todas? Tem surpresa.' },
+    { i: 'calendar', t: 'Uma cara nova em cada festa', d: 'Ano Novo, Carnaval, Páscoa, Festa Junina e outras. Veja todas em Perfil, Clima de festa. Dá para desligar ali também.' },
+  ] },
   { id: '2026-12-22-d', date: '2026-12-22', title: 'Suas sugestões já estão no app', items: [
     { i: 'dollar', t: 'Cada pacote conta', d: 'Vários pacotes no mesmo endereço contam todos no ganho. Faltou algum? Em Entregas, toque no + ao lado do endereço, mesmo nas já entregues.' },
     { i: 'calendar', t: 'Feriado e dias que pagam mais', d: 'Defina quanto vale o pacote no feriado, na sexta ou numa data combinada: Perfil, Ganhos e divisão.' },

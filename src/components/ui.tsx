@@ -1,3 +1,4 @@
+import { mascot } from '../lib/season';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { back, photoFor, useToasts } from '../lib/store';
@@ -121,7 +122,7 @@ export function Ring({ pct, label, color = 'var(--lime-600)', size = 84 }: { pct
 export function Empty({ title, text, action }: { title: string; text: string; action?: ReactNode }) {
   return (
     <div className="empty">
-      <img src="/media/mascote.webp" alt="" />
+      <img src={mascot()} alt="" />
       <div className="col" style={{ gap: 8 }}>
         <div><h3>{title}</h3><p className="muted small">{text}</p></div>
         {action}
@@ -151,7 +152,7 @@ export function avatarFor(name?: string) {
   if (custom) return custom;
   if (n.startsWith('bea')) return '/media/avatar-beatriz.webp';
   if (n.startsWith('b')) return '/media/avatar-barbara.webp';
-  return '/media/mascote.webp';
+  return mascot();
 }
 
 export function Confirm({ open, title, text, ok = 'Confirmar', danger, onOk, onClose }: { open: boolean; title: string; text: string; ok?: string; danger?: boolean; onOk: () => void; onClose: () => void }) {

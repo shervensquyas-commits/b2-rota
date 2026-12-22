@@ -1,3 +1,4 @@
+import { mascot, useSeason } from '../lib/season';
 import { payRate } from '../lib/pay';
 import { today } from '../lib/format';
 import { useEffect, useRef, useState } from 'react';
@@ -57,12 +58,13 @@ export function Assistant() {
     setMsgs([...next, reply]); setBusy(false);
   };
 
+  useSeason();
   const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
 
   return (
     <>
       <button className="fab" aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
-        <img src="/media/mascote.webp" alt="" />
+        <img src={mascot()} alt="" />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="B2-Bot · ajuda">
         <div className="chat">

@@ -1,3 +1,4 @@
+import { mascot } from '../lib/season';
 import { useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Bar, Field, TopBar, compressImage } from '../components/ui';
@@ -215,7 +216,7 @@ export function ListaRota({ data }: { data: Data }) {
 
         {step === 'importar' && (
           <div className="card col" style={{ alignItems: 'center', textAlign: 'center' }}>
-            <img src="/media/mascote.webp" alt="" style={{ width: 110, height: 140, objectFit: 'cover', objectPosition: 'top', borderRadius: 20 }} />
+            <img src={mascot()} alt="" style={{ width: 110, height: 140, objectFit: 'cover', objectPosition: 'top', borderRadius: 20 }} />
             <h3>A colocar as entregas no mapa…</h3>
             {prog ? <>
               <div style={{ width: '100%' }}><Bar pct={prog.done / Math.max(1, prog.total)} /></div>

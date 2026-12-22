@@ -11,6 +11,8 @@ import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
 import { Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
+import { PreviewBar } from './components/Festa';
+import { startSeasons, useSeason } from './lib/season';
 import { NewsAuto, UpdateBar } from './components/News';
 import { markNewsSeen, reportVersion } from './lib/version';
 import { InstallBanner } from './components/InstallBanner';
@@ -64,7 +66,7 @@ export default function App() {
   const [welcome, setWelcome] = useState(false);
 
   useEffect(() => {
-    applyTheme();
+    applyTheme(); startSeasons();
     initSync();
     (async () => {
       let s = await loadSession();
@@ -128,6 +130,7 @@ export default function App() {
 }
 
 function Main() {
+  useSeason();
   const data = useData();
   const route = useRoute();
   const session = useSession()!;
@@ -199,7 +202,7 @@ function Main() {
         </div>
       </nav>
       <main className="main">
-        <UpdateBar />
+        <UpdateBar /><PreviewBar />
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>

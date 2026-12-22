@@ -12,6 +12,8 @@ import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../li
 import { startUpgrade, supabase } from '../lib/sync';
 import { Ajuda } from './Ajuda';
 import { HOLIDAY_X, WEEKDAYS, changeFrom, nextHoliday } from '../lib/pay';
+import { FestaSheet } from '../components/Festa';
+import { seasonsOn, setSeasons } from '../lib/season';
 import { NewsSheet } from '../components/News';
 import { BUILD } from '../lib/version';
 import { syncLabel } from '../App';
@@ -147,6 +149,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
 
         </div>
 
+        <FestasCard />
         <NewsCard />
         <div className="card col" style={{ gap: 4 }}>
           <h3>Vídeos de ajuda</h3>
@@ -419,6 +422,16 @@ function Dados({ data }: { data: Data }) {
 export const _p = patch;
 export type _S = Settings;
 
+function FestasCard() {
+  const [on, setOn] = useState(seasonsOn); const [open, setOpen] = useState(false);
+  return (
+    <div className="card col" style={{ gap: 12 }}>
+      <div className="row between"><span><b>Clima de festa</b><br /><span className="small muted">Mascote fantasiado, cores e animações nas festas do ano</span></span><Toggle checked={on} onChange={v => { setOn(v); setSeasons(v); }} /></div>
+      <button className="btn soft sm" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}><Icon name="calendar" size={16} /> Ver as festas do ano</button>
+      <FestaSheet open={open} onClose={() => setOpen(false)} />
+    </div>
+  );
+}
 function NewsCard() {
   const [open, setOpen] = useState(false);
   return <>
