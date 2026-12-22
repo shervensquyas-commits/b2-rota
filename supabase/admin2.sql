@@ -69,7 +69,8 @@ begin
         'admin', lower(u.email) in (select lower(email) from public.app_admins),
         'records', (select count(*) from public.records x where x.created_by = u.id),
         'last_sync', (select max(server_updated_at) from public.records x where x.created_by = u.id),
-        'errors', (select count(*) from public.client_errors e where lower(e.email) = lower(u.email))
+        'errors', (select count(*) from public.client_errors e where lower(e.email) = lower(u.email)),
+        'build', u.raw_user_meta_data->>'app_build', 'build_at', u.raw_user_meta_data->>'app_build_at'
       ) order by u.created_at desc)
       from auth.users u left join public.team_members m on m.user_id = u.id left join public.teams t on t.id = m.team_id), '[]'::jsonb),
     'teams', coalesce((select jsonb_agg(jsonb_build_object(

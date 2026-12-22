@@ -1,11 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import VerRota from './screens/VerRota';
 import Confirmado from './screens/Confirmado';
 import './styles.css';
-import { toast } from './lib/store';
+import { startUpdates } from './lib/version';
 import { listenInstall } from './components/InstallBanner';
 listenInstall();
 
@@ -28,25 +27,8 @@ function MainRoot() {
 }
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><Root /></React.StrictMode>);
 
-// Atualização automática: a versão nova instala-se sozinha.
-// Só espera se a pessoa estiver a navegar uma rota (aí mostra um botão para atualizar depois).
-let swReg: ServiceWorkerRegistration | undefined;
-const update = registerSW({
-  onNeedRefresh() {
-    if (location.hash.startsWith('#rotas/nav')) {
-      toast('Há uma versão nova do B2 Rota.', 'info', { label: 'Atualizar', run: () => update(true) });
-      return;
-    }
-    toast('A atualizar o B2 Rota para a versão nova…', 'info');
-    setTimeout(() => update(true), 1200);
-  },
-  onRegisteredSW(_url, reg) {
-    swReg = reg;
-    if (reg) setInterval(() => reg.update().catch(() => {}), 15 * 60 * 1000);
-  },
-});
-// ao voltar ao app (desbloquear o telemóvel, trocar de app) procura versão nova
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') swReg?.update().catch(() => {}); });
+// Atualização automática: ver lib/version.ts
+startUpdates();
 
 // acesso para diagnóstico na consola (suporte)
 import('./lib/db').then(async m => { const sy = await import('./lib/sync'); (window as any).__b2 = { db: m.db, save: m.save, setSession: m.setSession, migrateLocalTo: sy.migrateLocalTo }; });

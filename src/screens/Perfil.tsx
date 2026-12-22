@@ -11,6 +11,8 @@ import { brl, num, shortDate } from '../lib/format';
 import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
 import { startUpgrade, supabase } from '../lib/sync';
 import { Ajuda } from './Ajuda';
+import { NewsSheet } from '../components/News';
+import { BUILD } from '../lib/version';
 import { syncLabel } from '../App';
 import { clearRegion, downloadRegion, offlineStatus, type OfflineStatus } from '../lib/mapOffline';
 import { askNotif, notifPermission } from '../lib/notify';
@@ -144,6 +146,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
 
         </div>
 
+        <NewsCard />
         <div className="card col" style={{ gap: 4 }}>
           <h3>Vídeos de ajuda</h3>
           <p className="small muted" style={{ marginTop: -2 }}>Veja como tirar o máximo do app.</p>
@@ -408,3 +411,14 @@ function Dados({ data }: { data: Data }) {
 
 export const _p = patch;
 export type _S = Settings;
+
+function NewsCard() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className="card row" style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }} onClick={() => setOpen(true)}>
+      <span className="badge-ic"><Icon name="sparkle" size={18} /></span>
+      <span className="grow"><b>Novidades</b><br /><span className="small muted">Versão {BUILD.split('-')[0]}</span></span><Icon name="right" size={18} />
+    </button>
+    <NewsSheet open={open} onClose={() => setOpen(false)} />
+  </>;
+}

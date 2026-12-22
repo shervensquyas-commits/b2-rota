@@ -11,6 +11,8 @@ import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
 import { Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
+import { NewsAuto, UpdateBar } from './components/News';
+import { markNewsSeen, reportVersion } from './lib/version';
 import { InstallBanner } from './components/InstallBanner';
 import { MascotFX } from './components/MascotFX';
 import { Home } from './screens/Home';
@@ -156,6 +158,9 @@ function Main() {
   const missingCount = data.deliveries.filter(d => d.status === 'pendente' && d.lat == null && d.street).length;
   useEffect(() => { if (data.ready && missingCount) void geocodeMissing(() => dataRef.current.deliveries); }, [data.ready, missingCount]);
   useEffect(() => { void flushReports(); void flushFeedback(); }, []);
+  useEffect(() => { if (session.mode === 'cloud') void reportVersion().catch(() => {}); }, [session.userId]);
+  // conta acabada de criar: não precisa do aviso de novidades
+  useEffect(() => { if (data.ready && !data.settings.onboarded) markNewsSeen(); }, [data.ready, data.settings.onboarded]);
   useEffect(() => { const on = () => { void geocodeMissing(() => dataRef.current.deliveries); void flushReports(); void flushFeedback(); }; addEventListener('online', on); return () => removeEventListener('online', on); }, []);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
@@ -192,6 +197,7 @@ function Main() {
         </div>
       </nav>
       <main className="main">
+        <UpdateBar />
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>
@@ -205,6 +211,7 @@ function Main() {
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
       <InstallBanner />
       <MascotFX />
+      <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <Toasts />
     </div>
   );

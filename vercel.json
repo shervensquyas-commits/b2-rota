@@ -4,6 +4,10 @@
   "outputDirectory": "dist",
   "headers": [
     {
+      "source": "/version.json",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {
@@ -33,7 +37,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|icons/|media/|sw.js|workbox-|manifest).*)",
+      "source": "/((?!api/|assets/|icons/|media/|sw.js|version.json|workbox-|manifest).*)",
       "destination": "/index.html"
     }
   ],

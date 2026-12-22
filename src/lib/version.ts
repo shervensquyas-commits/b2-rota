@@ -1,0 +1,84 @@
+import { useSyncExternalStore } from 'react';
+import { registerSW } from 'virtual:pwa-register';
+import { cloudReady, supabase } from './sync';
+
+// Versão instalada neste telemóvel (muda a cada publicação)
+declare const __B2_BUILD__: string;
+export const BUILD: string = __B2_BUILD__;
+
+// O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
+export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
+export const NEWS: News[] = [
+  { id: '2026-12-22', date: '2026-12-22', title: 'A rota ficou mais certa', items: [
+    { i: 'pin', t: 'Endereços conferidos', d: 'Cada endereço é comparado com 59 mil casas de Três Lagoas. Se o ponto estava no lugar errado do mapa, o app corrige sozinho.' },
+    { i: 'refresh', t: 'A rota se refaz sozinha', d: 'Entrou entrega nova ou um ponto foi corrigido? A ordem é recalculada na hora.' },
+    { i: 'check', t: '“Estou na porta”', d: 'Parada no lugar errado? Na rota, toque nos três pontinhos e em “Estou na porta: acertar o local”. Da próxima vez já fica certo.' },
+    { i: 'info', t: 'Posição aproximada', d: 'Ruas novas que não estão no mapa entram na região certa, com um aviso para você confirmar a casa.' },
+    { i: 'car', t: 'Carro 3D novo', d: 'Escolha o tipo e a cor do seu carro na tela Carro.' },
+  ] },
+];
+const SEEN = 'b2-news';
+const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
+export const newsPending = () => get(SEEN) !== NEWS[0].id;
+export const markNewsSeen = () => set(SEEN, NEWS[0].id);
+
+// ---- atualização ------------------------------------------------------------
+let ready = false; let applying = false; let reg: ServiceWorkerRegistration | undefined; let apply: ((r?: boolean) => Promise<void>) | null = null;
+const subs = new Set<() => void>(); const ping = () => subs.forEach(f => f());
+export const useUpdateReady = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => ready, () => ready);
+
+/** A pessoa está a meio de alguma coisa? Então não recarrega: mostra a faixa e atualiza quando ela sair dali. */
+function busy() {
+  const h = location.hash;
+  if (/^#rotas\/nav|\/(nova|editar|lista|despesa|etiqueta|ajuda)/.test(h)) return true;
+  if (document.querySelector('.sheet-back')) return true;
+  const a = document.activeElement as HTMLElement | null;
+  return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+}
+export async function applyUpdate() {
+  if (applying) return; applying = true; ping();
+  setTimeout(() => location.reload(), 5000); // se o telemóvel não recarregar sozinho
+  try { await apply?.(true); } catch { location.reload(); }
+}
+const tryApply = () => { if (ready && !applying && !busy()) void applyUpdate(); };
+
+async function check() {
+  if (!navigator.onLine) return;
+  void reg?.update().catch(() => {});
+  try {
+    const r = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const v = (await r.json())?.build as string; if (!v || v === BUILD) return;
+    // há versão nova: se em 25 s o instalador normal não a apanhou, limpa a cópia antiga (uma vez por versão)
+    setTimeout(async () => {
+      if (ready || applying || get('b2-forced') === v || busy() || !navigator.onLine) return;
+      set('b2-forced', v);
+      try {
+        for (const x of await navigator.serviceWorker?.getRegistrations?.() ?? []) await x.unregister();
+        for (const k of await caches.keys()) if (k.includes('precache')) await caches.delete(k); // mapas guardados ficam
+      } catch { /* */ }
+      location.reload();
+    }, 25000);
+  } catch { /* sem rede */ }
+}
+
+export function startUpdates() {
+  apply = registerSW({
+    onNeedRefresh() { ready = true; ping(); setTimeout(tryApply, 1500); },
+    onRegisteredSW(_u, r) { reg = r; },
+  });
+  setTimeout(check, 4000);
+  setInterval(check, 10 * 60e3);
+  setInterval(tryApply, 5000);
+  addEventListener('hashchange', () => setTimeout(tryApply, 1200));
+  addEventListener('online', () => void check());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });
+}
+
+/** Diz ao servidor que versão esta pessoa tem (o administrador vê no painel). */
+export async function reportVersion() {
+  if (!cloudReady || !supabase || get('b2-build-sent') === BUILD) return;
+  const { data } = await supabase.auth.getSession(); if (!data.session) return;
+  const { error } = await supabase.auth.updateUser({ data: { app_build: BUILD, app_build_at: new Date().toISOString() } });
+  if (!error) set('b2-build-sent', BUILD);
+}

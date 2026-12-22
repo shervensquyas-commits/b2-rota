@@ -1,3 +1,4 @@
+import { BUILD } from '../lib/version';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Confirm, Sheet, TopBar } from '../components/ui';
@@ -91,7 +92,7 @@ export default function Admin() {
   return <AdminPanel />;
 }
 
-type U = { id: string; email: string; created: string; last_login: string | null; confirmed: boolean; name: string | null; team: string | null; team_id: string | null; blocked: boolean; admin: boolean; records: number; last_sync: string | null; errors: number };
+type U = { id: string; email: string; created: string; last_login: string | null; confirmed: boolean; name: string | null; team: string | null; team_id: string | null; blocked: boolean; admin: boolean; records: number; last_sync: string | null; errors: number; build?: string | null; build_at?: string | null };
 type T = { id: string; name: string; code: string; created: string; members: string[] | null; deliveries: number; delivered: number; failed: number; records: number; last: string | null };
 type Full = {
   users: U[]; teams: T[]; days: { d: string; n: number; ok: number }[];
@@ -196,6 +197,7 @@ function AdminPanel() {
                   <span><Icon name="layers" size={14} /> {u.records} registos</span>
                   <span><Icon name="clock" size={14} /> login {when(u.last_login)}</span>
                   <span><Icon name="cloud" size={14} /> sincronizou {when(u.last_sync)}</span>
+                  <span style={u.build === BUILD ? { color: 'var(--good)' } : undefined}><Icon name="refresh" size={14} /> {u.build === BUILD ? 'versão mais recente' : u.build ? `versão de ${when(u.build_at ?? null)}` : 'versão desconhecida'}</span>
                   {u.errors > 0 && <span style={{ color: 'var(--warn)' }}><Icon name="alert" size={14} /> {u.errors} erros</span>}
                   <span><Icon name="calendar" size={14} /> criada {when(u.created)}</span>
                 </div>
@@ -297,7 +299,7 @@ function ExportTab({ o }: { o: Full }) {
       </div>
       <div className="card col">
         <h3>Outras listas</h3>
-        <button className="btn soft block" onClick={() => csv(o.users.map(u => ({ nome: u.name, email: u.email, equipe: u.team, criada: u.created, ultimo_login: u.last_login, ultima_sincronizacao: u.last_sync, registos: u.records, erros: u.errors, bloqueada: u.blocked ? 'sim' : 'não' })), 'pessoas.csv')}><Icon name="users" size={18} /> Pessoas (CSV)</button>
+        <button className="btn soft block" onClick={() => csv(o.users.map(u => ({ nome: u.name, email: u.email, equipe: u.team, criada: u.created, ultimo_login: u.last_login, ultima_sincronizacao: u.last_sync, registos: u.records, erros: u.errors, versao: u.build || '', bloqueada: u.blocked ? 'sim' : 'não' })), 'pessoas.csv')}><Icon name="users" size={18} /> Pessoas (CSV)</button>
         <button className="btn soft block" onClick={() => csv(o.teams.map(t => ({ equipe: t.name, codigo: t.code, pessoas: (t.members || []).join(', '), entregas: t.deliveries, feitas: t.delivered, falharam: t.failed, registos: t.records, ultima_atividade: t.last })), 'equipes.csv')}><Icon name="box" size={18} /> Equipes (CSV)</button>
         <button className="btn soft block" onClick={() => csv(o.reports.map(r => ({ data: r.created_at, tipo: r.kind, paradas: r.n_stops, app_km: r.app_km, app_min: r.app_min, geoapify_km: r.ext_km, geoapify_min: r.ext_min, problemas: (r.problems || []).join(', '), comentario: r.comment, aparelho: r.device, versao: r.app_version })), 'relatorios_rota.csv')}><Icon name="route" size={18} /> Relatórios de rota (CSV)</button>
         <p className="tiny muted">Os ficheiros abrem no Excel ou no Google Sheets.</p>

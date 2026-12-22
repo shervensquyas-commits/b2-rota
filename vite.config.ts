@@ -2,9 +2,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// identificador da versão: data + commit (igual no app e em /version.json)
+const BUILD = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '.') + (process.env.VERCEL_GIT_COMMIT_SHA ? '-' + process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7) : '');
+
 export default defineConfig({
+  define: { __B2_BUILD__: JSON.stringify(BUILD) },
   plugins: [
     react(),
+    { name: 'b2-version', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD }) }); } },
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['icons/*.png', 'media/mascote.webp', 'media/avatar-*.webp'],
