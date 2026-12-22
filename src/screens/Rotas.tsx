@@ -343,13 +343,13 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                       <div className="li">
                         <span className="seqn" style={{ ...(d.trip && d.trip > 1 ? { background: TRIP_COLORS[(d.trip - 1) % 5] } : {}), ...(i > 0 && stopNo.get(d.id) === stopNo.get(ordered[i - 1].id) ? { opacity: .55 } : {}) }} title={`Parada ${stopNo.get(d.id)}`}>{stopNo.get(d.id) || i + 1}</span>
                         <a className="col grow" style={{ gap: 0, textDecoration: 'none', color: 'inherit', minWidth: 0 }} href={'#entregas/ver/' + d.id}>
-                          <span className="t clamp2">{addrLine(d)}</span>
+                          <span className="t route-addr">{addrLine(d)}</span>
                           <span className="s">{[d.district, d.customer, d.trip && totals.trips > 1 ? `viagem ${d.trip}` : ''].filter(Boolean).join(' · ')}</span>
                         </a>
                         {(() => { const e = etaOf(d); return e ? <span className="col" style={{ alignItems: 'flex-end', gap: 0, flex: 'none' }}><b className="num small">{e.at}</b><span className="s" style={{ fontSize: '.72rem' }}>{d.legMin != null ? `${Math.max(1, Math.round(d.legMin * model.driveFactor))} min carro` : ''}</span></span> : null; })()}
-                        <div className="row" style={{ gap: 4 }}>
-                          <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Subir" disabled={i === 0} onClick={() => swap(ordered, i, i - 1)}><Icon name="up" size={18} /></button>
-                          <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Descer" disabled={i === ordered.length - 1} onClick={() => swap(ordered, i, i + 1)}><Icon name="down" size={18} /></button>
+                        <div className="row" style={{ gap: 2, flex: 'none' }}>
+                          <span className="updown"><button className="iconbtn ghost" style={{ width: 34, height: 28 }} aria-label="Subir" disabled={i === 0} onClick={() => swap(ordered, i, i - 1)}><Icon name="up" size={18} /></button>
+                          <button className="iconbtn ghost" style={{ width: 34, height: 28 }} aria-label="Descer" disabled={i === ordered.length - 1} onClick={() => swap(ordered, i, i + 1)}><Icon name="down" size={18} /></button></span>
                           <button className="iconbtn ghost" style={{ width: 34, height: 34 }} aria-label="Mais opções desta entrega" onClick={() => setRowAct(d)}><Icon name="more" size={18} /></button>
                         </div>
                       </div>

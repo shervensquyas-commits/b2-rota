@@ -656,3 +656,6 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .car-type { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
 .car-type.on { border-color: var(--brand); color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, var(--surface)); }
 .car-type:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.route-addr { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; line-height: 1.25; }
+.updown { display: flex; flex-direction: column; }
