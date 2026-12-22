@@ -1,5 +1,5 @@
 import { db, type Delivery, type LatLng } from './db';
-import { Casas, distM, medianPt, tokens, type Cand } from './casasCore';
+import { Casas, distM, medianPt, nameSim, tokens, type Cand } from './casasCore';
 
 // Guarda no telemóvel o cadastro de casas da cidade (IBGE) e escolhe a posição certa de cada morada.
 const KEY = 'casas1';
@@ -75,11 +75,38 @@ export function reviewDay(c: Casas, list: Delivery[]): Map<string, Pick> {
   return out;
 }
 
-/** Rua nova que nenhum mapa conhece: põe na zona do CEP ou do bairro (só se o bairro for pequeno e certo). */
+/** CEP da rua nos Correios (ViaCEP), quando a entrega vem sem CEP ou o CEP é geral. */
+async function cepOf(a: Addr): Promise<string | null> {
+  const own = String(a.cep || '').replace(/\D/g, ''); if (own.length === 8 && !/000$/.test(own)) return own;
+  const q = a.street.replace(/^(rua|r|avenida|av|travessa|tv|viela|alameda|al)\.?\s+/i, '').trim(); if (q.length < 4) return null;
+  const key = 'cepq:' + q.toLowerCase(); let list = (await db.meta.get(key))?.value as any[] | undefined;
+  if (!list) {
+    if (!navigator.onLine) return null;
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+      const r = await fetch(`https://viacep.com.br/ws/MS/${encodeURIComponent('Três Lagoas')}/${encodeURIComponent(q)}/json/`, { signal: ctl.signal }); clearTimeout(t);
+      const j = await r.json(); list = Array.isArray(j) ? j : []; await db.meta.put({ key, value: list });
+    } catch { return null; }
+  }
+  const n = +String(a.number || '').replace(/\D/g, ''); const tk = tokens(a.street), dt = tokens(a.district || '');
+  const fits = (c: string) => { // "de 2301/2302 ao fim", "até 2299/2300", "de 101 a 499 - lado ímpar"
+    const v = (c || '').match(/\d+/g)?.map(Number) || []; if (!n || !v.length) return true;
+    if (/^at/i.test(c)) return n <= Math.max(...v); if (/ao fim/i.test(c)) return n >= Math.min(...v);
+    return n >= Math.min(...v) && n <= Math.max(...v);
+  };
+  const ok = list.filter(x => nameSim(tk, tokens(x.logradouro || '')) >= 0.8 && fits(x.complemento));
+  const byD = ok.filter(x => dt.length && nameSim(dt, tokens(x.bairro || '')) >= 0.6);
+  const pick = byD[0] || (ok.length === 1 ? ok[0] : null);
+  return pick ? String(pick.cep).replace(/\D/g, '') : null;
+}
+
+/** Morada que nenhum mapa conhece: põe na zona certa (marcada como aproximada). */
 export async function approxArea(c: Casas | null, a: Addr): Promise<LatLng | null> {
-  const z = c?.cepArea(a.cep); if (z) return { lat: z.lat, lng: z.lng };
+  const l = c?.loose(a); if (l) return l;
+  const z = c?.cepArea((await cepOf(a)) || undefined, a.number); if (z) return { lat: z.lat, lng: z.lng };
   const key = tokens(a.district || '').join(' '); if (key.length < 4 || key === 'centro' || /^tres lagoas/.test(key)) return null;
   const recs = (await db.recs.where('kind').equals('delivery').toArray().catch(() => [])) as unknown as Delivery[];
-  const pts = recs.filter(d => d.lat != null && (d.geo === 'num' || d.geo === 'manual') && tokens(d.district || '').join(' ') === key).map(d => ({ lat: d.lat!, lng: d.lng! }));
-  return pts.length >= 2 ? medianPt(pts, 700) : null;
+  const same = recs.filter(d => d.lat != null && d.geo && d.geo !== 'rua' && tokens(d.district || '').join(' ') === key).map(d => ({ lat: d.lat!, lng: d.lng!, sure: d.geo !== 'cep' }));
+  const exact = same.filter(x => x.sure);
+  return exact.length >= 2 ? medianPt(exact, 700) : same.length ? medianPt(same, 700) : null;
 }

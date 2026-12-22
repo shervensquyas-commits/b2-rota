@@ -50,7 +50,12 @@ export async function geocodeMissing(getDeliveries: () => Delivery[]) {
       if (!next) break;
       tried.set(next.id, now); if (!navigator.onLine) offTried.add(next.id);
       const g = await geocodeParts(next).catch(() => null);
-      if (g) await patch<Delivery>(next.id, { lat: g.lat, lng: g.lng, geo: g.precision });
+      if (g) {
+        await patch<Delivery>(next.id, { lat: g.lat, lng: g.lng, geo: g.precision });
+        // esta pode ajudar as outras do mesmo bairro que ainda não têm ponto
+        for (const d of getDeliveries()) if (d.id !== next.id && d.lat == null && d.district && d.district === next.district) tried.delete(d.id);
+        await new Promise(r => setTimeout(r, 150));
+      }
     }
   } finally { locating = false; }
 }

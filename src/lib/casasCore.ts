@@ -97,10 +97,32 @@ export class Casas {
     const near = houses.filter(h => Math.abs(h.n - n) <= 250); if (near.length < 3) return null;
     return near.filter(h => distM(h, at) <= Math.abs(h.n - n) * 1.35 + 180).length >= Math.min(3, near.length * 0.2);
   }
-  /** Zona aproximada pelo CEP (para ruas novas que ainda não estão no cadastro). */
-  cepArea(cep?: string): Pt | null {
+  /** Rua conhecida mas sem casas perto deste número: usa a casa de número mais próximo (aproximado). */
+  loose(p: { street: string; number: string }): Pt | null {
+    const n = +String(p.number || '').replace(/\D/g, ''); const { houses, sim } = this.housesOf(p.street);
+    if (sim < 0.85 || !houses.length) return null;
+    if (!n) return medianPt(houses, 500);
+    const h = [...houses].sort((a, b) => Math.abs(a.n - n) - Math.abs(b.n - n))[0];
+    return Math.abs(h.n - n) <= 700 ? { lat: h.lat, lng: h.lng } : null;
+  }
+  /** Zona pelo CEP. Mesmo CEP com outro nome = rua que mudou de nome (usa o número). CEP que ainda não
+   *  existia no Censo: os CEPs seguidos ficam lado a lado, por isso usa os vizinhos. */
+  cepArea(cep?: string, number?: string): (Pt & { near: boolean }) | null {
     const c = String(cep || '').replace(/\D/g, ''); if (c.length !== 8 || /000$/.test(c)) return null;
-    const h = this.byCep.get(c); return h && h.length >= 2 ? medianPt(h, 500) : null;
+    const n = +String(number || '').replace(/\D/g, '');
+    const own = this.byCep.get(c);
+    if (own?.length) {
+      const h = n ? [...own].sort((a, b) => Math.abs(a.n - n) - Math.abs(b.n - n))[0] : null;
+      if (h && Math.abs(h.n - n) <= 120) return { lat: h.lat, lng: h.lng, near: false };
+      const m = medianPt(own, 600); if (m) return { ...m, near: false };
+    }
+    const pts: Pt[] = []; const base = +c;
+    for (let d = 1; d <= 9 && pts.length < 5; d++) for (const k of [base - d, base + d]) {
+      const hs = this.byCep.get(String(k)); if (!hs || hs.length < 5) continue;
+      const m = medianPt(hs, 700); if (m) pts.push(m);
+    }
+    const m = pts.length >= 2 ? centerPt(pts, 650) : null;
+    return m ? { ...m, near: true } : null;
   }
 }
 export function medianPt(a: Pt[], maxSpread: number): Pt | null {
@@ -109,4 +131,9 @@ export function medianPt(a: Pt[], maxSpread: number): Pt | null {
   const m = { lat: md(a.map(x => x.lat)), lng: md(a.map(x => x.lng)) };
   const d = a.map(x => distM(x, m)).sort((x, y) => x - y);
   return d[Math.floor(d.length * 0.75)] <= maxSpread ? m : null;
+}
+/** Ponto com mais vizinhos à volta (ignora os que caem noutro lado da cidade). */
+export function centerPt(a: Pt[], r: number): Pt | null {
+  let best: Pt[] = []; for (const x of a) { const g = a.filter(y => distM(x, y) <= r); if (g.length > best.length) best = g; }
+  return best.length >= 2 && best.length >= a.length * 0.5 ? { lat: best.reduce((t, x) => t + x.lat, 0) / best.length, lng: best.reduce((t, x) => t + x.lng, 0) / best.length } : null;
 }
