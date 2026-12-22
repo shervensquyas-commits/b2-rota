@@ -75,6 +75,7 @@ export async function cloudSession(): Promise<Session | null> {
 export async function signOut() {
   stopRealtime();
   try { history.replaceState(null, '', location.pathname); } catch { /* */ }
+  await Promise.race([import('./push').then(m => m.dropPush()), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
   if (supabase) await supabase.auth.signOut().catch(() => {});
   await setSession(null);
 }

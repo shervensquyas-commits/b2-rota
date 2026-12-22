@@ -11,7 +11,7 @@ import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
 import { Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
-import { BotNotice, UpdatingScreen } from './components/BotNotice';
+import { BotNotice, MaintBar, Messages, UpdatingScreen } from './components/BotNotice';
 import { PreviewBar } from './components/Festa';
 import { startSeasons, useSeason } from './lib/season';
 import { NewsAuto, UpdateBar } from './components/News';
@@ -197,7 +197,7 @@ function Main() {
         </div>
       </nav>
       <main className="main">
-        <UpdateBar /><PreviewBar />
+        <UpdateBar /><MaintBar /><PreviewBar />
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>
@@ -211,7 +211,7 @@ function Main() {
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
       <InstallBanner />
       <MascotFX />
-      <BotNotice sync={sync} /><UpdatingScreen />
+      <BotNotice sync={sync} /><Messages /><UpdatingScreen />
       <LiveRoute data={data} nav={route.path === 'rotas/nav'} />
       <Replies hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />

@@ -7,7 +7,9 @@ export function notifSupported() { return 'Notification' in window; }
 export function notifPermission(): NotificationPermission | 'unsupported' { return notifSupported() ? Notification.permission : 'unsupported'; }
 export async function askNotif() {
   if (!notifSupported()) return 'unsupported';
-  return Notification.requestPermission();
+  const r = await Notification.requestPermission();
+  if (r === 'granted') void import('./push').then(m => m.ensurePush());
+  return r;
 }
 
 export async function notify(title: string, body: string, tag?: string) {
