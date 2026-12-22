@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Bot } from './Bot';
 import { Icon } from './Icon';
 import { Sheet } from './ui';
 import { BUILD, NEWS, applyUpdate, markNewsSeen, newsPending, useUpdateReady } from '../lib/version';
@@ -8,6 +9,7 @@ export function NewsSheet({ open, onClose }: { open: boolean; onClose: () => voi
   return (
     <Sheet open={open} onClose={onClose} title="Novidades do B2 Rota">
       <div className="col" style={{ gap: 14 }}>
+        <div className="bot-chat"><Bot act="entrega" /></div>
         <div className="news-head"><Icon name="sparkle" size={22} /><div><b>{n.title}</b><span>Atualizado em {n.date.split('-').reverse().join('/')}</span></div></div>
         {n.items.map(x => <div key={x.t} className="news-row"><span className="badge-ic"><Icon name={x.i as any} size={18} /></span><div><b>{x.t}</b><p>{x.d}</p></div></div>)}
         <button className="btn lime lg block" onClick={onClose}>Entendi</button>

@@ -3,7 +3,7 @@ import { Bot, type Act } from './Bot';
 import { useSeason, daysTo } from '../lib/season';
 import { brl } from '../lib/format';
 
-export interface BotInfo { name: string; left: number; all: number; done: number; earned: number; expected: number; next?: string; failed: number }
+export interface BotInfo { name: string; left: number; all: number; done: number; earned: number; expected: number; next?: string; failed: number; alerts?: string[] }
 const pick = <T,>(a: T[], not?: T) => { const b = a.length > 1 ? a.filter(x => x !== not) : a; return b[Math.floor(Math.random() * b.length)]; };
 
 /** Palco do mascote no Início: conversa sobre o dia, reage ao toque, ao carinho e a muitos toques seguidos. */
@@ -17,6 +17,7 @@ export function BotStage({ info }: { info: BotInfo }) {
       if (info.next) l.push(`A próxima é na ${info.next}.`);
       if (info.done) l.push(`Você já fez ${info.done} de ${info.all}. Tá voando!`);
     } else l.push(info.failed ? 'Acabou a lista de hoje. As que não deram ficam para depois.' : 'Tudo entregue hoje. Orgulho de você!', `Hoje rendeu ${brl(info.earned)}.`);
+    for (const a of info.alerts || []) l.unshift(`Lembrete: ${a}.`);
     if (s) l.push(s.wish);
     l.push('Bebeu água hoje?', 'Cinto posto e celular no suporte, combinado?');
     return l;
@@ -35,7 +36,7 @@ export function BotStage({ info }: { info: BotInfo }) {
     if (taps.current.length >= 5) { taps.current = []; go('tonto', pick(['Opa, tô vendo dois mapas…', 'Calma, fiquei tonto!'])); return; }
     if (s) dispatchEvent(new Event('b2-festa-boom'));
     const text = pick(lines(), say);
-    go(text.startsWith('A próxima') ? 'aponta' : text === s?.wish ? 'entrega' : /Orgulho|voando|rendeu/.test(text) ? 'paz' : pick<Act>(['aceno', 'pulo', 'danca', 'giro', 'paz', 'entrega', 'aponta'], play.act), text);
+    go(/^(A próxima|Lembrete)/.test(text) ? 'aponta' : text === s?.wish ? 'entrega' : /Orgulho|voando|rendeu/.test(text) ? 'paz' : pick<Act>(['aceno', 'pulo', 'danca', 'giro', 'paz', 'entrega', 'aponta'], play.act), text);
   };
   const move = (e: React.PointerEvent) => {
     const r = rub.current; if (!r.on) return; const dx = e.clientX - r.x; r.x = e.clientX; r.sum += Math.abs(dx); const dir = Math.sign(dx); if (dir && dir !== r.dir) { r.dir = dir; r.turns++; }

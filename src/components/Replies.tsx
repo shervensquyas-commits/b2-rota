@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Bot } from './Bot';
 import { Icon } from './Icon';
 import { Sheet } from './ui';
 import { myFeedback, type FeedbackRow } from '../lib/feedback';
@@ -24,6 +25,7 @@ export function Replies({ hold }: { hold: boolean }) {
   return (
     <Sheet open={rows.length > 0 && !hold && !news} onClose={close} title="Sua resposta chegou 💜">
       <div className="col" style={{ gap: 14 }}>
+        <div className="bot-chat"><Bot act="carta" /></div>
         {[...groups].map(([note, fs]) => (
           <div key={note} className="col" style={{ gap: 8 }}>
             {fs.map(f => <div key={f.id} className="small muted">Você escreveu: “{f.message.slice(0, 160)}”</div>)}

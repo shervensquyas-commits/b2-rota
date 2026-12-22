@@ -1,7 +1,7 @@
 import { db, type Plan } from './db';
 import { remindersFor } from './calc';
 import { addDays, today } from './format';
-import { toast } from './store';
+import { botSay } from './botSay';
 
 export function notifSupported() { return 'Notification' in window; }
 export function notifPermission(): NotificationPermission | 'unsupported' { return notifSupported() ? Notification.permission : 'unsupported'; }
@@ -11,7 +11,7 @@ export async function askNotif() {
 }
 
 export async function notify(title: string, body: string, tag?: string) {
-  toast(`${title} — ${body}`, 'info');
+  botSay({ key: tag, title, text: body, act: /^rain/.test(tag || '') ? 'susto' : tag === 'brief' ? 'aceno' : 'aponta' });
   if (notifPermission() !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

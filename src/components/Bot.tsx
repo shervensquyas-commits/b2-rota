@@ -3,13 +3,13 @@ import { useSeason } from '../lib/season';
 
 // B2-Bot articulado: cabeça, chapéu, braço e corpo são peças separadas e o rosto é desenhado por cima do visor.
 export type Face = 'feliz' | 'aberto' | 'pisca' | 'piscadela' | 'uau' | 'amor' | 'estrela' | 'dorme' | 'triste' | 'tonto' | 'fala' | 'pensa';
-export type Act = 'parado' | 'aceno' | 'pulo' | 'danca' | 'giro' | 'tonto' | 'carinho' | 'dorme' | 'triste' | 'pensa' | 'fala' | 'espia' | 'susto' | 'aponta' | 'paz' | 'entrega';
-const FACE: Record<Act, Face> = { parado: 'feliz', aceno: 'feliz', pulo: 'estrela', danca: 'feliz', giro: 'uau', tonto: 'tonto', carinho: 'amor', dorme: 'dorme', triste: 'triste', pensa: 'pensa', fala: 'fala', espia: 'aberto', susto: 'uau', aponta: 'aberto', paz: 'piscadela', entrega: 'feliz' };
-const TIME: Partial<Record<Act, number>> = { aceno: 2000, pulo: 1500, danca: 3200, giro: 1200, tonto: 2600, carinho: 2400, espia: 2200, susto: 900, aponta: 2800, paz: 2600, entrega: 3000 };
+export type Act = 'parado' | 'aceno' | 'pulo' | 'danca' | 'giro' | 'tonto' | 'carinho' | 'dorme' | 'triste' | 'pensa' | 'fala' | 'espia' | 'susto' | 'aponta' | 'paz' | 'entrega' | 'carta';
+const FACE: Record<Act, Face> = { parado: 'feliz', aceno: 'feliz', pulo: 'estrela', danca: 'feliz', giro: 'uau', tonto: 'tonto', carinho: 'amor', dorme: 'dorme', triste: 'triste', pensa: 'pensa', fala: 'fala', espia: 'aberto', susto: 'uau', aponta: 'aberto', paz: 'piscadela', entrega: 'feliz', carta: 'feliz' };
+const TIME: Partial<Record<Act, number>> = { aceno: 2000, pulo: 1500, danca: 3200, giro: 1200, tonto: 2600, carinho: 2400, espia: 2200, susto: 900, aponta: 2800, paz: 2600, entrega: 3000, carta: 3200, triste: 3200, fala: 3000, pensa: 3000 };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Mãos: pose, ângulo do braço (0 = para cima) e balanço. Sem pose, fica a do dia a dia (joinha e mão na cintura).
-type Pose = 'aberta' | 'punho' | 'aponta' | 'paz' | 'segura';
+type Pose = 'aberta' | 'punho' | 'aponta' | 'paz' | 'segura' | 'carta';
 type Arm = [Pose, number, string?];
 const ARMS: Partial<Record<Act, { r?: Arm; l?: Arm; front?: boolean }>> = {
   aceno: { r: ['aberta', 24, 'wave'] },
@@ -26,6 +26,7 @@ const ARMS: Partial<Record<Act, { r?: Arm; l?: Arm; front?: boolean }>> = {
   aponta: { r: ['aponta', 54, 'tap'] },
   paz: { r: ['paz', 18, 'pet'] },
   entrega: { r: ['segura', 26, 'offer'] },
+  carta: { r: ['carta', 22, 'offer'] },
 };
 const HEART = 'M0 26C-46-6-26-36 0-16 26-36 46-6 0 26Z', STAR = 'M0-34 9-11 34-10 14 6 21 31 0 17-21 31-14 6-34-10-9-11Z';
 function Eye({ f, x }: { f: Face; x: number }) {
@@ -83,7 +84,7 @@ export function Bot({ act, head, live, play, className = '', style }: BotProps) 
     return () => { clearTimeout(t); clearTimeout(b); clearInterval(auto); io.disconnect(); };
   }, [live, head]);
 
-  useEffect(() => { if (head) return; for (const h of ['aberta', 'punho', 'aponta', 'paz', 'segura']) new Image().src = `/media/bot/mao-${h}${xmas ? '-natal' : ''}.webp`; }, [xmas, head]);
+  useEffect(() => { if (head) return; for (const h of ['aberta', 'punho', 'aponta', 'paz', 'segura', 'carta']) new Image().src = `/media/bot/mao-${h}${xmas ? '-natal' : ''}.webp`; }, [xmas, head]);
 
   // olhos e cabeça seguem o dedo
   useEffect(() => {

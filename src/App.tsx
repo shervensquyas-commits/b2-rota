@@ -11,6 +11,7 @@ import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
 import { Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
+import { BotNotice, UpdatingScreen } from './components/BotNotice';
 import { PreviewBar } from './components/Festa';
 import { startSeasons, useSeason } from './lib/season';
 import { NewsAuto, UpdateBar } from './components/News';
@@ -151,12 +152,6 @@ function Main() {
     }, () => setIsAdmin(false));
   }, [session.userId]);
   const online = useOnline();
-  const firstNet = useRef(true);
-  useEffect(() => {
-    if (firstNet.current) { firstNet.current = false; return; }
-    if (online) { toast('Internet de volta: a sincronizar tudo… ☁️'); void syncNow(); }
-    else toast('Sem internet: modo offline ligado. Pode continuar, fica tudo guardado.', 'info');
-  }, [online]);
   useEffect(() => { if (data.ready) void revalidateGeo(data.deliveries).catch(() => {}); }, [data.ready]);
   // entregas sem ponto no mapa: localiza todas em segundo plano
   const dataRef = useRef(data); dataRef.current = data;
@@ -216,6 +211,7 @@ function Main() {
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
       <InstallBanner />
       <MascotFX />
+      <BotNotice sync={sync} /><UpdatingScreen />
       <LiveRoute data={data} nav={route.path === 'rotas/nav'} />
       <Replies hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />

@@ -7,8 +7,10 @@ import { fixNow, geoPerm } from '../lib/device';
 import { routeModel } from '../lib/learn';
 import { isManual, routeKey, routeSig, runOptimize, type Cached } from '../lib/optimize';
 import { inZone, loadStart, loadZone } from './ZoneStart';
+import { botSay } from '../lib/botSay';
+import { Bot } from './Bot';
 import { alertNear } from '../lib/notify';
-import { go, toast, type Data } from '../lib/store';
+import { go, type Data } from '../lib/store';
 import { today } from '../lib/format';
 
 const okPt = (d: Delivery) => d.lat != null && d.lng != null && insideCity({ lat: d.lat, lng: d.lng });
@@ -42,7 +44,7 @@ export function LiveRoute({ data, nav }: { data: Data; nav: boolean }) {
         const r = await runOptimize({ all, pending, base, date, s, model: routeModel(d.deliveries, s), sp: from, sigOf: l => routeSig(l, s, zone, start), onlyIfBetter: true, plans: d.plans });
         if (!r) return;
         const first = pending.find(x => x.id === r.plan.trips[0]?.stops[0]);
-        toast(`Rota reorganizada a partir daqui.${first ? ` Próxima: ${addrLine(first)}` : ''}`, 'info');
+        botSay({ key: 'rota', act: 'aponta', title: 'Refiz a rota a partir daqui', text: first ? `A próxima é ${addrLine(first)}.` : 'A ordem do que falta mudou.' });
       } catch { /* fica a ordem que já tinha */ } finally { busy = false; }
     };
     const on = (e: Event) => {
@@ -91,7 +93,7 @@ export function LiveRoute({ data, nav }: { data: Data; nav: boolean }) {
   const vague = d.geo === 'cep' || d.geo === 'rua';
   return (
     <div className="near-card" role="alert">
-      <Icon name="pin" size={26} />
+      <span className="near-bot"><Bot head live /></span>
       <div className="txt"><span className="s">{near.next ? 'Chegando' : 'Também aqui perto'} · {Math.max(10, Math.round(near.m / 10) * 10)} m{near.n > 1 ? ` · ${near.n} pacotes` : ''}</span><b>{addrLine(d)}</b>{vague && <span className="s">Posição aproximada: procure a casa nesta região.</span>}</div>
       {!nav && <button className="go" onClick={() => { setNear(null); go('entregas/ver/' + d.id); }}>Abrir</button>}
       <button className="x" aria-label="Fechar aviso" onClick={() => setNear(null)}><Icon name="x" size={18} /></button>

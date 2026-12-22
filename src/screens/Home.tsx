@@ -111,7 +111,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               : <p className="small" style={{ color: '#d9ccff', margin: 0 }}>🎉 Tudo entregue hoje! Não se esqueça de terminar a jornada com o km final.</p>}
         </div>
 
-        <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed }} />
+        <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
         <div className="quick-actions">
           {([
             ['entregas/lista', 'list', 'Ler lista'],
