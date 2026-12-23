@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot, type Act } from './Bot';
 import { useSeason, daysTo } from '../lib/season';
+import { noelTheme, playNoel } from './Noel';
 import { brl } from '../lib/format';
 
 export interface BotInfo { name: string; left: number; all: number; done: number; earned: number; expected: number; next?: string; failed: number; alerts?: string[] }
@@ -49,9 +50,10 @@ export function BotStage({ info }: { info: BotInfo }) {
       </button>
       <div className="bot-side">
         <p className="bot-say" key={say} role="status">{say}</p>
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row wrap" style={{ gap: 6 }}>
           <button className="bot-chip" onClick={() => go('danca', pick(['Solta o som! 🎶', 'Essa eu treinei na garagem.'], say))}>Dançar</button>
           <button className="bot-chip" onClick={() => dispatchEvent(new Event('b2-ask'))}>Perguntar</button>
+          {noelTheme() && <button className="bot-chip" onClick={playNoel}>Trenó</button>}
         </div>
       </div>
     </div>

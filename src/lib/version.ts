@@ -9,9 +9,10 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
-  { id: '2026-12-23-a', date: '2026-12-22', title: 'O B2 Rota entrou no clima de Natal', items: [
+  { id: '2026-12-23-b', date: '2026-12-22', title: 'O B2 Rota entrou no clima de Natal', items: [
     { i: 'bot', t: 'O B2-Bot ganhou vida', d: 'No Início ele acena, aponta, faz sinal de paz, dança e conta como vai o seu dia. Toque nele, faça carinho passando o dedo de um lado para o outro, ou toque muitas vezes seguidas.' },
     { i: 'bell', t: 'Agora ele dá os recados', d: 'Resposta do suporte, chuva, lembrete, internet que caiu ou versão nova: o B2-Bot aparece no canto e conta. Com as notificações permitidas (Perfil), os recados chegam até com o app fechado.' },
+    { i: 'box', t: 'Papai Noel passa na véspera', d: 'No dia 24 ele cruza a tela no trenó jogando presentes. Toque neles para abrir. Para ver antes, toque em Trenó no Início.' },
     { i: 'sparkle', t: 'Mascote de Papai Noel', d: 'Neve no Início, luzinhas e uma comemoração nova a cada entrega.' },
     { i: 'sun', t: 'Acenda as luzes', d: 'Toque nas luzinhas no alto do Início. Acendeu todas? Tem surpresa.' },
     { i: 'calendar', t: 'Uma cara nova em cada festa', d: 'Ano Novo, Carnaval, Páscoa, Festa Junina e outras. Veja todas em Perfil, Clima de festa. Dá para desligar ali também.' },

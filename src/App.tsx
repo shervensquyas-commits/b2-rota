@@ -11,6 +11,7 @@ import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
 import { Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
+import { Noel } from './components/Noel';
 import { BotNotice, MaintBar, Messages, UpdatingScreen } from './components/BotNotice';
 import { PreviewBar } from './components/Festa';
 import { startSeasons, useSeason } from './lib/season';
@@ -211,7 +212,8 @@ function Main() {
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
       <InstallBanner />
       <MascotFX />
-      <BotNotice sync={sync} /><Messages /><UpdatingScreen />
+      <BotNotice sync={sync} /><Messages />
+      <Noel name={session.name} hold={route.path === 'rotas/nav' || screen === 'admin'} /><UpdatingScreen />
       <LiveRoute data={data} nav={route.path === 'rotas/nav'} />
       <Replies hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />

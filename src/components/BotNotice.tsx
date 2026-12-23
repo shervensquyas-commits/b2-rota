@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { driving, dropKey, dropNotice, notices, setHost, subNotices, botSay } from '../lib/botSay';
 import { clock, inMaint, KINDS, loadMessages, maintNow, maintSoon, markRead, useMessages, windowText } from '../lib/messages';
 import { ensurePush } from '../lib/push';
+import { askNotif, notifPermission } from '../lib/notify';
 import { applyUpdate, useApplying, useUpdateReady } from '../lib/version';
 import { toast, useOnline } from '../lib/store';
 import { syncNow, type SyncState } from '../lib/sync';
@@ -20,7 +21,7 @@ export function BotNotice({ sync }: { sync?: SyncState }) {
       if (!live) return;
       if (driving() && cur.sticky) { t = window.setTimeout(open, 3000); return; } // recado importante: espera a navegação acabar
       if (driving()) { toast(cur.title ? `${cur.title} — ${cur.text}` : cur.text, 'info', cur.action); dropNotice(cur.id); return; }
-      if (document.querySelector('.sheet-back, .mfx')) { t = window.setTimeout(open, 900); return; }
+      if (document.querySelector('.sheet-back, .mfx, .noel')) { t = window.setTimeout(open, 900); return; }
       setShow(true); navigator.vibrate?.(25);
       if (!cur.sticky) t = window.setTimeout(() => close(), (cur.action ? 11000 : 5200) + cur.text.length * 35);
     };
@@ -77,6 +78,15 @@ export function Messages() {
     const sw = (e: MessageEvent) => { if (e.data?.b2 === 'recado') void loadMessages(); };
     document.addEventListener('visibilitychange', go); addEventListener('online', go); navigator.serviceWorker?.addEventListener('message', sw);
     return () => { clearTimeout(t); clearInterval(i); document.removeEventListener('visibilitychange', go); removeEventListener('online', go); navigator.serviceWorker?.removeEventListener('message', sw); };
+  }, []);
+  // ainda não decidiu sobre as notificações: o mascote pergunta (no máximo de 3 em 3 dias)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      let last = 0; try { last = +(localStorage.getItem('b2-ask-notif') || 0); } catch { /* */ }
+      if (notifPermission() !== 'default' || Date.now() - last < 3 * 864e5) return; try { localStorage.setItem('b2-ask-notif', String(Date.now())); } catch { /* */ }
+      botSay({ key: 'perm', act: 'carta', title: 'Posso te chamar?', text: 'Com as notificações ligadas, meus recados chegam até com o app fechado.', action: { label: 'Pode sim', run: () => void askNotif() } });
+    }, 15000);
+    return () => clearTimeout(t);
   }, []);
   useEffect(() => {
     for (const m of list) if (!m.read) {
