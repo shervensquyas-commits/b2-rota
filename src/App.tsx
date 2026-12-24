@@ -1,5 +1,5 @@
 import { GarageVisualProvider, DailyGoalBar } from './components/DailyGoalBar';
-import {DiagnosticLifecycle} from './screens/Diagnostic';
+import { LiveBar } from './components/LiveBar';
 import type React from 'react';
 import { Component, type ReactNode, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { geocodeMissing, revalidateGeo } from './lib/geoFix';
@@ -216,7 +216,7 @@ function Main() {
         </div>
       </nav>
       <main className="main">
-        <UpdateBar /><MaintBar /><PreviewBar /><DiagnosticLifecycle uid={session.userId} />
+        <UpdateBar /><MaintBar /><PreviewBar /><LiveBar key={session.userId} uid={session.userId} data={data} pending={sync?.pending || 0} />
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
         {showGoal && <DailyGoalBar />}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>

@@ -1,4 +1,5 @@
 import { resolveRouteStart, usableGps, RouteStartError, lastRouteStop } from '../lib/routeStart';
+import { liveWhy } from '../lib/live';
 import {recordDiagnostic} from '../lib/diagnostic';
 import { mascot } from '../lib/season';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -100,6 +101,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     try {
       const chosen = await startPoint(here);
       if (!allow()) return false;
+      liveWhy(auto ? 'o app recalculou sozinho, antes de a rota começar' : here ? 'ela tocou em Refazer daqui' : 'ela tocou em Otimizar');
       const r = await runOptimize({ all, pending: pendingRaw, date, s, model, sp: chosen.point, sigOf, base: located, startSource: chosen.source, startFallback: chosen.fallback, plans: data.plans, allow });
       if (!r) return false;
       void recordDiagnostic(chosen.source,chosen.fallback); const plan = r.plan; setCache(r.cached); setManual(date, false); startChoicePending.current = false;
@@ -405,7 +407,7 @@ function LearnCard({ runs, model, settings }: { runs: ReturnType<typeof routeRun
 }
 
 async function swap(list: Delivery[], a: number, b: number) {
-  setManual(list[a].date, true);
+  setManual(list[a].date, true); liveWhy('ela mudou a ordem à mão');
   for (const { id, ...p } of swapPatches(list, a, b)) await patch<Delivery>(id, p);
 }
 

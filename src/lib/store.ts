@@ -100,7 +100,7 @@ let toasts: Toast[] = [];
 const tsubs = new Set<() => void>();
 export function toast(text: string, tone: Toast['tone'] = 'ok', action?: Toast['action']) {
   const id = Date.now() + Math.random();
-  toasts = [...toasts, { id, text, tone, action }];
+  toasts = [...toasts, { id, text, tone, action }]; if (tone === 'err') window.dispatchEvent(new CustomEvent('b2-aviso', { detail: text }));
   tsubs.forEach(f => f());
   setTimeout(() => { toasts = toasts.filter(t => t.id !== id); tsubs.forEach(f => f()); }, action ? 6000 : 3200);
 }

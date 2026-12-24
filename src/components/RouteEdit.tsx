@@ -1,3 +1,4 @@
+import { liveWhy } from '../lib/live';
 import { fixNow } from '../lib/device';
 import { insideCity } from '../lib/geo';
 import { useEffect, useState } from 'react';
@@ -114,14 +115,14 @@ export function ClearRouteSheet({ open, onClose, date, deliveries, stops, cacheK
   const pend = deliveries.filter(d => d.status === 'pendente');
   const undo = async () => {
     for (const d of pend) await patch<Delivery>(d.id, { seq: undefined, trip: undefined, legMin: undefined, etaMin: undefined, planStopMin: undefined });
-    await db.meta.delete(cacheKey); onCleared();
+    liveWhy('ela limpou a rota ou a ordem'); await db.meta.delete(cacheKey); onCleared();
     toast('Ordem da rota desfeita. As entregas continuam lá.', 'ok'); onClose();
   };
   const wipe = async () => {
     if (sure !== 'apagar') return setSure('apagar');
     for (const d of pend) await remove(d.id);
     for (const s of stops) await remove(s.id);
-    await db.meta.delete(cacheKey); onCleared();
+    liveWhy('ela limpou a rota ou a ordem'); await db.meta.delete(cacheKey); onCleared();
     toast(`Rota apagada (${pend.length} entregas)`, 'ok'); onClose();
   };
   return (

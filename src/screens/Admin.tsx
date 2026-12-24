@@ -1,6 +1,7 @@
 import { BUILD } from '../lib/version';
 import { useEffect, useState } from 'react';
 import { Recados } from './Recados';
+import { AoVivo } from './AoVivo';
 import { Icon } from '../components/Icon';
 import { Confirm, Sheet, TopBar } from '../components/ui';
 import { toast } from '../lib/store';
@@ -100,7 +101,7 @@ type Full = {
   totals: { deliveries: number; delivered: number; failed: number; records: number; feedback_open: number; errors_7d: number; reports: number };
   reports: { id: number; created_at: string; kind: string; app_version: string; device: string; n_stops: number; app_km: number | null; app_min: number | null; ext_km: number | null; ext_min: number | null; problems: string[]; comment: string }[];
 };
-type Tab = 'resumo' | 'pessoas' | 'equipes' | 'feedback' | 'erros' | 'rotas' | 'exportar' | 'recados';
+type Tab = 'resumo' | 'vivo' | 'pessoas' | 'equipes' | 'feedback' | 'erros' | 'rotas' | 'exportar' | 'recados';
 
 function csv(rows: Record<string, any>[], file: string) {
   if (!rows.length) return toast('Nada para exportar.', 'info');
@@ -140,7 +141,7 @@ function AdminPanel() {
   const match = (...xs: (string | null | undefined)[]) => !q.trim() || xs.join(' ').toLowerCase().includes(q.trim().toLowerCase());
 
   const tabs: [Tab, string, string, number?][] = [
-    ['resumo', 'bars', 'Resumo'], ['pessoas', 'users', 'Pessoas', o?.users.length], ['equipes', 'box', 'Equipes', o?.teams.length], ['recados', 'send', 'Recados'],
+    ['resumo', 'bars', 'Resumo'], ['vivo', 'locate', 'Ao vivo'], ['pessoas', 'users', 'Pessoas', o?.users.length], ['equipes', 'box', 'Equipes', o?.teams.length], ['recados', 'send', 'Recados'],
     ['feedback', 'chat', 'Problemas', o?.totals.feedback_open], ['erros', 'alert', 'Erros', o?.totals.errors_7d], ['rotas', 'route', 'Rotas', o?.reports.length], ['exportar', 'download', 'Exportar'],
   ];
   const maxDay = Math.max(1, ...(o?.days || []).map(d => d.n));
@@ -237,6 +238,7 @@ function AdminPanel() {
           </div>
         )}
 
+        {o && tab === 'vivo' && <AoVivo users={o.users} />}
         {o && tab === 'recados' && <Recados users={o.users} teams={o.teams} />}
         {o && tab === 'feedback' && <FeedbackAdmin />}
         {o && tab === 'erros' && <ErrorsAdmin />}

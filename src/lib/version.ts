@@ -10,12 +10,13 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
-  { id: '2026-12-24-rua', date: '2026-12-24', title: 'Rota firme, garagem e rua nova', items: [
+  { id: '2026-12-24-vivo', date: '2026-12-24', title: 'Rota firme, rua nova e ajuda ao vivo', items: [
     { i: 'route', t: 'Sua rota fica como está', d: 'Antes o app mudava a ordem a cada entrega e isso bagunçou rotas. Agora a ordem só muda quando você toca em refazer.' },
     { i: 'edit', t: 'A sua ordem vale', d: 'Mudou a ordem à mão? Ela é mantida ao iniciar a rota. Entregas novas vão para o fim da lista.' },
     { i: 'locate', t: 'GPS mais exato', d: 'A rota só começa da sua posição quando o GPS está bom. Para acertar a porta de um cliente também.' },
     { i: 'car', t: 'Garagem 3D', d: 'Carro, van ou moto com a cara do B2. Gire com o dedo e toque numa parte para conferir o checklist. Fica no Início.' },
     { i: 'home', t: 'A rua do dia', d: 'No Início, seu veículo avança uma casa a cada entrega, com o B2-Bot a bordo. De noite as luzes acendem.' },
+    { i: 'locate', t: 'Ajuda ao vivo, se você quiser', d: 'O suporte pode mandar um convite para acompanhar sua rota. Só começa se você aceitar, e dá para parar a qualquer hora.' },
     { i: 'refresh', t: 'Sem atualizar no meio da rua', d: 'O app espera você terminar a rota para instalar uma versão nova.' },
   ] },
   { id: '2026-12-23-b', date: '2026-12-22', title: 'O B2 Rota entrou no clima de Natal', items: [
