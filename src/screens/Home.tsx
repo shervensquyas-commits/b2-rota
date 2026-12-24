@@ -14,6 +14,7 @@ import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
 import { autoPlan, nextPayment } from '../lib/forecast';
 import { useGarageVisual } from '../components/DailyGoalBar';
+import { RuaCard } from '../components/Rua';
 import { HeroInfo } from '../components/HeroInfo';
 import { PermsCard } from '../components/PermsCard';
 
@@ -112,6 +113,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               : <p className="small" style={{ color: '#d9ccff', margin: 0 }}>🎉 Tudo entregue hoje! Não se esqueça de terminar a jornada com o km final.</p>}
         </div>
 
+        <RuaCard data={data} />
         <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
         <button className="card garage-home-link rise" onClick={() => go('carro')} aria-label="Abrir a Garagem 3D">
           <img src={`/media/garage/${garage?.selected || 'car'}-mini.webp`} alt="" width={84} height={56} style={{ flex: 'none', objectFit: 'contain' }} />

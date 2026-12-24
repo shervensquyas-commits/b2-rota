@@ -230,7 +230,7 @@ function Main() {
       </nav>
       {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
       <InstallBanner />
-      <MascotFX />
+      <MascotFX data={data} />
       <BotNotice sync={sync} /><Messages />
       <Noel name={session.name} hold={route.path === 'rotas/nav' || screen === 'admin'} /><UpdatingScreen />
       <LiveRoute data={data} nav={route.path === 'rotas/nav'} />

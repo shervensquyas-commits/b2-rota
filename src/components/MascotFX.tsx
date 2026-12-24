@@ -2,6 +2,8 @@ import { Bot } from './Bot';
 import { season } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { brl } from '../lib/format';
+import type { Data } from '../lib/store';
+import { Rua, ruaState } from './Rua';
 
 // Reações do mascote: feliz a jogar dinheiro quando entrega, triste a chorar quando não dá.
 type FX = { kind: 'happy' | 'sad'; amount?: number; text?: string; id: number };
@@ -24,7 +26,7 @@ function tone(seq: [number, number, number][], type: OscillatorType = 'triangle'
 const chaChing = () => tone([[988, 0, 0.12], [1319, 0.1, 0.35], [1568, 0.22, 0.4]], 'square');
 const womp = () => tone([[392, 0, 0.35], [349, 0.3, 0.35], [294, 0.6, 0.7]], 'sawtooth');
 
-export function MascotFX() {
+export function MascotFX({ data }: { data: Data }) {
   const [fx, setFx] = useState<FX | null>(null);
   useEffect(() => {
     let t: number | undefined;
@@ -33,23 +35,24 @@ export function MascotFX() {
       setFx({ ...d, id: Date.now() });
       try { if (localStorage.getItem('b2-sons') !== '0') (d.kind === 'happy' ? chaChing : womp)(); } catch { /* */ }
       navigator.vibrate?.(d.kind === 'happy' ? [40, 30, 40] : [200]);
-      clearTimeout(t); t = window.setTimeout(() => setFx(null), d.kind === 'happy' ? 2600 : 3000);
+      clearTimeout(t); t = window.setTimeout(() => setFx(null), d.kind === 'happy' ? (/^#rotas\/nav/.test(location.hash) ? 2600 : 3600) : 3000);
     };
     window.addEventListener('b2-fx', on);
     return () => { window.removeEventListener('b2-fx', on); clearTimeout(t); };
   }, []);
   if (!fx) return null;
   const happy = fx.kind === 'happy';
+  const st = happy && !/^#rotas\/nav/.test(location.hash) ? ruaState(data.deliveries) : null; // a navegar fica só o aviso curto
   const bills = Array.from({ length: happy ? 26 : 0 }, (_, i) => ({ left: (i * 37) % 100, delay: (i % 9) * 0.11, dur: 1.4 + (i % 5) * 0.25, rot: (i * 47) % 360, e: (season()?.fx || ['💵', '💸', '🪙', '💰'])[i % 4] }));
   return (
     <div className={'mfx ' + fx.kind} key={fx.id} onClick={() => setFx(null)} role="status" aria-live="polite">
       {bills.map((b, i) => <span key={i} className="bill" style={{ left: `${b.left}%`, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`, ['--r' as any]: `${b.rot}deg` }}>{b.e}</span>)}
       <div className="mfx-card">
-        <div className="mfx-bot">
+        {st && st.marks.length > 0 ? <Rua state={st} from={st.marks.length - 1} /> : <div className="mfx-bot">
           <Bot act={happy ? 'pulo' : 'triste'} />
           {happy && <span className="spark s1">✨</span>}
           {happy && <span className="spark s2">✨</span>}
-        </div>
+        </div>}
         <b>{happy ? `+${brl(fx.amount || 0)}` : 'Não foi desta vez…'}</b>
         <span>{happy ? season() ? `Entregue! ${season()!.id === 'natal' ? 'Ho ho ho! 🎅' : 'Mandou bem 💜'}` : 'Entregue! Mandou bem 💜' : fx.text || 'Fica reagendada. Bora para a próxima! 💪'}</span>
       </div>

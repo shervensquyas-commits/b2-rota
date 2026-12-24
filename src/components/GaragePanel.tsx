@@ -7,9 +7,22 @@ import { Icon } from './Icon';
 import {useGarageVisual} from './DailyGoalBar';
 import {GarageChecklistPanel,type CheckEntry} from './GarageChecklistPanel';
 import type {InspectZone} from '../lib/garageZone';
+import {Bot,type Act} from './Bot';
 import './Garage.css';
+import './Rua.css';
 
 const suitable=()=>{const n=navigator as Navigator&{deviceMemory?:number};return !(n.deviceMemory&&n.deviceMemory<2)&&!(n.hardwareConcurrency&&n.hardwareConcurrency<3)};
+/** O mascote ao lado do veículo: comenta cada item conferido. */
+function GarageBot({items,entries}:{items:Record<string,boolean>;entries:CheckEntry[]}){
+  const done=entries.filter(x=>items[x.k]),n=done.length,all=n===entries.length;const before=useRef<Set<string>|null>(null);
+  const [say,setSay]=useState<string|null>(null);const [play,setPlay]=useState<{act:Act;n:number}>({act:'aceno',n:1});
+  useEffect(()=>{const old=before.current;before.current=new Set(done.map(x=>x.k));const fresh=old&&done.find(x=>!old.has(x.k));
+    if(old&&!fresh)return;
+    setSay(all?'Tudo conferido. Boa rota!':fresh?`${fresh.l}: ok! ${entries.length-n===1?'Falta 1':`Faltam ${entries.length-n}`}.`:n?`Já conferimos ${n} de ${entries.length}.`:'Bora conferir antes de sair? Toque no veículo.');
+    setPlay(p=>({act:all?'danca':fresh?(n%2?'pulo':'paz'):'aceno',n:p.n+1}));
+    const t=setTimeout(()=>setSay(null),fresh||all?3200:4500);return()=>clearTimeout(t)},[n,all]);
+  return <>{say&&<div className="garage-fala" role="status">{say}</div>}<div className="garage-bot"><Bot live play={play}/></div></>;
+}
 function Progress({label,value,detail,percent,goal}:{label:string;value:string;detail:string;percent:number|null;goal?:boolean}){
   const width=percent==null?0:Math.min(100,Math.max(0,percent));
   return <div className={'garage-metric'+(goal?' garage-goal':'')}><div><span>{label}</span><strong>{value}</strong></div><p>{detail}</p>{percent!=null&&<div className="garage-meter" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={width} aria-valuetext={`${percent}%`}><span style={{width:width+'%'}}/><b>{percent}%</b></div>}</div>;
@@ -47,6 +60,7 @@ export default function GaragePanel({data,items,entries,onConfirm,onDamage}:{dat
     <div className="garage-showroom">
       <div className="garage-head"><div><span className="garage-eyebrow">B2 DRIVE · GARAGEM</span><h2>{GARAGE_VEHICLES[selected]}</h2><p>{data.vehicle?.model?`Cadastrado: ${data.vehicle.model}`:'Veículo ilustrativo'}</p></div><button className="garage-quiet" type="button" onClick={enabled&&state!=='unavailable'?stop:retry} aria-label={enabled&&state!=='unavailable'?'Fechar 3D para economizar bateria':'Tentar abrir visualização 3D'}>{enabled&&state!=='unavailable'?'Fechar 3D':'Abrir 3D'}</button></div>
       <div className="garage-viewport" ref={host} data-visual-state={enabled?state:'off'}>
+        <GarageBot items={items} entries={entries}/>
         {(!enabled||state!=='ready')&&<div className="garage-fallback" role="status"><img src={`/media/garage/${selected}-mini.webp`} alt="" width={252} height={168} style={{width:'min(70%,252px)',height:'auto'}}/><p>{enabled&&state==='loading'?'Carregando o veículo…':economy?'Toque em Abrir 3D para girar o veículo.':'Não deu para abrir o 3D agora. O checklist funciona normalmente.'}</p></div>}
       </div>
       <div className="garage-controls"><div className="garage-choices" role="group" aria-label="Tipo de veículo ilustrativo">
