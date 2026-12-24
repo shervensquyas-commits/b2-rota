@@ -5,13 +5,13 @@ import { driving, dropKey, dropNotice, notices, setHost, subNotices, botSay } fr
 import { clock, inMaint, KINDS, loadMessages, maintNow, maintSoon, markRead, useMessages, windowText } from '../lib/messages';
 import { ensurePush } from '../lib/push';
 import { askNotif, notifPermission } from '../lib/notify';
-import { applyUpdate, useApplying, useUpdateReady } from '../lib/version';
+import { applyUpdate, busy, useApplying, useUpdateReady, useUpdateStuck } from '../lib/version';
 import { toast, useOnline } from '../lib/store';
 import { syncNow, type SyncState } from '../lib/sync';
 
 /** O mascote sobe no canto com o recado. Um de cada vez; espera se houver uma janela aberta. */
 export function BotNotice({ sync }: { sync?: SyncState }) {
-  const list = useSyncExternalStore(subNotices, notices, notices); const cur = list[0];
+  const list = useSyncExternalStore(subNotices, notices, notices); const cur = list.find(n => n.key === 'upd') ?? list[0];
   const [show, setShow] = useState(false); const [out, setOut] = useState(false);
   useEffect(() => { setHost(true); return () => setHost(false); }, []);
   useEffect(() => {
@@ -42,21 +42,37 @@ export function BotNotice({ sync }: { sync?: SyncState }) {
   const since = useRef(0), told = useRef(0);
   useEffect(() => {
     const st = sync?.status;
-    if (st === 'idle' || st === 'off' || st === 'offline') { if (st === 'idle' && since.current && told.current > since.current) botSay({ key: 'ok', act: 'pulo', text: 'O servidor voltou. Está tudo sincronizado!' }); since.current = 0; if (st === 'idle') dropKey('srv'); return; }
+    if (st === 'idle' || st === 'off' || st === 'offline') { if (st === 'idle' && since.current && told.current > since.current) botSay({ key: 'ok', act: 'pulo', text: sync?.conflicts ? 'O servidor voltou. Há alterações em conflito para rever: toque no estado, no Início.' : sync?.pending ? 'O servidor voltou. Continuo a enviar o que falta.' : 'O servidor voltou. Está tudo sincronizado!' }); since.current = 0; if (st === 'idle') dropKey('srv'); return; }
     if (st !== 'error') return;
     if (!since.current) since.current = Date.now();
     const t = setTimeout(() => { if (Date.now() - told.current < 9e5) return; told.current = Date.now(); botSay({ key: 'srv', act: 'pensa', title: inMaint() ? 'Estamos em manutenção' : 'O servidor não respondeu', text: inMaint() ? `Volta às ${clock(inMaint()!.ends!)}. Pode continuar: suas entregas ficam guardadas no celular.` : 'Pode ser manutenção. Suas entregas estão guardadas no celular e eu tento de novo sozinho.' }); }, Math.max(0, 12000 - (Date.now() - since.current)));
     return () => clearTimeout(t);
   }, [sync?.status]);
   // versão nova à espera (a pessoa está no meio de alguma coisa)
-  const ready = useUpdateReady();
-  useEffect(() => { if (!ready) return; const t = setTimeout(() => botSay({ key: 'upd', act: 'entrega', title: 'Chegou versão nova!', text: 'Atualizo quando você terminar aqui, ou agora se preferir.', action: { label: 'Atualizar agora', run: () => void applyUpdate() } }), 3000); return () => clearTimeout(t); }, [ready]);
+  const ready = useUpdateReady(), stuck = useUpdateStuck(), applyingUpdate = useApplying();
+  const [blocked, setBlocked] = useState(busy);
+  useEffect(() => {
+    if (!ready && !stuck && !applyingUpdate) { dropKey('upd'); return; }
+    if (!ready || !online || applyingUpdate) return;
+    botSay({ key: 'upd', sticky: true, act: 'entrega', title: 'Chegou versão nova!', text: 'Suas entregas ficam guardadas. Você pode atualizar agora ou aguardar a atualização automática quando estiver livre.' });
+  }, [ready, stuck, applyingUpdate, online]);
+  useEffect(() => {
+    if (cur?.key !== 'upd') return;
+    const check = () => setBlocked(busy()); check();
+    const t = window.setInterval(check, 250);
+    window.addEventListener('hashchange', check); document.addEventListener('focusin', check); document.addEventListener('focusout', check);
+    return () => { clearInterval(t); window.removeEventListener('hashchange', check); document.removeEventListener('focusin', check); document.removeEventListener('focusout', check); };
+  }, [cur?.key]);
+  const isUpdate = cur?.key === 'upd';
+  const updateText = applyingUpdate ? 'Atualizando o app…' : blocked || driving() ? 'Atualizar depois da rota ou do formulário. Suas entregas ficam guardadas.' : !online ? 'Sem internet. Suas entregas ficam guardadas; atualizo quando voltar.' : stuck ? 'O pacote ainda não chegou. Você pode tentar de novo ou continuar.' : ready ? 'Atualize agora ou aguarde a atualização automática. Suas entregas ficam guardadas.' : 'Conferindo a versão…';
 
-  if (!cur || !show) return null;
+  if (!cur || !show || (isUpdate && driving())) return null;
   return (
     <div className={'bot-pop' + (out ? ' out' : '')} role="status">
       <div className="bot-pop-say">
-        {cur.title && <b>{cur.title}</b>}<span>{cur.text}</span>
+        {cur.title && <b>{cur.title}</b>}<span>{isUpdate ? updateText : cur.text}</span>
+        {isUpdate && online && !blocked && !driving() && !applyingUpdate && ready && <button className="btn lime sm" onClick={() => void applyUpdate()}>Atualizar agora</button>}
+
         {cur.action && <button className="btn lime sm" onClick={() => { cur.action!.run(); dropNotice(cur.id); }}>{cur.action.label}</button>}
         <button className="x" aria-label="Fechar recado" onClick={() => { cur.onClose?.(); dropNotice(cur.id); }}><Icon name="x" size={16} /></button>
       </div>
@@ -103,3 +119,4 @@ export function MaintBar() {
   const now = maintNow(list), soon = maintSoon(list); if (!now && !soon) return null;
   return <div className={'update-bar maint' + (now ? ' on' : '')} role="status"><Icon name="wrench" size={16} /><span>{now ? `Em manutenção até ${clock(now.ends!)}. Pode continuar, fica tudo guardado.` : `Manutenção às ${clock(soon!.starts!)}, até ${clock(soon!.ends!)}`}</span></div>;
 }
+

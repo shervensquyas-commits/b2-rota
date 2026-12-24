@@ -156,7 +156,11 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
   const [fail, setFail] = useState(false);
   const [del, setDel] = useState(false);
   const [proof, setProof] = useState<string | null>(null);
-  useEffect(() => { if (d?.proofId) proofUrl(d.proofId).then(setProof); }, [d?.proofId]);
+  useEffect(() => {
+    let live = true; setProof(null);
+    if (d?.proofId) void proofUrl(d.proofId).then(u => { if (live) setProof(u); });
+    return () => { live = false; };
+  }, [d?.proofId, d?.team_id]);
   if (!d) return <><TopBar title="Entrega" /><div className="page"><p>Entrega não encontrada (pode ter sido apagada).</p></div></>;
   const sup = data.suppliers.find(s => s.id === d.supplierId);
   const nav = d.lat != null ? navLinks({ lat: d.lat, lng: d.lng! }, undefined, d) : null;

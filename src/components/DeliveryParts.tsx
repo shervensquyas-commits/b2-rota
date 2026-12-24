@@ -6,10 +6,11 @@ import { Field, NumInput, Sheet, compressImage } from './ui';
 import { AddressSearch } from './AddressSearch';
 import { SignaturePad } from './Signature';
 import { MapView } from './MapView';
-import { db, getSession, patch, save, uid, type Delivery, type LatLng } from '../lib/db';
+import { addProof, getSession, patch, save, editDeliveryIfCurrent, sessionRev, type Delivery, type LatLng } from '../lib/db';
 import { type Data, go, toast } from '../lib/store';
 import { readLabel, type LabelFields } from '../lib/label';
 import { geocodeParts, viaCep, reverse } from '../lib/geo';
+import { selectedPinPrecision,pinAddressKey,samePinIdentity } from '../lib/geoSafety';
 import { addDays, fmtCep, fmtPhone, onlyDigits, telLink, today, tomorrow, waLink, brl } from '../lib/format';
 import { scheduleSync } from '../lib/sync';
 import { celebrate, mourn } from './MascotFX';
@@ -48,13 +49,14 @@ const EMPTY_FORM = { customer: '', phone: '', street: '', number: '', complement
 
 export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { data: Data; initial?: Delivery; autoPhoto?: boolean; onSaved: (d: Delivery, another: boolean) => void; onCancel: () => void }) {
   const [f, setF] = useState(() => initial ? { ...EMPTY_FORM, ...initial, supplierId: initial.supplierId || '' } : { ...EMPTY_FORM });
+  const original=useRef(initial).current; const formSession=useRef(getSession()).current;
   // morada para a qual o ponto atual foi obtido; se a morada mudar, volta a localizar
-  const addrKey = (x: { street?: string; number?: string; district?: string; cep?: string }) => [x.street, x.number, x.district, onlyDigits(x.cep || '')].map(v => (v || '').trim().toLowerCase()).join('|');
+  const addrKey = pinAddressKey;
   const geoFor = useRef<string | null>(initial && initial.lat != null ? addrKey(initial) : null);
   const geoKind = useRef<Delivery['geo']>(initial?.geo);
   const [reading, setReading] = useState('');
   const [labelInfo, setLabelInfo] = useState<LabelFields | null>(null);
-  const [pick, setPick] = useState(false);
+  const [pick, setPick] = useState(false);const pickSeq=useRef(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -98,23 +100,24 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
 
   const submit = async (another: boolean) => {
     setErr('');
+    if(!samePinIdentity(getSession(),formSession))return setErr('Sessão mudou. Feche e abra a entrega novamente.');
     if (!f.street.trim() && !(f.lat != null)) return setErr('Indique a rua (ou marque o ponto no mapa).');
     setBusy(true);
     let lat = f.lat, lng = f.lng, geo = geoKind.current;
-    if (lat != null && geo !== 'manual' && geoFor.current !== null && geoFor.current !== addrKey(f)) { lat = undefined; lng = undefined; geo = undefined; }
+    if (lat != null && geoFor.current !== null && geoFor.current !== addrKey(f)) { lat = undefined; lng = undefined; geo = undefined; }
     if (lat == null && navigator.onLine) {
-      const g = await geocodeParts({ street: f.street, number: f.number, district: f.district, city: f.city, cep: f.cep });
+      const g = await geocodeParts({ street: f.street, number: f.number, district: f.district, city: f.city, cep: f.cep,complement:f.complement });
       if (g) { lat = g.lat; lng = g.lng; geo = g.precision; }
     }
-    const rec = await save<Delivery>({
-      ...(initial || {}),
-      kind: 'delivery', date: f.date, status: initial?.status || 'pendente',
+    if(!samePinIdentity(getSession(),formSession)){setBusy(false);return setErr('Sessão mudou. Feche e abra a entrega novamente.');}
+    const fields = {date: f.date,
       customer: f.customer.trim(), phone: f.phone.trim(), street: f.street.trim(), number: f.number.trim(), complement: f.complement.trim(),
       district: f.district.trim(), city: f.city.trim(), cep: onlyDigits(f.cep), product: f.product.trim(), tracking: f.tracking.trim(),
       supplierId: f.supplierId || undefined, packages: Math.max(1, Math.round(f.packages || 1)), notes: f.notes.trim(), lat, lng, geo: lat != null ? geo : undefined,
-      seq: initial && initial.lat === lat && initial.lng === lng ? initial.seq : undefined,
-    } as any);
+    };
+    const rec=original?await editDeliveryIfCurrent(original,fields,formSession!):await save<Delivery>({...fields,kind:'delivery',status:'pendente'});
     setBusy(false);
+    if(!rec)return setErr('A entrega foi alterada. Feche e abra novamente antes de guardar.');
     if (lat == null) toast(navigator.onLine ? 'Morada não localizada: marque no mapa depois.' : 'Guardada. Localizo a morada quando houver internet.', 'info');
     if (another) { setF({ ...EMPTY_FORM, date: f.date, supplierId: f.supplierId }); setLabelInfo(null); }
     onSaved(rec, another);
@@ -150,7 +153,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
 
       <div className="card col">
         <h3>Morada</h3>
-        <AddressSearch onPick={h => { geoFor.current = addrKey({ street: h.street || h.label, number: h.number || f.number, district: h.district || f.district, cep: h.cep || f.cep }); geoKind.current = 'num'; set({ street: h.street || h.label, number: h.number || f.number, district: h.district || f.district, city: h.city || f.city, cep: h.cep || f.cep, lat: Number.isFinite(h.lat) ? h.lat : undefined, lng: Number.isFinite(h.lng) ? h.lng : undefined }); }} />
+        <AddressSearch onPick={h => { const next={...f,street:h.street||h.label,number:h.number||f.number,district:h.district||f.district,city:h.city||f.city,cep:h.cep||f.cep}; geoFor.current=addrKey(next);geoKind.current=selectedPinPrecision(h); const canUse=!!h.number||!next.number; set({...next,lat:canUse&&Number.isFinite(h.lat)?h.lat:undefined,lng:canUse&&Number.isFinite(h.lng)?h.lng:undefined}); }} />
         <div className="form-grid">
           <Field className="s4" label="Rua"><input className="input" value={f.street} onChange={e => set({ street: e.target.value, lat: undefined, lng: undefined })} autoComplete="off" /></Field>
           <Field className="s2" label="Número"><input className="input" value={f.number} onChange={e => set({ number: e.target.value, lat: undefined, lng: undefined })} inputMode="text" /></Field>
@@ -161,7 +164,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
         </div>
         <div className="packs-row"><div><b>Quantos pacotes neste endereço?</b><span className="small muted">{rate.x !== 1 ? `${rate.why}: ${brl(pay)} por pacote · ` : 'Cada pacote conta no ganho: '}{brl(pay * Math.max(1, f.packages || 1))}</span></div><Packs value={f.packages || 1} onChange={v => set({ packages: v })} /></div>
         <div className="row wrap">
-          {f.lat != null ? <span className="chip good"><Icon name="pin" size={12} /> No mapa</span> : <span className="chip warn"><Icon name="pin" size={12} /> Ainda sem ponto no mapa</span>}
+          {f.lat != null ? <span className={'chip '+(geoKind.current==='manual'||geoKind.current==='num'?'good':'warn')}><Icon name="pin" size={12} /> {geoKind.current==='manual'?'Pino marcado':geoKind.current==='num'?'Número localizado':'Local aproximado: confira'}</span> : <span className="chip warn"><Icon name="pin" size={12} /> Ainda sem ponto no mapa</span>}
           <button type="button" className="btn soft sm" onClick={() => setPick(true)}><Icon name="pin" size={16} /> Marcar no mapa</button>
         </div>
       </div>
@@ -205,9 +208,9 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
         <MapView className="tall" pins={f.lat != null ? [{ id: 'x', lat: f.lat, lng: f.lng!, label: '•', cls: 'draft' }] : data.settings.base ? [{ id: 'b', ...data.settings.base, label: 'B', cls: 'base' }] : []}
           fitKey={'pick' + pick} pickMode
           onPick={async p => {
-            geoKind.current = 'manual';
+            const pickId=++pickSeq.current; geoKind.current = 'manual'; geoFor.current=addrKey(f);
             set({ lat: p.lat, lng: p.lng });
-            if (!f.street && navigator.onLine) { const r = await reverse(p); if (r) set({ lat: p.lat, lng: p.lng, street: r.street || '', number: r.number || '', district: r.district || f.district, cep: r.cep ? onlyDigits(r.cep) : f.cep }); }
+            if (!f.street && navigator.onLine) { const r = await reverse(p); if (r && pickId===pickSeq.current) { const next={...f,street:r.street||'',number:r.number||'',district:r.district||f.district,cep:r.cep?onlyDigits(r.cep):f.cep,lat:p.lat,lng:p.lng};geoFor.current=addrKey(next);set(next); } }
           }} />
         <button className="btn lime block" style={{ marginTop: 12 }} disabled={f.lat == null} onClick={() => setPick(false)}>Confirmar ponto</button>
       </Sheet>
@@ -227,10 +230,11 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
   useEffect(() => { if (open) { setPhoto(null); setPreview(''); setSig(null); setReceiver(''); setMode('nada'); setPacks(Math.max(1, d?.packages || 1)); } }, [open]);
   if (!d) return null;
   const ok = async () => {
-    let proofId: string | undefined;
-    if (photo) { proofId = uid(); await db.blobs.put({ id: proofId, blob: photo, uploaded: false, recId: d.id }); }
+    const rev = sessionRev();
     let pos: LatLng | null = null;
     try { pos = await new Promise<LatLng | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude }), () => r(null), { timeout: 3000, maximumAge: 60000 }) : r(null)); } catch { /* */ }
+    if (rev !== sessionRev()) return toast('A conta mudou. A entrega não foi marcada.', 'err');
+    const proofId = photo ? await addProof(d, photo) : undefined;
     await patch<Delivery>(d.id, { status: 'entregue', packages: packs, doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
     scheduleSync(300);
     window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos } }));

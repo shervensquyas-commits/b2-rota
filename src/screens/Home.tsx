@@ -74,7 +74,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           </div>
           <HeroInfo data={data} />
           <div className="row wrap">
-            <button className="offline-pill" style={{ border: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { void syncNow(); if (sync?.status === 'error') toast('A tentar de novo… Detalhe: ' + (sync.error || 'sem detalhe'), 'info'); }}><Icon name={online ? (sync?.status === 'error' ? 'alert' : sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo guardado'}</button>
+            <button className="offline-pill" style={{ border: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { void syncNow(); if (sync?.status === 'error') toast('A tentar de novo… Detalhe: ' + (sync.error || 'sem detalhe'), 'info'); else if (sync?.conflicts) toast(`A nuvem tinha uma versão mais nova de: ${sync.conflict}. Está a ver a da nuvem; a sua ficou guardada e não foi enviada. Abra, confira e guarde de novo.`, 'info'); else if (sync?.held) toast(`${sync.held} item(ns) guardado(s) à parte neste aparelho: não são deste perfil ou não se sabe de quem são. Não são enviados nem apagados.`, 'info'); }}><Icon name={online ? (sync?.status === 'error' ? 'alert' : sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo guardado'}</button>
             {shiftState === 'active' && <span className="offline-pill" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="clock" size={14} /> Em jornada · {dur(shiftMinutes(shift!))}</span>}
           </div>
         </div>

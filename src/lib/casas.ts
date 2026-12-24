@@ -1,4 +1,4 @@
-import { db, type Delivery, type LatLng } from './db';
+import { db, mine, type Delivery, type LatLng } from './db';
 import { Casas, distM, medianPt, nameSim, tokens, type Cand } from './casasCore';
 
 // Guarda no telemóvel o cadastro de casas da cidade (IBGE) e escolhe a posição certa de cada morada.
@@ -106,7 +106,7 @@ export async function approxArea(c: Casas | null, a: Addr): Promise<LatLng | nul
   const z = c?.cepArea((await cepOf(a)) || undefined, a.number); if (z) return { lat: z.lat, lng: z.lng };
   const key = tokens(a.district || '').join(' '); if (key.length < 4 || key === 'centro' || /^tres lagoas/.test(key)) return null;
   const recs = (await db.recs.where('kind').equals('delivery').toArray().catch(() => [])) as unknown as Delivery[];
-  const same = recs.filter(d => d.lat != null && d.geo && d.geo !== 'rua' && tokens(d.district || '').join(' ') === key).map(d => ({ lat: d.lat!, lng: d.lng!, sure: d.geo !== 'cep' }));
+  const same = recs.filter(d => mine(d) && d.lat != null && d.geo && d.geo !== 'rua' && tokens(d.district || '').join(' ') === key).map(d => ({ lat: d.lat!, lng: d.lng!, sure: d.geo !== 'cep' }));
   const exact = same.filter(x => x.sure);
   return exact.length >= 2 ? medianPt(exact, 700) : same.length ? medianPt(same, 700) : null;
 }

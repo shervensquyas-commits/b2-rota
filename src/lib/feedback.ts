@@ -23,7 +23,7 @@ export async function sendFeedback(f: { kind: FeedbackKind; area: string; messag
   try { if (!navigator.onLine) throw new Error('offline'); await insert(row); return true; }
   catch {
     const q = ((await db.meta.get(QKEY))?.value as any[]) || [];
-    q.push(row); await db.meta.put({ key: QKEY, value: q.slice(-20) });
+    q.push({ ...row, _u: s?.userId }); await db.meta.put({ key: QKEY, value: q.slice(-20) });
     return false;
   }
 }
@@ -33,7 +33,9 @@ export async function flushFeedback() {
   const q = ((await db.meta.get(QKEY))?.value as any[]) || [];
   if (!q.length) return;
   const left: any[] = [];
-  for (const r of q) { try { await insert(r); } catch { left.push(r); } }
+  // o servidor dá a autoria a quem envia: a sugestão de outra conta espera que ela volte a entrar
+  const own = (r: any) => { const s = getSession(); return !!s && (r._u ? r._u === s.userId : !!r.email && r.email === s.email); };
+  for (const r of q) { if (!own(r)) { left.push(r); continue; } const { _u, ...row } = r; try { await insert(row); } catch { left.push(r); } }
   await db.meta.put({ key: QKEY, value: left });
 }
 

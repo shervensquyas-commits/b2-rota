@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import { Field, NumInput, Toggle } from '../components/ui';
 import { AddressSearch } from '../components/AddressSearch';
 import { CARS, kmPerLFor } from '../lib/cars';
-import { save, getSession, type Settings, type Supplier, type Vehicle, type Place } from '../lib/db';
+import { fixedId, save, getSession, type Settings, type Supplier, type Vehicle, type Place } from '../lib/db';
 import { saveSettings, toast, type Data } from '../lib/store';
 import { brl } from '../lib/format';
 
@@ -48,8 +48,7 @@ export function Onboarding({ data }: { data: Data }) {
 
   const finish = async () => {
     setBusy(true);
-    const tid = getSession()?.teamId || 'local';
-    await save<Vehicle>({ id: 'vehicle:' + tid, kind: 'vehicle', model: car.model.trim(), fuel: car.fuel, kmPerL: car.kmPerL!, plate: car.plate.toUpperCase(), year: '' } as any);
+    await save<Vehicle>({ id: await fixedId('vehicle'), kind: 'vehicle', model: car.model.trim(), fuel: car.fuel, kmPerL: car.kmPerL!, plate: car.plate.toUpperCase(), year: '' } as any);
     for (const x of sups) await save<Supplier>({ kind: 'supplier', name: x.name, pay: x.pay, color: x.color } as any);
     const goals = { ...s.goals, profitWeek: goalW || 0, profitMonth: goalM || 0 };
     await saveSettings(s as Settings, { onboarded: true, fuelPrice: fuelPrice!, maintPerKm: maint ?? 0.25, payDefault: pay!, base, endAtBase: ret && !!base, goals });

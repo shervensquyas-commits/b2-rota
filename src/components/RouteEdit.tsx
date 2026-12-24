@@ -1,4 +1,4 @@
-import { locateNow } from '../lib/device';
+import { fixNow } from '../lib/device';
 import { insideCity } from '../lib/geo';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
@@ -74,6 +74,7 @@ export async function finishStop(s: RouteStop) {
   else toast('Paragem feita', 'ok');
 }
 
+const DOOR_GPS_M = 50; // o ponto fica gravado como certo para a equipe: só com GPS bom
 // ---- ações de uma entrega da rota --------------------------------------------
 export function RowActions({ d, onClose }: { d: Delivery | null; onClose: () => void }) {
   const [other, setOther] = useState('');
@@ -92,8 +93,9 @@ export function RowActions({ d, onClose }: { d: Delivery | null; onClose: () => 
         <label className="li"><span className="badge-ic"><Icon name="calendar" size={18} /></span><span className="t grow">Passar para outro dia</span>
           <input type="date" className="input" style={{ width: 150 }} value={other} min={today()} onChange={e => { setOther(e.target.value); if (e.target.value) void move(e.target.value); }} /></label>
         <button className="li" disabled={gps} onClick={async () => {
-          setGps(true); const here = await locateNow(12000); setGps(false);
+          setGps(true); const here = await fixNow(12000, 5000); setGps(false);
           if (!here || !insideCity(here)) return toast('Não consegui o GPS. Tente ao ar livre.', 'err');
+          if (here.acc > DOOR_GPS_M) return toast(`O GPS está com margem de ${Math.round(here.acc)} m: não dá para acertar a porta. Tente ao ar livre.`, 'err');
           await patch<Delivery>(d.id, { lat: here.lat, lng: here.lng, geo: 'manual' });
           toast('Local acertado. Da próxima vez esta morada já fica no sítio certo.', 'ok'); onClose();
         }}><span className="badge-ic"><Icon name="pin" size={18} /></span><span className="t grow">{gps ? 'A ler o GPS…' : 'Estou na porta: acertar o local'}</span></button>

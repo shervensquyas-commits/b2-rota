@@ -1,3 +1,5 @@
+import { resolveRouteStart, usableGps, RouteStartError, lastRouteStop } from '../lib/routeStart';
+import {recordDiagnostic} from '../lib/diagnostic';
 import { mascot } from '../lib/season';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { navRoute, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
@@ -7,8 +9,11 @@ import { Empty, TopBar, Bar, Sheet } from '../components/ui';
 import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/DeliveryParts';
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } from '../lib/store';
-import { db, getSession, patch, type Delivery, type LatLng } from '../lib/db';
-import { routeSig, runOptimize, setManual, type Cached } from '../lib/optimize';
+import { RouteChanged, db, getSession, patch, sessionRev, type Delivery, type LatLng } from '../lib/db';
+import { routeKey, routeSig, runOptimize, setManual, isManual, setStarted, isStarted, type Cached } from '../lib/optimize';
+import {canResumeLegacy,groupStops,legacyRouteCache,manualPinNewerThanCache} from '../lib/geoSafety';
+import { hasOrder, mayAutoOptimize, routeActive, sameRouteOrder, swapPatches, startAction } from '../lib/routeGuard';
+import { driving } from '../lib/botSay';
 import { brl, dur, num, today, tomorrow, dayLabel, telLink, waLink } from '../lib/format';
 import { fuelPerKm, payFor, unitsOf } from '../lib/calc';
 import { autoTelemetry, manualReport, snapshotStops } from '../lib/report';
@@ -37,23 +42,27 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const [startC, setStartS] = useState<StartChoice>(() => loadStart(date));
   useEffect(() => { setZoneS(loadZone(date)); setStartS(loadStart(date)); }, [date]);
   const setZone = (z: Zone) => { setZoneS(z); saveZone(date, z); };
-  const setStartC = (c: StartChoice) => { setStartS(c); saveStart(date, c); };
+  const startChoicePending = useRef(false);
+  useEffect(() => { startChoicePending.current = false; }, [date]);
+  const setStartC = (c: StartChoice) => { startChoicePending.current = true; setStartS(c); saveStart(date, c); };
   const [mapMode, setMapMode] = useState<null | 'zona' | 'inicio'>(null);
   const [zoneSheet, setZoneSheet] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [startSheet, setStartSheet] = useState(false);
   const pendingAll = located.filter(d => d.status === 'pendente');
   const pending = pendingAll.filter(d => inZone(zone, d));
-  const approx = pendingAll.filter(d => d.geo === 'cep' || d.geo === 'rua');
+  const approx = pendingAll.filter(d => d.geo !== 'num' && d.geo !== 'manual');
   const outZone = pendingAll.filter(d => !inZone(zone, d));
   const ordered = [...pending].sort((a, b) => (a.trip ?? 99) - (b.trip ?? 99) || (a.seq ?? 999) - (b.seq ?? 999));
   // nº da parada: entregas na mesma morada partilham o número (no mapa é um só pino)
   const stopNo = new Map<string, number>(); const stopCount = new Map<number, number>();
-  { let k = 0; let prevKey = ''; for (const d of ordered) { const key = addrKey(d).endsWith('|') ? `${d.lat!.toFixed(4)},${d.lng!.toFixed(4)}` : addrKey(d); if (key !== prevKey) k++; prevKey = key; stopNo.set(d.id, k); stopCount.set(k, (stopCount.get(k) || 0) + 1); } }
+  const stopPin = new Map<number, string>(); // entrega que dá o pino da parada (pino manual primeiro)
+  { const groupOf = new Map(groupStops(ordered, addrKey, 0).flatMap(g => g.map(d => [d.id, g[0].id] as const)));
+    let k = 0; let prev = ''; for (const d of ordered) { const g = groupOf.get(d.id)!; if (g !== prev) k++; prev = g; stopNo.set(d.id, k); stopCount.set(k, (stopCount.get(k) || 0) + 1); if (!stopPin.has(k) || g === d.id) stopPin.set(k, d.id); } }
   const nStops = stopCount.size;
   const sigOf = (list: Delivery[]) => routeSig(list, s, zone, startC);
   const sig = sigOf(located);
-  const key = `route:${getSession()?.teamId}:${date}`;
+  const key = routeKey(date);
   const [cache, setCache] = useState<Cached | null>(null);
   const [busy, setBusy] = useState(false);
   const [mapOk, setMapOk] = useState<boolean | null>(null);
@@ -72,30 +81,33 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
 
   // a meio do dia, otimiza a partir da última entrega feita (não da base)
   // sem base definida, hoje: parte de onde ela está (GPS)
-  const startPoint = async (forceGps = false): Promise<{ lat: number; lng: number; label?: string } | null> => {
-    if (forceGps) { const g = await fixNow(9000); if (g && insideCity(g)) return { lat: g.lat, lng: g.lng, label: 'Onde você está' }; toast('Não consegui a localização. Ligue o GPS do celular e permita o acesso.', 'err'); }
-    if (startC.type === 'base' && s.base) return s.base;
-    if (startC.type === 'mapa') return { ...startC.point, label: 'Ponto escolhido' };
-    if (startC.type === 'entrega') { const d = pendingAll.find(x => x.id === startC.id); if (d) return { lat: d.lat!, lng: d.lng!, label: addrLine(d) }; }
-    if (startC.type === 'gps') { const here = await fixNow(9000); if (here && insideCity(here)) return { lat: here.lat, lng: here.lng, label: 'Onde está agora' }; toast('Não consegui o GPS: uso o automático.', 'info'); }
-    if (date !== today()) return s.base;
-    // hoje: parte de onde a pessoa está mesmo; sem GPS, da última entrega ou da base
-    if ((await geoPerm()) !== 'denied') { const g = await fixNow(8000); if (g && g.acc < 500 && insideCity(g)) return { lat: g.lat, lng: g.lng, label: 'Onde você está' }; }
-    const last = all.filter(d => d.status !== 'pendente' && d.doneAt && d.lat != null).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''))[0];
-    if (last) return { lat: last.lat!, lng: last.lng!, label: 'Última entrega' };
-    return s.base;
-  };
-  const optimize = async (here = false) => {
+  const startPoint = async (forceGps = false) => resolveRouteStart({
+    choice: startC, forceGps, today: date === today(), base: s.base, all, pending,
+    gps: async () => (await geoPerm()) === 'denied' ? null : fixNow(9000, 10000),
+    inside: insideCity, address: addrLine,
+  });
+  // rota começada: a ordem só muda com um pedido explícito da pessoa
+  useEffect(() => { if (navMode) setStarted(date, true); }, [navMode, date]);
+  const mayAuto = mayAutoOptimize({ nav: navMode, manual: isManual(date), active: routeActive(isStarted(date), all) });
+  const [ask, setAsk] = useState<null | 'iniciar' | 'refazer'>(null);
+  const optimize = async (here = false, auto = false) => {
     const pendingRaw = pending;
-    if (!pendingRaw.length) return;
+    if (!pendingRaw.length) return false;
+    const rev = sessionRev();
+    // vista outra vez antes de gravar: entretanto pode ter mudado a conta ou começado a rota
+    const allow = () => sessionRev() === rev && !driving() && (!auto || mayAutoOptimize({ nav: false, manual: isManual(date), active: isStarted(date) }));
     setBusy(true);
     try {
-      const sp = await startPoint(here);
-      const r = await runOptimize({ all, pending: pendingRaw, date, s, model, sp, sigOf, base: located, plans: data.plans });
-      const plan = r.plan; setCache(r.cached); setManual(date, false);
+      const chosen = await startPoint(here);
+      if (!allow()) return false;
+      const r = await runOptimize({ all, pending: pendingRaw, date, s, model, sp: chosen.point, sigOf, base: located, startSource: chosen.source, startFallback: chosen.fallback, plans: data.plans, allow });
+      if (!r) return false;
+      void recordDiagnostic(chosen.source,chosen.fallback); const plan = r.plan; setCache(r.cached); setManual(date, false); startChoicePending.current = false;
+      if (chosen.fallback) toast('GPS indisponível. Rota calculada com ' + chosen.label + ', não com a posição atual.', 'info');
       toast(plan.source === 'osrm' ? 'Rota otimizada pelas ruas ✨' : 'Rota otimizada (estimativa, sem internet)', plan.source === 'osrm' ? 'ok' : 'info');
+      return true;
     } catch (e) {
-      toast('Não consegui otimizar agora. Tente de novo.', 'err');
+      void recordDiagnostic('unknown',false,e instanceof RouteStartError&&(here||startC.type==='gps'||(startC.type==='auto'&&date===today()))?'gps_unavailable':'route_failed'); toast(e instanceof RouteStartError || e instanceof RouteChanged ? e.message : 'Não consegui otimizar agora. Tente de novo.', 'err'); if (e instanceof RouteStartError && e.needsChoice) setStartSheet(true); return false;
     } finally { setBusy(false); }
   };
 
@@ -103,29 +115,37 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const autoRan = useRef(false);
   useEffect(() => {
     let flag: string | null = null; try { flag = sessionStorage.getItem('b2-auto-opt'); } catch { /* */ }
-    if (autoRan.current || flag !== date || busy || pending.length < 2) return;
+    if (autoRan.current || flag !== date || busy || navMode || pending.length < 2) return;
     if (missing.length && navigator.onLine && pending.length < all.filter(d => d.status === 'pendente').length * 0.8) return; // ainda a localizar
     autoRan.current = true; try { sessionStorage.removeItem('b2-auto-opt'); } catch { /* */ }
-    void optimize();
+    if (!mayAuto) { toast('Entregas novas no fim da lista. A ordem que já tinha não mudou.', 'info'); return; }
+    void optimize(false, true);
   }, [date, pending.length, missing.length]);
 
-  const stale = cache && cache.sig !== sig;
+  const recentManualPin=!!cache&&manualPinNewerThanCache(pending,cache.at,cache.sig);
+  const legacy=!!cache&&!recentManualPin&&canResumeLegacy(cache.sig,located,s.base,zone,startC);
+  const stale = cache && cache.sig !== sig && !legacy;
+  // a ordem mudou depois do traçado (à mão ou noutro telemóvel): não desenhar a linha antiga
+  const orderChanged = !!cache && !stale && (legacy || !sameRouteOrder(cache.trips, ordered.map(d => d.id))); // rota antiga não guardava a longitude: mantém a ordem, mas a linha não vale
+  // Antes de recalcular, não desenhar partida da base como se fosse GPS escolhido.
+  const provisionalStart = startC.type === 'base' ? s.base : null;
   // entraram entregas novas ou um ponto foi corrigido: refaz a ordem sozinha (uma vez por mudança)
   const redone = useRef('');
   useEffect(() => {
-    if (!cache || !stale || busy || navMode || !online || pending.length < 2 || date < today() || redone.current === sig) return;
-    const t = setTimeout(() => { redone.current = sig; void optimize(); }, 2500);
+    if (!cache || legacyRouteCache(cache.sig) || typeof cache.sig!=='string' || !mayAuto || recentManualPin || startChoicePending.current || !stale || busy || !online || pending.length < 2 || date < today() || redone.current === sig) return;
+    const t = setTimeout(() => { redone.current = sig; void optimize(false, true); }, 2500);
     return () => clearTimeout(t);
-  }, [cache, sig, busy, navMode, online, date]);
+  }, [cache, sig, busy, mayAuto, online, date]);
   const totals = useMemo(() => {
     if (cache && !stale) return { km: cache.trips.reduce((a, t) => a + t.km, 0), min: cache.trips.reduce((a, t) => a + t.min, 0), trips: cache.trips.length };
     // estimativa rápida em linha reta
-    let km = 0; let prev: LatLng | null = s.base;
+    let km = 0; let prev: LatLng | null = provisionalStart;
     for (const d of ordered) { const p = { lat: d.lat!, lng: d.lng! }; if (prev) km += haversine(prev, p) * s.detour; prev = p; }
     if (s.endAtBase && s.base && prev) km += haversine(prev, s.base) * s.detour;
     return { km, min: (km / s.speedKmh) * 60 + ordered.length * s.stopMin, trips: Math.max(1, Math.ceil(ordered.reduce((a, d) => a + (d.packages || 1), 0) / s.tripCapacity)) };
-  }, [cache, stale, ordered, s]);
+  }, [cache, stale, ordered, s, provisionalStart]);
   const fuel = totals.km * fuelPerKm(data);
+  const refazerGps = (startC.type === 'auto' || startC.type === 'gps') && date === today() && !!cache && !stale;
   const isToday = date === today();
   const live = useMemo(() => liveEtas(ordered, model), [ordered, model]);
   const slots = useMemo(() => stopSlots(dayStops, ordered), [dayStops, ordered]);
@@ -144,18 +164,17 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const pins: Pin[] = useMemo(() => {
     const out: Pin[] = [];
     if (s.base) out.push({ id: 'base', lat: s.base.lat, lng: s.base.lng, label: 'B', cls: 'base', title: 'Base: ' + s.base.label });
-    if (cache && !stale && cache.start && !navMode && startC.type !== 'entrega') out.push({ id: 'base', lat: cache.start.lat, lng: cache.start.lng, label: '▶', cls: 'start', title: 'Início: ' + (cache.start.label || '') });
+    if (cache && !stale && cache.start && !navMode && startC.type !== 'entrega') out.push({ id: 'start', lat: cache.start.lat, lng: cache.start.lng, label: '▶', cls: 'start', title: 'Início: ' + (cache.start.label || '') });
     for (const d of outZone) out.push({ id: d.id, lat: d.lat!, lng: d.lng!, label: '·', cls: 'out', title: 'Fora da zona de hoje · ' + addrLine(d) });
-    const shown = new Set<number>();
     located.forEach(d => {
       const i = ordered.findIndex(x => x.id === d.id);
       if (d.status === 'pendente') {
         if (i < 0) return; // fora da zona: já desenhado a cinzento
         const no = stopNo.get(d.id) || i + 1;
-        if (shown.has(no)) return; shown.add(no); // um pino por parada
+        if (stopPin.get(no) !== d.id) return; // um pino por parada
         const cnt = stopCount.get(no) || 1;
         const pos = no === 1 ? 'first' : no === nStops ? 'last' : '';
-        out.push({ id: d.id, lat: d.lat!, lng: d.lng!, label: String(no) + (cnt > 1 ? '·' + cnt : ''), cls: navMode && i === 0 ? 'next' : pos, title: `Parada ${no}${cnt > 1 ? ` (${cnt} pacotes)` : ''}${no === 1 ? ' · começa aqui' : no === nStops ? ' · termina aqui' : ''} · ${addrLine(d)}` });
+        out.push({ id: d.id, lat: d.lat!, lng: d.lng!, label: String(no) + (cnt > 1 ? '·' + cnt : ''), cls: navMode && no === 1 ? 'next' : pos, title: `Parada ${no}${cnt > 1 ? ` (${cnt} pacotes)` : ''}${no === 1 ? ' · começa aqui' : no === nStops ? ' · termina aqui' : ''} · ${addrLine(d)}` });
       } else out.push({ id: d.id, lat: d.lat!, lng: d.lng!, label: d.status === 'entregue' ? '✓' : '!', cls: d.status === 'entregue' ? 'done' : 'fail', title: addrLine(d) });
     });
     // o primeiro e o último ficam por cima dos outros
@@ -166,12 +185,12 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const lines = useMemo(() => {
     const zl = zone.mode === 'circulo' ? [{ coords: circleCoords(zone.center, zone.km), color: '#16a34a', dashed: true }] : [];
     return [...zl, ...routeLines()];
-  }, [cache, stale, ordered, s.base, zone]);
+  }, [cache, stale, orderChanged, ordered, provisionalStart, zone]);
   function routeLines() {
-    if (cache && !stale) return cache.trips.map((t, i) => ({ coords: t.coords, color: TRIP_COLORS[i % TRIP_COLORS.length], dashed: cache.source !== 'osrm' }));
+    if (cache && !stale && !orderChanged) return cache.trips.map((t, i) => ({ coords: t.coords, color: TRIP_COLORS[i % TRIP_COLORS.length], dashed: cache.source !== 'osrm' }));
     if (!ordered.length) return [];
     const pts: [number, number][] = [];
-    if (s.base) pts.push([s.base.lng, s.base.lat]);
+    if (provisionalStart) pts.push([provisionalStart.lng, provisionalStart.lat]);
     ordered.forEach(d => pts.push([d.lng!, d.lat!]));
     return [{ coords: pts, color: '#9b8ac9', dashed: true }];
   }
@@ -206,7 +225,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
               </div>
             )}
             <div className="map-holder">
-            <MapView className="tall" pins={pins} lines={lines} fitKey={date + ':' + pins.length + ':' + (cache?.at || '') + (mapMode || '')} onPin={id => !mapMode && id !== 'base' && go('entregas/ver/' + id)}
+            <MapView className="tall" pins={pins} lines={lines} fitKey={date + ':' + pins.length + ':' + (cache?.at || '') + (mapMode || '')} onPin={id => !mapMode && id !== 'base' && id !== 'start' && go('entregas/ver/' + id)}
               pickMode={!!mapMode} onPick={mapMode ? (p => {
                 if (mapMode === 'zona') setZone({ mode: 'circulo', center: p, km: zone.mode === 'circulo' ? zone.km : 1.5 });
                 else { setStartC({ type: 'mapa', point: p }); setMapMode(null); toast('Ponto de partida marcado', 'ok'); }
@@ -221,16 +240,22 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
               </button>
               <button className="route-opt" onClick={() => setStartSheet(true)}>
                 <span className="badge-ic"><Icon name="play" size={18} /></span>
-                <span className="grow"><span className="eyebrow">Começar em</span><b>{startC.type === 'auto' && isToday ? 'Onde estou (automático)' : startLabel(startC, pendingAll)}</b></span>
+                <span className="grow"><span className="eyebrow">Começar em</span><b>{startC.type === 'auto' && isToday ? 'Automático (GPS atual)' : startLabel(startC, pendingAll)}</b></span>
                 <Icon name="right" size={16} />
               </button>
             </div>
+            {(!cache || stale) && pending.length > 0 && <p className="small muted" role="status">Origem escolhida: {startC.type === 'gps' ? 'GPS atual' : startC.type === 'auto' && isToday ? 'Automático (GPS atual)' : startLabel(startC, pendingAll)} — toque em <b>Otimizar rota</b> para calcular. {!provisionalStart && 'Estimativa parcial, sem o trecho de saída.'} {cache && 'A ordem guardada não mudou.'}</p>}
+            {recentManualPin && stale && <p className="small muted" role="status">Pino alterado. Confira e otimize a rota quando estiver pronta.</p>}
+            {legacy && <p className="small muted" role="status">Rota anterior preservada. Confira os pontos; a linha não aparece e os tempos são aproximados. Refaça a rota para atualizar.</p>}
+            {orderChanged && !legacy && <p className="small muted" role="status">A ordem mudou depois do cálculo. Vale a ordem da lista; a linha, os km e os tempos são aproximados.</p>}
+            {cache && !stale && <p className="small muted" role="status">Origem calculada: {cache.startSource === 'gps' ? 'GPS da montagem' : cache.startSource === 'base' ? 'Base: ' + (cache.start?.label || 'cadastrada') : cache.start?.label || (s.base && cache.startSource !== 'free' ? 'Base (rota guardada)' : 'Início livre / não informado')}{cache.startFallback ? ' · GPS indisponível' : ''}. Para mudar, escolha o início e recalcule.</p>}
+            <p className="small muted" style={{ margin: 0 }}>B = base cadastrada · números = paradas · ▶ = origem da montagem (quando calculada), não localização ao vivo. Sua posição atual aparece na navegação com GPS disponível.</p>
             {cache && !stale && ordered.length > 0 && (
               <div className="row wrap small" style={{ gap: 10 }}>
                 <span className="muted" style={{ width: '100%' }}>Os números são a <b>ordem das paradas</b>. “5·3” = parada 5 com 3 pacotes na mesma morada.</span>
                 <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#16a34a' }} /> começa: {addrLine(ordered[0])}</span>
                 <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#e11d48' }} /> termina: {addrLine(ordered[ordered.length - 1])}</span>
-                {s.base && <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#1f0b4d', border: '2px solid var(--lime)' }} /> B = base</span>}
+                {s.base && <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#1f0b4d', border: '2px solid var(--lime)' }} /> B = base cadastrada (não necessariamente início)</span>}
               </div>
             )}
             <div className="row between wrap" style={{ gap: 8 }}>
@@ -246,7 +271,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
               <>
                 <div className="card">
                   <div className="row between" style={{ marginBottom: 10 }}>
-                    <div className="row"><Icon name="pin" size={18} style={{ color: 'var(--brand)' }} /><h3>{cache && !stale ? 'Rota otimizada' : 'Rota por otimizar'}</h3>{cache && !stale && <span className="chip lime">{cache.source === 'osrm' ? 'pelas ruas' : 'estimada'}</span>}</div>
+                    <div className="row"><Icon name="pin" size={18} style={{ color: 'var(--brand)' }} /><h3>{!cache || stale ? 'Rota por otimizar' : legacy ? 'Rota guardada' : orderChanged ? 'Ordem alterada' : 'Rota otimizada'}</h3>{cache && !stale && !legacy && !orderChanged && <span className="chip lime">{cache.source === 'osrm' ? 'pelas ruas' : 'estimada'}</span>}</div>
                   </div>
                   <div className="grid g4 collapse">
                     <div className="stat"><b>{unitsOf(pending)}</b><span>{unitsOf(pending) !== pending.length ? 'Pacotes' : 'Entregas'}{cache && !stale && nStops !== unitsOf(pending) ? ` · ${nStops} paradas` : ''}</span></div>
@@ -267,8 +292,8 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                   {stale && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>As entregas mudaram: otimize de novo.</p>}
                   {!s.base && <p className="small" style={{ color: 'var(--warn)', marginTop: 6 }}>Sem base definida: hoje a rota parte de onde estiver (GPS). <a href="#perfil/rota">Definir base</a></p>}
                   <div className="row" style={{ marginTop: 12 }}>
-                    <button className="btn soft grow" disabled={busy || !pending.length} onClick={() => optimize(isToday && !!cache)}><Icon name={isToday && cache && !stale ? 'locate' : 'sparkle'} size={18} /> {busy ? 'Calculando…' : cache && !stale ? (isToday ? 'Refazer daqui' : 'Otimizar de novo') : 'Otimizar rota'}</button>
-                    <button className="btn lime grow" disabled={!pending.length} onClick={async () => { if (!cache || stale) await optimize(); go('rotas/nav'); }}>Iniciar rota <Icon name="play" size={16} /></button>
+                    <button className="btn soft grow" disabled={busy || !pending.length} onClick={() => { if (isManual(date) && hasOrder(ordered)) setAsk('refazer'); else void optimize(refazerGps); }}><Icon name={refazerGps ? 'locate' : 'sparkle'} size={18} /> {busy ? 'Calculando…' : cache && !stale ? (refazerGps ? 'Refazer daqui' : 'Otimizar de novo') : 'Otimizar rota'}</button>
+                    <button className="btn lime grow" disabled={busy || !pending.length} onClick={async () => { const a = startAction({ cached: !!cache, stale: !!stale, ordered: hasOrder(ordered) }); if (a === 'perguntar') return setAsk('iniciar'); if (a === 'calcular' && !await optimize()) return; go('rotas/nav'); }}>Iniciar rota <Icon name="play" size={16} /></button>
                   </div>
                   <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
                     <button className="btn ghost sm grow" disabled={!ordered.length} onClick={() => setStopSheet({ edit: null })}><Icon name="plus" size={16} /> Paragem</button>
@@ -327,11 +352,18 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
         </div>
       </div>
       <ZoneSheet open={zoneSheet} onClose={() => setZoneSheet(false)} zone={zone} setZone={setZone} pending={pendingAll} onDrawCircle={() => { if (zone.mode !== 'circulo') setZone({ mode: 'circulo', center: pendingAll[0] ? { lat: pendingAll[0].lat!, lng: pendingAll[0].lng! } : TRES_LAGOAS_PT, km: 1.5 }); setMapMode('zona'); }} />
-      <StartSheet open={startSheet} onClose={() => setStartSheet(false)} choice={startC} setChoice={setStartC} pending={pendingAll} hasBase={!!s.base} onPickMap={() => setMapMode('inicio')} settings={s} />
+      <StartSheet open={startSheet} onClose={() => setStartSheet(false)} choice={startC} setChoice={setStartC} pending={pendingAll} hasBase={!!s.base} hasLast={!!lastRouteStop(all, insideCity)} onPickMap={() => setMapMode('inicio')} settings={s} />
       <StopSheet open={!!stopSheet} onClose={() => setStopSheet(null)} date={date} ordered={ordered} editing={stopSheet?.edit} />
+      <Sheet open={!!ask} onClose={() => setAsk(null)} title={ask === 'refazer' ? 'Refazer a ordem?' : 'Já existe uma ordem para esta rota'}>
+        <div className="col">
+          <p className="small muted" style={{ margin: 0 }}>{isManual(date) ? 'Você mudou a ordem à mão. Refazer substitui essa ordem.' : 'As entregas mudaram depois do cálculo. Refazer pode mudar a ordem toda.'}{ordered.some(d => d.seq == null) ? ' As entregas novas estão no fim da lista.' : ''}</p>
+          <button className="btn lime lg block" onClick={() => { const start = ask === 'iniciar'; setAsk(null); if (start) go('rotas/nav'); }}>Continuar com esta ordem</button>
+          <button className="btn soft block" disabled={busy} onClick={async () => { const start = ask === 'iniciar'; setAsk(null); if (await optimize(refazerGps) && start) go('rotas/nav'); }}>Refazer a ordem</button>
+        </div>
+      </Sheet>
       <RowActions d={rowAct} onClose={() => setRowAct(null)} />
       <ReportSheet open={reportOpen} onClose={() => setReportOpen(false)} snap={() => ({ n: ordered.length, appKm: cache?.trips.reduce((a, t) => a + t.km, 0) || 0, appMin: cache?.driveMin || 0, extKm: cache?.google?.km, extMin: cache?.google?.min, via: cache?.google?.via, start: cache?.start ? { lat: +cache.start.lat.toFixed(5), lng: +cache.start.lng.toFixed(5) } : null, base: !!s.base, stops: snapshotStops(ordered) })} />
-      <ClearRouteSheet open={clear} onClose={() => setClear(false)} date={date} deliveries={all} stops={dayStops} cacheKey={key} onCleared={() => setCache(null)} />
+      <ClearRouteSheet open={clear} onClose={() => setClear(false)} date={date} deliveries={all} stops={dayStops} cacheKey={key} onCleared={() => { setCache(null); setStarted(date, false); }} />
       <ShareRouteSheet stops={slots} open={share} onClose={() => setShare(false)} date={date} ordered={ordered} cache={cache} etaOf={etaOf} startMs={startMs} totalMin={remainingMin} base={s.base} />
     </>
   );
@@ -374,9 +406,7 @@ function LearnCard({ runs, model, settings }: { runs: ReturnType<typeof routeRun
 
 async function swap(list: Delivery[], a: number, b: number) {
   setManual(list[a].date, true);
-  const A = list[a], B = list[b];
-  await patch<Delivery>(A.id, { seq: B.seq ?? b, trip: B.trip });
-  await patch<Delivery>(B.id, { seq: A.seq ?? a, trip: A.trip });
+  for (const { id, ...p } of swapPatches(list, a, b)) await patch<Delivery>(id, p);
 }
 
 function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Data; ordered: Delivery[]; pins: Pin[]; lines: any[]; date: string; model: ReturnType<typeof routeModel>; slots: ReturnType<typeof stopSlots> }) {
@@ -397,18 +427,27 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
   const spoken = useRef<Set<string>>(new Set());
   const lastReroute = useRef(0);
   const next = ordered[0];
+  const navEpoch = useRef(0), targetRef = useRef<string | null>(null);
+  const gpsRevision = useRef(0), lastFixAt = useRef(0);
+  targetRef.current = next?.id || null;
+  useEffect(() => () => { navEpoch.current++; speechSynthesis?.cancel?.(); }, []);
   const all = data.deliveries.filter(d => d.date === date);
   const done = all.filter(d => d.status !== 'pendente').length;
 
   useEffect(() => {
     if (!navigator.geolocation) return;
+    let expire: ReturnType<typeof setTimeout>;
     const id = navigator.geolocation.watchPosition(p => {
-      setMe({ lat: p.coords.latitude, lng: p.coords.longitude });
+      const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+      if (!Number.isFinite(p.timestamp) || Date.now() - p.timestamp > 10000 || p.timestamp - Date.now() > 1000 || !usableGps(pos, insideCity, 500)) { gpsRevision.current++; lastFixAt.current = 0; setMe(null); return; }
+      lastFixAt.current = p.timestamp;
+      clearTimeout(expire); expire = setTimeout(() => { gpsRevision.current++; lastFixAt.current = 0; setMe(null); }, 12000);
+      setMe({ lat: pos.lat, lng: pos.lng });
       if (p.coords.heading != null && !Number.isNaN(p.coords.heading) && (p.coords.speed || 0) > 1) setHeading(p.coords.heading);
-    }, () => {}, { enableHighAccuracy: true, maximumAge: 3000 });
+    }, () => { clearTimeout(expire); gpsRevision.current++; lastFixAt.current = 0; setMe(null); }, { enableHighAccuracy: true, maximumAge: 3000 });
     let lock: any = null;
     (navigator as any).wakeLock?.request('screen').then((l: any) => { lock = l; }).catch(() => {});
-    return () => { navigator.geolocation.clearWatch(id); lock?.release?.(); speechSynthesis?.cancel?.(); };
+    return () => { clearTimeout(expire); navigator.geolocation.clearWatch(id); lock?.release?.(); speechSynthesis?.cancel?.(); };
   }, []);
 
   // chegou à porta: guarda a hora (separa o tempo de carro do tempo na porta, para aprender)
@@ -432,11 +471,19 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
   };
 
   const startInApp = async (simulate = false) => {
-    if (!next || next.lat == null) return;
-    const o = simulate ? (data.settings.base || origin()) : origin();
-    if (!o) { toast('Ative a localização do telemóvel para navegar.', 'err'); return; }
+    if (!next || next.lat == null) { stopInApp(); return; }
+    const job = ++navEpoch.current, target = next.id;
+    setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.();
     setBusy(true);
+    const fix = simulate ? null : await fixNow(9000, 10000);
+    if (!simulate && !usableGps(fix, insideCity)) { if (job === navEpoch.current) { stopInApp(); toast('GPS atual indisponível ou impreciso. Ative a localização para navegar. A ordem da rota não mudou.', 'err'); } return; }
+    const o = simulate ? (data.settings.base || origin()) : {lat:fix!.lat,lng:fix!.lng};
+    if (!o) { setBusy(false); toast('Sem origem para simular.', 'info'); return; }
+    if (!simulate) setMe(o);
+    const revision = gpsRevision.current; lastFixAt.current = Date.now();
     const r = await navRoute(o, { lat: next.lat, lng: next.lng! });
+    if (job !== navEpoch.current || targetRef.current !== target) { if (job === navEpoch.current) setBusy(false); return; }
+    if (!simulate && (revision !== gpsRevision.current || Date.now() - lastFixAt.current > 12000)) { stopInApp(); toast('GPS perdeu o sinal. Tente navegar de novo quando voltar.', 'info'); return; }
     setBusy(false);
     spoken.current = new Set(); setNav(r); setInApp(true); setSim(simulate); setSimAlong(0);
     const last = ordered[ordered.length - 1];
@@ -444,7 +491,8 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
     summarized.current = true;
     speak(intro + r.steps[0]?.text + (r.steps[1] ? `. Depois, ${r.steps[1].text.toLowerCase()}` : ''));
   };
-  const stopInApp = () => { setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.(); };
+  const stopInApp = () => { navEpoch.current++; setBusy(false); setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.(); };
+  useEffect(() => { if (inApp && !sim && !me) stopInApp(); }, [inApp, sim, me]);
 
   // simulação: anda pela rota a ~45 km/h (acelerado ×4)
   useEffect(() => {
@@ -477,7 +525,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
 
   // voz, chegada e recalcular rota
   useEffect(() => {
-    if (!inApp || !nav || !step) return;
+    if (!inApp || !nav || !step || (!sim && !me)) return;
     const key = stepIdx + ':' + step.text;
     if (toStep < 220 && toStep > 60 && !spoken.current.has(key + 'far')) { spoken.current.add(key + 'far'); speak(`Em ${fmtDist(toStep)}, ${step.text.toLowerCase()}`); }
     if (toStep <= 45 && !spoken.current.has(key + 'near')) { spoken.current.add(key + 'near'); speak(step.text); }
@@ -503,7 +551,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
         <Bar pct={all.length ? done / all.length : 0} />
         <div className="two-col">
           <MapView className={inApp ? 'navfull' : 'navmap'} pins={pins} lines={navLines} follow={inApp ? null : me} car={car} followCar={inApp}
-            fitKey={'nav:' + (next?.id || 'fim') + ':' + inApp} onPin={id => id !== 'base' && go('entregas/ver/' + id)}>
+            fitKey={'nav:' + (next?.id || 'fim') + ':' + inApp} onPin={id => id !== 'base' && id !== 'start' && go('entregas/ver/' + id)}>
             {inApp && step && (
               <div className="navbar" role="status" aria-live="polite">
                 <span className="arrow"><Icon name={arrowFor(step)} size={28} stroke={2.6} /></span>
@@ -521,6 +569,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
             )}
           </MapView>
           <div className="col">
+            <p className="small muted" role="status" style={{ margin: 0 }}>B = base · números = paradas · {sim ? 'veículo simulado (não é GPS real)' : me ? (inApp && car ? 'veículo = sua posição atual (GPS)' : 'ponto azul = sua posição atual (GPS)') : 'GPS atual indisponível — sem marcador de posição atual'}</p>
             {nextStop && (
               <div className="card col" style={{ borderColor: 'var(--lime-600)', background: 'var(--lime-50)' }}>
                 <div className="row"><span style={{ fontSize: 30 }}>{STOP_TYPES[nextStop.type].emoji}</span>
@@ -604,7 +653,7 @@ function ReportSheet({ open, onClose, snap }: { open: boolean; onClose: () => vo
     setBusy(true);
     const ok = await manualReport(snap(), probs, txt);
     setBusy(false); onClose();
-    toast(ok ? 'Obrigado! O problema foi enviado para melhorarmos as rotas.' : 'Sem internet: guardei e envio sozinho quando voltar a ligação.', ok ? 'ok' : 'info');
+    toast(ok ? 'Obrigado! O problema foi enviado para melhorarmos as rotas.' : 'Ainda não foi enviado. Ficou guardado neste aparelho e tento de novo quando a internet voltar ou ao abrir o app.', ok ? 'ok' : 'info');
   };
   return (
     <Sheet open={open} onClose={onClose} title="Reportar problema na rota">
@@ -639,3 +688,22 @@ function ScrollHint() {
     </button>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

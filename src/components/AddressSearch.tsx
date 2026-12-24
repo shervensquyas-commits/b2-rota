@@ -13,9 +13,9 @@ export function AddressSearch({ onPick, placeholder = 'Rua, número ou CEP', aut
 
   useEffect(() => {
     const text = q.trim();
-    if (text.length < 3) { setHits([]); setMsg(''); return; }
-    if (!online) { setMsg('Sem internet: preencha os campos à mão e toque no mapa para marcar o ponto.'); return; }
-    const my = ++seq.current;
+    const my = ++seq.current; // invalidate requests even when query is cleared or connectivity changes
+    if (text.length < 3) { setHits([]); setMsg(''); setBusy(false); return; }
+    if (!online) { setHits([]);setBusy(false);setMsg('Sem internet: preencha os campos à mão e toque no mapa para marcar o ponto.'); return; }
     const t = setTimeout(async () => {
       setBusy(true); setMsg('');
       try {
@@ -25,7 +25,8 @@ export function AddressSearch({ onPick, placeholder = 'Rua, número ou CEP', aut
           if (my !== seq.current) return;
           if (c) {
             const pos = await geocodeParts({ street: c.street, number: '', district: c.district, city: c.city, cep: digits });
-            setHits([{ label: c.street || c.city, sub: [c.district, c.city, c.uf].filter(Boolean).join(' · '), street: c.street, number: '', district: c.district, city: c.city, cep: digits, lat: pos?.lat ?? NaN, lng: pos?.lng ?? NaN }]);
+            if(my!==seq.current)return;
+            setHits([{ label: c.street || c.city, sub: [c.district, c.city, c.uf].filter(Boolean).join(' · '), street: c.street, number: '', district: c.district, city: c.city, cep: digits, precision: 'cep', lat: pos?.lat ?? NaN, lng: pos?.lng ?? NaN }]);
           } else { setHits([]); setMsg('CEP não encontrado.'); }
         } else {
           const r = await searchAddress(text);
@@ -55,7 +56,7 @@ export function AddressSearch({ onPick, placeholder = 'Rua, número ou CEP', aut
                 <span className="badge-ic"><Icon name="pin" size={18} /></span>
                 <span className="col grow" style={{ gap: 0 }}>
                   <span className="t">{h.label}</span>
-                  <span className="s">{h.sub || h.city}</span>
+                  <span className="s">{h.sub || h.city} · {h.precision==='num'?'número encontrado':'ponto aproximado; confirme'}</span>
                 </span>
               </button>
             ))}

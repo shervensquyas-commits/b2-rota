@@ -18,7 +18,7 @@ export async function autoFuel(s: Settings, v: Vehicle | null, force = false) {
     if (!price) return j;
     const ref = `ANP ${j.level === 'municipio' ? j.city : j.city}, ${j.from ? shortDate(j.from) : ''}–${j.to ? shortDate(j.to) : ''}`;
     if (Math.abs(price - s.fuelPrice) >= 0.01 || s.fuelRef !== ref) {
-      await saveSettings(s, { fuelPrice: price, fuelRef: ref, fuelRegion: j.city });
+      await saveSettings(s, { fuelPrice: price, fuelRef: ref, fuelRegion: j.city }, !force);
       if (Math.abs(price - s.fuelPrice) >= 0.01) toast(`Preço do ${kind === 'etanol' ? 'etanol' : kind.startsWith('diesel') ? 'diesel' : 'gasolina'} atualizado: ${brl(price)}/L (${ref})`, 'info');
     }
     return j;

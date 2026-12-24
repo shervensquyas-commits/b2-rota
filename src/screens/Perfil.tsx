@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {diagnosticEnabled,diagnosticCanReview,diagnosticEligibility,subscribeDiagnostic,diagnosticState} from '../lib/diagnostic'; import {DiagnosticScreen,DiagnosticReviewer} from './Diagnostic';
 import { Icon } from '../components/Icon';
 import { Confirm, Field, NumInput, Seg, Sheet, Toggle, TopBar, avatarFor, compressImage } from '../components/ui';
 import { AddressSearch } from '../components/AddressSearch';
 import { MapView } from '../components/MapView';
 import { type Data, type useRoute as UR, applyTheme, getTheme, go, saveSettings, toast, type Theme } from '../lib/store';
 import { appPackage } from '../lib/appLink';
-import { db, getSession, patch, remove, save, wipeLocal, type AnyRec, type Profile, type Settings, type Supplier, type Vehicle } from '../lib/db';
+import { db, fixedId, getSession, mine, patch, remove, save, wipeLocal, type AnyRec, type Profile, type Settings, type Supplier, type Vehicle } from '../lib/db';
 import { CARS, FUEL_REGIONS, kmPerLFor } from '../lib/cars';
 import { brl, num, shortDate, today } from '../lib/format';
 import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
@@ -25,6 +26,8 @@ import { isMobile, useInstall } from '../components/InstallBanner';
 
 export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const sub = route.sub;
+  if (diagnosticEnabled && sub === 'diagnostic') return <Wrap title="Diagnóstico"><DiagnosticScreen /></Wrap>;
+  if (diagnosticEnabled && sub === 'diagnostic-review') return <Wrap title="Revisão de diagnóstico"><DiagnosticReviewer /></Wrap>;
   if (sub === 'carro') return <Wrap title="Carro e combustível"><CarroCfg data={data} /></Wrap>;
   if (sub === 'ganhos') return <Wrap title="Ganhos"><GanhosCfg data={data} /></Wrap>;
   if (sub === 'fornecedores') return <Wrap title="Fornecedores"><Fornecedores data={data} /></Wrap>;
@@ -52,9 +55,12 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const [sounds, setSounds] = useState(() => { try { return localStorage.getItem('b2-sons') !== '0'; } catch { return true; } });
   useEffect(() => { teamMembers().then(setMembers); }, []);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [diagReviewer,setDiagReviewer]=useState(false);const [diagEligible,setDiagEligible]=useState(false);const diagSession=useSyncExternalStore(subscribeDiagnostic,diagnosticState);useEffect(()=>{if(diagSession.session||diagSession.pendingRevoke)setDiagEligible(false)},[diagSession.session?.id,diagSession.pendingRevoke]);useEffect(()=>{let on=true;setDiagReviewer(false);setDiagEligible(false);if(diagnosticEnabled&&s.mode==='cloud'){void diagnosticCanReview().then(v=>{if(on)setDiagReviewer(v)});void diagnosticEligibility().then(v=>{if(on)setDiagEligible(!!v)})}return()=>{on=false}},[s.userId,s.mode]);
   useEffect(() => { if (s.mode === 'cloud' && supabase) void supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => {}); }, [s.mode]);
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
   const items: [string, string, string, string][] = [
+    ...(diagnosticEnabled && s.mode==='cloud' && (diagEligible||!!diagSession.session||!!diagSession.pendingRevoke) ? [['perfil/diagnostic','route','Compartilhar diagnóstico','Opcional; somente categorias e contagens'] as [string,string,string,string]] : []),
+    ...(diagnosticEnabled && diagReviewer ? [['perfil/diagnostic-review','bars','Revisão de diagnóstico','Consulta com consentimento'] as [string,string,string,string]] : []),
     ['perfil/ajuda', 'chat', 'Problemas e sugestões', 'Reportar um erro, sugerir melhorias ou tirar dúvidas'],
     ['perfil/carro', 'car', 'Carro e combustível', `${data.vehicle?.model || '—'} · ${brl(data.settings.fuelPrice)}/L`],
     ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por pacote${(data.settings.payHolidayX ?? 1) !== 1 ? ` · feriado ${data.settings.payHolidayX}×` : ''} · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
@@ -80,7 +86,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
                 if (!f) return;
                 const b = await compressImage(f, 320, 0.8);
                 const url = await new Promise<string>(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(b); });
-                await save<Profile>({ id: `profile:${s.teamId}:${s.name.toLowerCase()}`, kind: 'profile', name: s.name, photo: url } as any);
+                await save<Profile>({ id: await fixedId('profile', s.name.toLowerCase()), kind: 'profile', name: s.name, photo: url } as any);
                 toast('Foto atualizada 📸');
               }} />
             </label>
@@ -145,7 +151,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
             {perm === 'granted' ? <span className="chip good">Ativas</span> : perm === 'unsupported' ? <span className="chip gray">Indisponível</span> : <button className="btn soft sm" onClick={async () => setPerm(await askNotif() as any)}>Ativar</button>}
           </div>
           <div className="row between"><span><b>Sons e voz</b><br /><span className="small muted">Som do mascote e resumo do dia falado</span></span><Toggle checked={sounds} onChange={v => { setSounds(v); try { localStorage.setItem('b2-sons', v ? '1' : '0'); localStorage.setItem('b2-voz', v ? '1' : '0'); } catch { /* */ } }} /></div>
-          {data.profiles.some(p => p.name.toLowerCase() === s.name.toLowerCase() && p.photo) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await save<Profile>({ id: `profile:${s.teamId}:${s.name.toLowerCase()}`, kind: 'profile', name: s.name, photo: '' } as any); toast('Voltou à foto padrão', 'info'); }}>Voltar à foto padrão</button>}
+          {data.profiles.some(p => p.name.toLowerCase() === s.name.toLowerCase() && p.photo) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await save<Profile>({ id: await fixedId('profile', s.name.toLowerCase()), kind: 'profile', name: s.name, photo: '' } as any); toast('Voltou à foto padrão', 'info'); }}>Voltar à foto padrão</button>}
 
         </div>
 
@@ -190,7 +196,7 @@ function CarroCfg({ data }: { data: Data }) {
   const [auto, setAuto] = useState(s.fuelAuto !== false);
   const ok = async () => {
     if (!f.kmPerL || !price) return toast('Preencha consumo e preço.', 'err');
-    await save<Vehicle>({ ...(v || {}), id: v?.id || 'vehicle:' + getSession()?.teamId, kind: 'vehicle', ...f, kmPerL: f.kmPerL, plate: f.plate.toUpperCase() } as any);
+    await save<Vehicle>({ ...(v || {}), id: v?.id || await fixedId('vehicle'), kind: 'vehicle', ...f, kmPerL: f.kmPerL, plate: f.plate.toUpperCase() } as any);
     await saveSettings(s, { fuelPrice: price, fuelRegion: region, maintPerKm: maint ?? 0.25, fuelAuto: auto });
     toast('Guardado'); go('perfil');
   };
@@ -385,7 +391,7 @@ function MapaCfg() {
 function Dados({ data }: { data: Data }) {
   const [wipe, setWipe] = useState(false);
   const exportAll = async () => {
-    const recs = (await db.recs.toArray()).filter(r => !r.deleted);
+    const recs = (await db.recs.toArray()).filter(r => !r.deleted && mine(r));
     downloadText(`b2rota-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'b2-rota', version: 1, at: new Date().toISOString(), recs }, null, 1), 'application/json');
   };
   const importAll = async (f?: File) => {
@@ -393,16 +399,16 @@ function Dados({ data }: { data: Data }) {
     try {
       const j = JSON.parse(await f.text());
       const recs: AnyRec[] = j.recs || [];
-      const tid = getSession()?.teamId || 'local';
-      let n = 0;
+      let n = 0, other = 0;
       for (const r of recs) {
         if (!r.kind) continue;
-        const id = r.kind === 'settings' ? 'settings:' + tid : r.kind === 'vehicle' && String(r.id).startsWith('vehicle:') ? 'vehicle:' + tid : r.id;
+        const id = r.kind === 'settings' ? await fixedId('settings') : r.kind === 'vehicle' && String(r.id).startsWith('vehicle:') ? await fixedId('vehicle') : r.id;
         const existing = await db.recs.get(id);
+        if (existing && !mine(existing)) { other++; continue; } // guardado aqui para outra conta ou para o modo sem conta
         if (existing && existing.updated_at >= r.updated_at) continue;
-        await save({ ...(r as any), id }); n++;
+        await save({ ...(r as any), id, team_id: undefined }); n++; // importar é escolha da pessoa: entra na conta aberta
       }
-      toast(`${n} registos importados`);
+      toast(`${n} registos importados` + (other ? ` · ${other} ignorados (são de outra conta neste aparelho)` : ''));
     } catch { toast('Ficheiro inválido', 'err'); }
   };
   return (
@@ -414,7 +420,7 @@ function Dados({ data }: { data: Data }) {
         <p className="hint">Com conta na nuvem os dados já ficam guardados e partilhados. A cópia serve para passar do modo “só neste aparelho” para a conta.</p>
       </div>
       <button className="btn danger" onClick={() => setWipe(true)}><Icon name="trash" size={18} /> Limpar dados deste aparelho</button>
-      <Confirm open={wipe} onClose={() => setWipe(false)} title="Limpar este aparelho?" text={getSession()?.mode === 'cloud' ? 'Apaga a cópia local. Os dados na nuvem ficam e voltam ao entrar de novo.' : 'ATENÇÃO: sem conta na nuvem, isto apaga tudo para sempre. Exporte uma cópia antes.'} ok="Limpar" danger onOk={async () => { await wipeLocal(); await signOut(); location.reload(); }} />
+      <Confirm open={wipe} onClose={() => setWipe(false)} title="Limpar este aparelho?" text={getSession()?.mode === 'cloud' ? 'Apaga a cópia local desta conta. Os dados na nuvem ficam e voltam ao entrar de novo. O que ainda falta enviar continua guardado aqui.' : 'ATENÇÃO: sem conta na nuvem, isto apaga para sempre tudo o que é deste perfil. Exporte uma cópia antes.'} ok="Limpar" danger onOk={async () => { await wipeLocal(); await signOut(); location.reload(); }} />
     </div>
   );
 }

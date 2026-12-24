@@ -20,8 +20,8 @@ async function geoapify(key: string, body: any) {
     const res = (j.results || []).filter((x: any) => inside(x.lat, x.lon));
     if (!res.length) return json({ hit: null, status: 'ZERO_RESULTS' });
     const x = res[0];
-    const precision = x.housenumber && (x.result_type === 'building' || x.result_type === 'amenity' || x.rank?.match_type === 'full_match') ? 'num' : x.result_type === 'street' ? 'rua' : 'cep';
-    return json({ hit: { lat: x.lat, lng: x.lon, precision, label: x.formatted, route: x.street || '', number: x.housenumber || '' }, via: 'geoapify' });
+    const precision = x.street && x.housenumber && (x.result_type === 'building' || x.rank?.match_type === 'full_match') ? 'num' : x.result_type === 'street' ? 'rua' : 'cep';
+    return json({ hit: { lat: x.lat, lng: x.lon, precision, label: x.formatted, route: x.street || '', number: x.housenumber || '', city:x.city||'', district:x.suburb||x.district||'',cep:x.postcode||'' }, via: 'geoapify' });
   }
   if (body.action === 'search') {
     // sugestões enquanto a pessoa escreve (base, morada manual)
@@ -36,6 +36,7 @@ async function geoapify(key: string, body: any) {
     const hits = (j.results || []).filter((x: any) => inside(x.lat, x.lon)).map((x: any) => ({
       lat: x.lat, lng: x.lon, street: x.street || '', number: x.housenumber || '', district: x.suburb || x.district || '', city: x.city || 'Três Lagoas', cep: x.postcode || '',
       label: [x.street || x.name || x.address_line1, x.housenumber].filter(Boolean).join(', ') || x.formatted,
+      precision: x.street && x.housenumber && x.result_type === 'building' ? 'num' : x.result_type === 'street' ? 'rua' : 'cep',
       sub: [x.suburb || x.district, x.city].filter(Boolean).join(' · '),
     }));
     const seen = new Set<string>();
@@ -79,9 +80,9 @@ export async function POST(req: Request) {
       if (!r) return json({ hit: null, status: 'FORA_DA_CIDADE' });
       const t = r.geometry.location_type; // ROOFTOP | RANGE_INTERPOLATED | GEOMETRIC_CENTER | APPROXIMATE
       const isAddr = (r.types || []).some((x: string) => x === 'street_address' || x === 'premise' || x === 'subpremise');
-      const precision = (t === 'ROOFTOP' || t === 'RANGE_INTERPOLATED') && isAddr ? 'num' : (r.types || []).includes('route') ? 'rua' : 'cep';
+      const precision = !r.partial_match && t === 'ROOFTOP' && isAddr ? 'num' : !r.partial_match && t === 'RANGE_INTERPOLATED' && isAddr ? 'interp' : (r.types || []).includes('route') ? 'rua' : 'cep';
       const comp = (t: string) => (r.address_components || []).find((c: any) => (c.types || []).includes(t))?.long_name || '';
-      return json({ hit: { lat: r.geometry.location.lat, lng: r.geometry.location.lng, precision, label: r.formatted_address, route: comp('route'), number: comp('street_number') } });
+      return json({ hit: { lat: r.geometry.location.lat, lng: r.geometry.location.lng, precision, label: r.formatted_address, route: comp('route'), number: comp('street_number'),city:comp('locality')||comp('administrative_area_level_2'),district:comp('sublocality')||comp('neighborhood'),cep:comp('postal_code') } });
     }
     if (body.action === 'route') {
       const pts: { lat: number; lng: number }[] = (body.points || []).slice(0, 27);

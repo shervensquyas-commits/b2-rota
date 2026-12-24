@@ -8,6 +8,7 @@ import { reviewPoints } from '../lib/geoFix';
 import { pdfToImages } from '../lib/pdfPages';
 import { readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
 import { addrKey, geocodeParts } from '../lib/geo';
+import { canonicalNumber, pinContext } from '../lib/geoSafety';
 import { payRate } from '../lib/pay';
 import { brl, dayLabel, today } from '../lib/format';
 
@@ -96,7 +97,7 @@ export function ListaRota({ data }: { data: Data }) {
     setProg({ done: 0, total: saved.length, found: 0 });
     for (let i = 0; i < saved.length; i++) {
       const d = saved[i];
-      const k = addrKey(d);
+      const k = [addrKey(d), canonicalNumber(d.number), pinContext(d)].join('|'); // mesma rua e número noutro bairro é outra morada
       let g = cache.get(k);
       if (g === undefined) {
         g = await geocodeParts({ street: d.street, number: d.number, district: d.district, city: d.city });

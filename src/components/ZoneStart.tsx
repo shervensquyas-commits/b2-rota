@@ -14,7 +14,7 @@ export type Zone =
   | { mode: 'escolher'; ids: string[] };
 // Por onde começar
 export type StartChoice =
-  | { type: 'auto' } | { type: 'gps' } | { type: 'base' }
+  | { type: 'auto' } | { type: 'gps' } | { type: 'base' } | { type: 'last' }
   | { type: 'entrega'; id: string } | { type: 'mapa'; point: LatLng };
 
 const load = <T,>(k: string, def: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } };
@@ -37,6 +37,7 @@ export function startLabel(c: StartChoice, all: Delivery[]) {
   if (c.type === 'auto') return 'Automático';
   if (c.type === 'gps') return 'Onde estou';
   if (c.type === 'base') return 'Base';
+  if (c.type === 'last') return 'Última parada';
   if (c.type === 'mapa') return 'Ponto no mapa';
   const d = all.find(x => x.id === c.id); return d ? addrLine(d) : 'Entrega';
 }
@@ -79,7 +80,7 @@ export function ZoneSheet({ open, onClose, zone, setZone, pending, onDrawCircle 
   );
 }
 
-export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase, onPickMap, settings }: { settings: Settings; open: boolean; onClose: () => void; choice: StartChoice; setChoice: (c: StartChoice) => void; pending: Delivery[]; hasBase: boolean; onPickMap: () => void }) {
+export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase, hasLast, onPickMap, settings }: { settings: Settings; open: boolean; onClose: () => void; choice: StartChoice; setChoice: (c: StartChoice) => void; pending: Delivery[]; hasBase: boolean; hasLast: boolean; onPickMap: () => void }) {
   const [pickOne, setPickOne] = useState(false);
   const opt = (c: StartChoice, t: string, sub: string, ic: string, disabled = false) => (
     <button className={'pick' + (choice.type === c.type ? ' on' : '')} disabled={disabled} style={disabled ? { opacity: .5 } : undefined} onClick={() => { setChoice(c); onClose(); }}>
@@ -89,9 +90,10 @@ export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase,
   return (
     <Sheet open={open} onClose={onClose} title="Por onde começar?">
       <div className="col" style={{ gap: 8 }}>
-        {opt({ type: 'auto' }, 'Automático', 'Hoje: de onde você está. Outro dia: da base', 'sparkle')}
+        {opt({ type: 'auto' }, 'Automático', 'Hoje: GPS atual. Sem GPS, escolha outro início. Outro dia: da base', 'sparkle')}
         {opt({ type: 'gps' }, 'Onde estou agora', 'Usa o GPS do telemóvel', 'locate')}
         {opt({ type: 'base' }, 'Base', hasBase ? 'O ponto de partida definido em Perfil' : 'Ainda não definiu a base (Perfil → Rota)', 'home', !hasBase)}
+        {opt({ type: 'last' }, 'Última parada registrada', hasLast ? 'Começa da última entrega tratada hoje, não da posição atual' : 'Sem última parada com posição válida', 'flag', !hasLast)}
         <button className={'pick' + (choice.type === 'entrega' ? ' on' : '')} onClick={() => setPickOne(!pickOne)}>
           <span className="badge-ic"><Icon name="box" size={18} /></span><span className="grow" style={{ textAlign: 'left' }}><b>Começar por uma entrega</b><br /><span className="small muted">Escolha qual é a primeira</span></span><span className="dot" />
         </button>
@@ -100,7 +102,7 @@ export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase,
           <span className="badge-ic"><Icon name="pin" size={18} /></span><span className="grow" style={{ textAlign: 'left' }}><b>Tocar no mapa</b><br /><span className="small muted">Marca o ponto exato de saída</span></span><span className="dot" />
         </button>
         <h3 style={{ marginTop: 8 }}>Durante a rota</h3>
-        <div className="row between" style={{ gap: 12 }}><span>Reorganizar a rota ao terminar cada entrega</span><Toggle checked={settings.autoReorder !== false} onChange={v => void saveSettings(settings, { autoReorder: v })} label="Reorganizar a rota ao terminar cada entrega" /></div>
+        <div className="row between" style={{ gap: 12 }}><span>Lembrar que posso refazer a ordem<br /><span className="small muted">Com a rota começada, a ordem só muda se você pedir</span></span><Toggle checked={settings.autoReorder !== false} onChange={v => void saveSettings(settings, { autoReorder: v })} label="Lembrar que posso refazer a ordem" /></div>
         <div className="row between" style={{ gap: 12 }}><span>Avisar quando estiver perto da entrega</span><Toggle checked={settings.nearAlert !== false} onChange={v => void saveSettings(settings, { nearAlert: v })} label="Avisar quando estiver perto da entrega" /></div>
       </div>
     </Sheet>

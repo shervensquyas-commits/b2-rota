@@ -1,15 +1,16 @@
+import {DiagnosticLifecycle} from './screens/Diagnostic';
 import type React from 'react';
 import { Component, type ReactNode, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { geocodeMissing, revalidateGeo } from './lib/geoFix';
 import { flushReports } from './lib/report';
 import { flushFeedback } from './lib/feedback';
-import { db, getSession, loadSession, setSession, type Session } from './lib/db';
-import { adoptDevice, cloudReady, cloudSession, initSync, signOut, supabase, onSync, startRealtime, syncNow, wantsMigration, type SyncState } from './lib/sync';
+import { db, getSession, loadSession, sessionRev, setSession, type Session } from './lib/db';
+import { cloudReady, cloudSession, confirmMigration, initSync, migrationOffer, signOut, stopRealtime, supabase, onSync, startRealtime, syncNow, wantsMigration, type MigrationOffer, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
-import { Toasts, avatarFor } from './components/ui';
+import { Confirm, Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
 import { Noel } from './components/Noel';
 import { BotNotice, MaintBar, Messages, UpdatingScreen } from './components/BotNotice';
@@ -83,11 +84,13 @@ export default function App() {
           }
         } catch { /* sem rede */ }
       }
-      if (s?.mode === 'cloud' && s.teamId) { try { await adoptDevice(s.teamId); } catch { /* */ } }
       if (cloudReady && s?.mode === 'cloud' && navigator.onLine) {
+        const rev = sessionRev();
         try {
           const fresh = await cloudSession();
-          if (!fresh) { await setSession(null); s = null; }
+          if (rev !== sessionRev()) { /* outra aba já mudou a conta: vale a de lá */ }
+          else if (!fresh) { await setSession(null); s = null; }
+          else if (fresh.userId !== s.userId) await setSession({ ...fresh, name: fresh.name || (fresh.email || '').split('@')[0] });
           else if (fresh.teamId && (fresh.teamId !== s.teamId || fresh.inviteCode !== s.inviteCode)) await setSession({ ...s, ...fresh, name: fresh.name || s.name });
         } catch { /* offline: segue com a sessão guardada */ }
       }
@@ -100,8 +103,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (session?.teamId) { void syncNow(); startRealtime(); }
-  }, [session?.teamId]);
+    if (!session?.teamId) return;
+    void syncNow(); startRealtime();
+    return () => stopRealtime();
+  }, [session?.teamId, session?.userId]);
+  // dados "só neste aparelho": só passam para a conta se quem pediu confirmar aqui
+  const [offer, setOffer] = useState<MigrationOffer | null>(null);
+  useEffect(() => {
+    let live = true; setOffer(null);
+    void migrationOffer().then(o => { if (live) setOffer(o); }, () => {});
+    return () => { live = false; };
+  }, [session?.mode, session?.teamId, session?.userId]);
+  const moveLocalData = async (o: MigrationOffer) => {
+    try { const n = await confirmMigration(o); toast(`${n} registos deste telemóvel passaram para a conta. ☁️`, 'ok'); }
+    catch (e: any) { toast(String(e?.message || e), 'err'); }
+  };
 
   const [upgrading, setUpgrading] = useState(false);
   useEffect(() => { if (!session) void wantsMigration().then(setUpgrading); }, [session]);
@@ -109,11 +125,7 @@ export default function App() {
   const afterLogin = async (s: Session) => {
     if (s.mode === 'cloud' && !s.teamId) { await setSession(s); return; }
     await setSession(s);
-    if (s.mode === 'cloud' && s.teamId) {
-      const { migrated } = await adoptDevice(s.teamId);
-      if (migrated) toast(`Os seus dados deste telemóvel passaram para a conta (${migrated} registos). ☁️`, 'ok');
-      void syncNow();
-    }
+    if (s.mode === 'cloud' && s.teamId) void syncNow();
     // depois de entrar, abre sempre no Início
     try { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); } catch { /* */ }
     const seen = await db.meta.get('welcome:' + s.name);
@@ -125,7 +137,10 @@ export default function App() {
   if (session.mode === 'cloud' && !session.teamId) return <TeamSetup session={session} onDone={afterLogin} />;
   return (
     <>
-      <Main />
+      <Main key={session.mode + session.userId + session.teamId} />
+      {offer && <Confirm open onClose={() => setOffer(null)} title="Passar os dados para a conta?" ok="Passar"
+        text={`Há ${offer.count} registos de ${offer.from} guardados só neste aparelho. Passam para a conta ${offer.email}${offer.teamName ? `, equipe ${offer.teamName}` : ''}, e toda a equipe os vê. Se cancelar, continuam guardados aqui, sem aparecer nesta conta.`}
+        onOk={() => void moveLocalData(offer)} />}
       {welcome && <Welcome name={session.name} onClose={() => { setWelcome(false); void db.meta.put({ key: 'welcome:' + session.name, value: Date.now() }); }} />}
     </>
   );
@@ -198,7 +213,7 @@ function Main() {
         </div>
       </nav>
       <main className="main">
-        <UpdateBar /><MaintBar /><PreviewBar />
+        <UpdateBar /><MaintBar /><PreviewBar /><DiagnosticLifecycle uid={session.userId} />
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>
@@ -223,11 +238,13 @@ function Main() {
 }
 
 export function syncLabel(s?: SyncState) {
-  if (!s || s.status === 'off' || getSession()?.mode === 'local') return 'Só neste aparelho';
+  if (!s || s.status === 'off' || getSession()?.mode === 'local') return s?.held ? `Só neste aparelho · ${s.held} à parte` : 'Só neste aparelho';
   if (s.status === 'offline') return s.pending ? `Offline · ${s.pending} por enviar` : 'Offline';
   if (s.status === 'syncing') return 'A sincronizar…';
   if (s.status === 'error') return 'Erro ao sincronizar';
-  return s.pending ? `${s.pending} por enviar` : 'Sincronizado';
+  if (s.conflicts) return `${s.conflicts} em conflito · reveja`;
+  if (s.failed) return `${s.pending} por enviar · ${s.failed} com erro`;
+  return s.pending ? `${s.pending} por enviar` : s.held ? `Sincronizado · ${s.held} à parte` : 'Sincronizado';
 }
 
 // Se um ecrã falhar, mostra uma mensagem com botão em vez de ficar tudo preto

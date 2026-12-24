@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type RouteStop, type Settings, type Shift, type Supplier, type Vehicle } from './db';
+import { ownsRec } from './queueCore';
+import { db, fixedId, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type RouteStop, type Settings, type Shift, type Supplier, type Vehicle } from './db';
 import { defaultSettings, type Ctx } from './calc';
 
 export interface Data extends Ctx {
@@ -24,7 +25,8 @@ export function useData(): Data {
   const by: Record<string, AnyRec[]> = {};
   for (const r of rows) {
     if (r.deleted) continue;
-    if (session && r.team_id !== session.teamId && r.team_id !== 'local') continue;
+    // só a equipe da sessão (sem conta: só este perfil); o resto fica guardado sem aparecer
+    if (!session || !ownsRec(r, session)) continue;
     (by[r.kind] ||= []).push(r);
   }
   const settings = (by.settings?.[0] as Settings) || (defaultSettings(session?.teamId || 'local') as Settings);
@@ -48,9 +50,8 @@ export function useData(): Data {
   };
 }
 
-export async function saveSettings(s: Settings, changes: Partial<Settings>) {
-  const sess = getSession();
-  await save<Settings>({ ...s, ...changes, id: 'settings:' + (sess?.teamId || 'local') } as any);
+export async function saveSettings(s: Settings, changes: Partial<Settings>, auto = false) {
+  await save<Settings>({ ...s, ...changes, id: await fixedId('settings') } as any, auto);
 }
 
 export function useSession() {

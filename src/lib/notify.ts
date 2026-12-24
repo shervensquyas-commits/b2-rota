@@ -1,4 +1,4 @@
-import { db, type Plan } from './db';
+import { db, mine, type Plan } from './db';
 import { remindersFor } from './calc';
 import { addDays, today } from './format';
 import { botSay } from './botSay';
@@ -26,7 +26,7 @@ export async function notify(title: string, body: string, tag?: string) {
 // (ou em segundo plano, quando o sistema deixa). Cada lembrete toca uma vez.
 export function startReminderLoop() {
   const tick = async () => {
-    const plans = (await db.recs.where('[kind+date]').between(['plan', today()], ['plan', addDays(today(), 1)], true, true).toArray()).filter(p => !p.deleted) as Plan[];
+    const plans = (await db.recs.where('[kind+date]').between(['plan', today()], ['plan', addDays(today(), 1)], true, true).toArray()).filter(p => !p.deleted && mine(p)) as Plan[];
     const now = Date.now();
     for (const p of plans) {
       const rs = remindersFor(p.date, p.startTime, (p as any).minutes || p.count * 7, (p as any).trips || 1);

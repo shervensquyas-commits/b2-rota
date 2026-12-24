@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { addrLine } from './DeliveryParts';
-import { db, type Delivery, type LatLng } from '../lib/db';
+import { db, sessionRev, type Delivery } from '../lib/db';
 import { haversine, insideCity } from '../lib/geo';
-import { fixNow, geoPerm } from '../lib/device';
-import { routeModel } from '../lib/learn';
-import { isManual, routeKey, routeSig, runOptimize, type Cached } from '../lib/optimize';
-import { inZone, loadStart, loadZone } from './ZoneStart';
+import { geoPerm } from '../lib/device';
+import { isManual, routeKey } from '../lib/optimize';
+import { setOnRoute } from '../lib/version';
+import { maySuggestRedo } from '../lib/routeGuard';
+import { inZone, loadZone } from './ZoneStart';
 import { botSay } from '../lib/botSay';
 import { Bot } from './Bot';
 import { alertNear } from '../lib/notify';
@@ -17,41 +18,33 @@ const okPt = (d: Delivery) => d.lat != null && d.lng != null && insideCity({ lat
 const byOrder = (a: Delivery, b: Delivery) => (a.trip ?? 99) - (b.trip ?? 99) || (a.seq ?? 999) - (b.seq ?? 999);
 const NEXT_M = 180, OTHER_M = 70, APPROX_M = 350;
 
-/** Acompanha a rota em qualquer tela: avisa ao chegar perto e reorganiza ao terminar uma entrega. */
+/** Acompanha a rota em qualquer tela: avisa ao chegar perto. Nunca muda a ordem das entregas. */
 export function LiveRoute({ data, nav }: { data: Data; nav: boolean }) {
   const ref = useRef(data); ref.current = data;
   const day = today();
   const left = data.deliveries.filter(d => d.date === day && d.status === 'pendente' && okPt(d));
   const routed = left.some(d => d.seq != null);
 
-  // ---- 1. terminou uma entrega: refaz a partir de onde está ----
+  const navRef = useRef(nav); navRef.current = nav;
+  const remaining = left.length > 0, finished = !remaining && data.deliveries.some(d => d.date === day);
+  useEffect(() => { if (nav && remaining) setOnRoute(true); else if (finished) setOnRoute(false); }, [nav, remaining, finished]);
+  useEffect(() => { const f = () => { if (routed) setOnRoute(true); }; addEventListener('b2-done', f); return () => removeEventListener('b2-done', f); }, [routed]);
+
+  // ---- 1. terminou uma entrega: a ordem em curso não muda; lembra (uma vez por dia) que dá para refazer ----
   useEffect(() => {
-    let t = 0, busy = false; let last: LatLng | null = null;
-    const run = async () => {
-      if (busy) { t = window.setTimeout(run, 2000); return; }
-      const d = ref.current, s = d.settings, date = today();
-      if (s.autoReorder === false || isManual(date) || !navigator.onLine) return;
-      const cache = (await db.meta.get(routeKey(date)))?.value as Cached | undefined; if (!cache) return; // ainda não montou a rota
-      const all = d.deliveries.filter(x => x.date === date), base = all.filter(okPt), zone = loadZone(date);
-      const pending = base.filter(x => x.status === 'pendente' && inZone(zone, x)).sort(byOrder);
-      if (pending.length < 2) return;
-      busy = true;
-      try {
-        const g = (await geoPerm()) !== 'denied' ? await fixNow(7000, 15000) : null;
-        const from = g && g.acc < 300 && insideCity(g) ? { lat: g.lat, lng: g.lng, label: 'Onde você está' } : last ? { ...last, label: 'Última entrega' } : null;
-        if (!from) return;
-        const start = loadStart(date);
-        const r = await runOptimize({ all, pending, base, date, s, model: routeModel(d.deliveries, s), sp: from, sigOf: l => routeSig(l, s, zone, start), onlyIfBetter: true, plans: d.plans });
-        if (!r) return;
-        const first = pending.find(x => x.id === r.plan.trips[0]?.stops[0]);
-        botSay({ key: 'rota', act: 'aponta', title: 'Refiz a rota a partir daqui', text: first ? `A próxima é ${addrLine(first)}.` : 'A ordem do que falta mudou.' });
-      } catch { /* fica a ordem que já tinha */ } finally { busy = false; }
+    let t = 0, told = '';
+    const run = async (rev: number) => {
+      const date = today(); if (told === date) return;
+      const cached = !!(await db.meta.get(routeKey(date)).catch(() => undefined))?.value;
+      const d = ref.current, zone = loadZone(date);
+      const pending = d.deliveries.filter(x => x.date === date && x.status === 'pendente' && okPt(x) && inZone(zone, x)).length;
+      if (!maySuggestRedo({ nav: navRef.current, sameSession: sessionRev() === rev, enabled: d.settings.autoReorder !== false, manual: isManual(date), cached, pending })) return;
+      told = date;
+      botSay({ key: 'rota', act: 'aponta', title: 'A ordem da rota não mudou', text: 'Se quiser recalcular o que falta, abra a rota e toque em refazer.', action: { label: 'Ver rota', run: () => go('rotas') } });
     };
     const on = (e: Event) => {
-      const { id, date, pos } = (e as CustomEvent).detail; if (date !== today()) return;
-      const x = ref.current.deliveries.find(k => k.id === id);
-      last = pos || (x?.lat != null ? { lat: x.lat, lng: x.lng! } : null);
-      clearTimeout(t); t = window.setTimeout(run, 1800); // várias seguidas = um só cálculo
+      if ((e as CustomEvent).detail.date !== today()) return;
+      const rev = sessionRev(); clearTimeout(t); t = window.setTimeout(() => void run(rev), 1800);
     };
     addEventListener('b2-done', on); return () => { removeEventListener('b2-done', on); clearTimeout(t); };
   }, []);
@@ -100,3 +93,4 @@ export function LiveRoute({ data, nav }: { data: Data; nav: boolean }) {
     </div>
   );
 }
+

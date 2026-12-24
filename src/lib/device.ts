@@ -47,12 +47,26 @@ export function useHere(fallback: LatLng) {
   return { pos: here || fallback, city: here?.city || '', gps: !!here, perm, setPerm };
 }
 
-/** Posição exata e recente (para montar a rota a partir daqui). Não usa posições velhas. */
+const GOOD_M = 50;
+/** Posição exata e recente (para montar a rota a partir daqui). Não usa posições velhas.
+ *  A primeira leitura costuma ser grosseira: se passar de 50 m, espera por uma melhor até ao fim do tempo e devolve a mais precisa. */
 export function fixNow(timeout = 9000, maxAge = 20000): Promise<(LatLng & { acc: number }) | null> {
   return new Promise(resolve => {
     if (!('geolocation' in navigator)) return resolve(null);
-    let ended = false; const end = (v: (LatLng & { acc: number }) | null) => { if (!ended) { ended = true; resolve(v); } };
-    setTimeout(() => end(null), timeout + 1500);
-    navigator.geolocation.getCurrentPosition(p => end({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 999 }), () => end(null), { enableHighAccuracy: true, timeout, maximumAge: maxAge });
+    let ended = false, watch: number | undefined, best: (LatLng & { acc: number }) | null = null; let timer: ReturnType<typeof setTimeout>;
+    const end = (v: (LatLng & { acc: number }) | null) => { if (!ended) { ended = true; clearTimeout(timer); if (watch != null) navigator.geolocation.clearWatch(watch); resolve(v); } };
+    timer = setTimeout(() => end(best), timeout + 1500);
+    const read = (p: GeolocationPosition) => {
+      const age = Date.now() - p.timestamp, {latitude: lat, longitude: lng, accuracy: acc} = p.coords;
+      if (!Number.isFinite(age) || age < -1000 || age > maxAge || !Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180 || !Number.isFinite(acc) || acc < 0) return null;
+      return { lat, lng, acc };
+    };
+    navigator.geolocation.getCurrentPosition(p => {
+      best = read(p); if (!best || best.acc <= GOOD_M || !navigator.geolocation.watchPosition) return end(best);
+      watch = navigator.geolocation.watchPosition(q => { const v = read(q); if (v && (!best || v.acc < best.acc)) best = v; if (best && best.acc <= GOOD_M) end(best); }, () => {}, { enableHighAccuracy: true, maximumAge: 0 });
+      if (ended) navigator.geolocation.clearWatch(watch);
+    }, () => end(null), { enableHighAccuracy: true, timeout, maximumAge: maxAge });
   });
 }
+
+

@@ -1,6 +1,7 @@
 import type { LatLng, Place } from './db';
 import { TL_BBOX, TRES_LAGOAS } from './cars';
-import { db } from './db';
+import { db, getSession, mine } from './db';
+import { contextVerdict, canonicalNumber, sameNumber, pinAddressKey, pinContext, matchingContext, confidentType, exactProviderAddress } from './geoSafety';
 import { approxArea, decide, loadCasas, sure } from './casas';
 
 export function haversine(a: LatLng, b: LatLng) {
@@ -22,7 +23,7 @@ async function getJSON(url: string, ms = 9000) {
 
 // ---- busca de moradas -------------------------------------------------
 export interface AddrHit extends Place {
-  street: string; number: string; district: string; city: string; cep: string; sub: string;
+  street: string; number: string; district: string; city: string; cep: string; sub: string; precision?: GeoPrecision;
 }
 
 export async function searchAddress(q: string, near: LatLng = TRES_LAGOAS): Promise<AddrHit[]> {
@@ -49,7 +50,8 @@ export async function searchAddress(q: string, near: LatLng = TRES_LAGOAS): Prom
       ? [street || p.name, number].filter(Boolean).join(', ')
       : p.name;
     const sub = [p.type !== 'street' && p.name !== street ? [street, number].filter(Boolean).join(', ') : '', district, city].filter(Boolean).join(' · ');
-    return { lat, lng, label: title || sub, street, number, district, city, cep: p.postcode || '', sub };
+    const precision: GeoPrecision = street && number && (confidentType(p.type) || p.osm_key === 'building') && p.osm_key !== 'amenity' ? 'num' : p.type === 'street' ? 'rua' : 'cep';
+    return { lat, lng, label: title || sub, street, number, district, city, cep: p.postcode || '', sub, precision };
   });
 }
 
@@ -93,7 +95,7 @@ export function insideCity(p: LatLng) {
   const [w, s, e, n] = TL_BBOX;
   return p.lat >= s && p.lat <= n && p.lng >= w && p.lng <= e;
 }
-const BAD_CLASS = new Set(['aeroway', 'boundary', 'railway', 'waterway', 'natural', 'landuse']);
+const BAD_CLASS = new Set(['aeroway', 'boundary', 'railway', 'waterway', 'natural', 'landuse', 'military', 'amenity', 'tourism', 'historic', 'leisure']);
 
 // o Nominatim pede no máximo 1 pedido por segundo: fila única para o app inteiro
 let nomQueue: Promise<unknown> = Promise.resolve();
@@ -119,7 +121,7 @@ async function nominatimRaw(params: Record<string, string>) {
   return Array.isArray(j) ? j : [];
 }
 
-function pickNominatim(list: any[], street: string, number: string): GeoHit | null {
+function pickNominatim(list: any[], street: string, number: string, context: {city?:string;district?:string;cep?:string} = {}): GeoHit | null {
   let best: { h: GeoHit; score: number } | null = null;
   for (const r of list) {
     const pt = { lat: +r.lat, lng: +r.lon };
@@ -128,7 +130,9 @@ function pickNominatim(list: any[], street: string, number: string): GeoHit | nu
     const road = a.road || a.pedestrian || a.footway || (((r.category || r.class) === 'highway') ? r.name : '') || '';
     const m = streetMatch(street, road);
     if (m < 0.6) continue;
-    const exact = !!number && !!a.house_number && onlyNum(a.house_number) === onlyNum(number);
+    if (number && a.house_number && !sameNumber(a.house_number, number)) continue;
+    if (contextVerdict(context, a.city || a.town || a.municipality, a.suburb || a.neighbourhood || a.quarter, a.postcode) === 'outro') continue;
+    const exact = exactProviderAddress((r.category||r.class)==='building'?'building':r.type,a.house_number,number,sameStreet(street,road)&&!!road,a.city||a.town||a.municipality,a.suburb||a.neighbourhood||a.quarter,a.postcode,context);
     const score = m + (exact ? 1 : 0);
     if (!best || score > best.score) best = { h: { ...pt, precision: exact ? 'num' : 'rua' }, score };
   }
@@ -136,7 +140,7 @@ function pickNominatim(list: any[], street: string, number: string): GeoHit | nu
 }
 const onlyNum = (t: string) => (t || '').replace(/\D/g, '');
 
-async function photonValidated(street: string, number: string): Promise<GeoHit | null> {
+async function photonValidated(street: string, number: string, context: {city?:string;district?:string;cep?:string} = {}): Promise<GeoHit | null> {
   const [w, s, e, n] = TL_BBOX;
   // sem “Três Lagoas” no texto: era isso que puxava o aeroporto
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent([street, number].filter(Boolean).join(' '))}&lat=${TRES_LAGOAS.lat}&lon=${TRES_LAGOAS.lng}&limit=10&bbox=${w},${s},${e},${n}`;
@@ -149,7 +153,9 @@ async function photonValidated(street: string, number: string): Promise<GeoHit |
     const road = p.street || (p.osm_key === 'highway' ? p.name : '') || '';
     const m = streetMatch(street, road);
     if (m < 0.6) continue;
-    const exact = !!number && !!p.housenumber && onlyNum(p.housenumber) === onlyNum(number);
+    if (number && p.housenumber && !sameNumber(p.housenumber, number)) continue;
+    if (contextVerdict(context, p.city || p.county, p.district || p.locality || p.suburb, p.postcode) === 'outro') continue;
+    const exact = exactProviderAddress(p.osm_key==='building'?'building':p.type,p.housenumber,number,sameStreet(street,road)&&!!road,p.city||p.county,p.district||p.locality||p.suburb,p.postcode,context);
     const score = m + (exact ? 1 : 0);
     if (!best || score > best.score) best = { h: { ...pt, precision: exact ? 'num' : 'rua' }, score };
   }
@@ -229,15 +235,15 @@ export function estimateFromAnchors(num: number, anchors: { n: number; p: LatLng
 export function sameStreet(a: string, b: string) { return streetMatch(a, b) >= 0.85 && streetMatch(b, a) >= 0.85; }
 
 /** Âncoras: moradas da mesma rua com número exato já conhecido (melhoram o sentido e a escala). */
-async function anchorsFor(street: string): Promise<{ n: number; p: LatLng }[]> {
-  const rows = await db.meta.where('key').startsWith('geo8:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
-  return rows.filter((r: any) => r.value?.precision === 'num').map((r: any) => ({ n: +r.key.split('|')[1], p: r.value })).filter((a: any) => a.n > 0);
+async function anchorsFor(street: string, context: {district?:string;city?:string;cep?:string}): Promise<{ n: number; p: LatLng }[]> {
+  const rows = await db.meta.where('key').startsWith('geo10:' + fold(street).toLowerCase() + '|').toArray().catch(() => [] as any[]);
+  return rows.filter((r: any) => r.value?.precision === 'num' && r.key.split('|').slice(2).join('|')===pinContext(context)).map((r: any) => ({ n: +r.key.split('|')[1], p: r.value })).filter((a: any) => a.n > 0);
 }
-async function interpolate(street: string, number: string): Promise<GeoHit | null> {
+async function interpolate(street: string, number: string, context: {district?:string;city?:string;cep?:string}): Promise<GeoHit | null> {
   const num = +number; if (!num) return null;
   const line = await streetLine(street); if (!line || line.len < 80) return null;
   // sentido da numeração: pelas âncoras; senão começa na ponta mais perto do centro
-  const anchors = await anchorsFor(street);
+  const anchors = await anchorsFor(street,context);
   const proj = (p: LatLng) => { let best = 0, bd = Infinity; for (let i = 0; i < line.pts.length; i++) { const d = haversine(p, line.pts[i]); if (d < bd) { bd = d; best = line.cum[i]; } } return best; };
   let fwd = haversine(line.pts[0], TRES_LAGOAS) <= haversine(line.pts[line.pts.length - 1], TRES_LAGOAS);
   let scale = 1, offset = 0;
@@ -257,7 +263,7 @@ async function interpolate(street: string, number: string): Promise<GeoHit | nul
 }
 
 let googleOff = false;
-async function googleGeocode(address: string): Promise<GeoHit | null> {
+async function googleGeocode(address: string, context:{city?:string;district?:string;cep?:string}): Promise<GeoHit | null> {
   if (googleOff || !navigator.onLine) return null;
   try {
     const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'geocode', address }), signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
@@ -267,9 +273,11 @@ async function googleGeocode(address: string): Promise<GeoHit | null> {
     if (!j.hit || !insideCity(j.hit)) return null;
     // confere que o Google achou a MESMA rua e o MESMO número (não uma rua parecida)
     const [streetQ, numQ] = address.split(',').map(x => x.trim());
-    if (j.hit.route && streetMatch(streetQ, j.hit.route) < 0.6) return null;
-    if (j.hit.number && onlyNum(j.hit.number) !== onlyNum(numQ)) return { lat: j.hit.lat, lng: j.hit.lng, precision: 'rua' };
-    return { lat: j.hit.lat, lng: j.hit.lng, precision: j.hit.precision };
+    if (!j.hit.route || (!sameStreet(streetQ, j.hit.route) && streetMatch(streetQ, j.hit.route) < 0.6)) return null;
+    if (j.hit.number && !sameNumber(j.hit.number,numQ)) return null;
+    const verdict = contextVerdict(context, j.hit.city, j.hit.district, j.hit.cep); if (verdict === 'outro') return null;
+    const precision: GeoPrecision = j.hit.precision === 'num' && sameNumber(j.hit.number,numQ) && verdict === 'certo' ? 'num' : (j.hit.precision === 'num' && sameNumber(j.hit.number,numQ)) || j.hit.precision === 'interp' ? 'interp' : 'rua';
+    return { lat: j.hit.lat, lng: j.hit.lng, precision };
   } catch { return null; }
 }
 /** Tempo do Google para uma viagem (para comparar com a previsão do app). null se não houver chave. */
@@ -288,47 +296,53 @@ export async function googleRouteTime(points: LatLng[]): Promise<{ min: number; 
   return { min, km, via };
 }
 
-async function manualPoint(street: string, number: string): Promise<GeoHit | null> {
-  const k = addrKey({ street, number }); if (k.startsWith('|')) return null;
+async function manualPoint(p: {street:string;number:string;district?:string;city?:string;cep?:string;complement?:string}): Promise<GeoHit | null> {
+  const k = pinAddressKey({...p,street:normStreet(p.street)}); const team=getSession()?.teamId; if (!p.street.trim() || !canonicalNumber(p.number) || !team || (!p.district?.trim() && !p.cep?.trim())) return null;
   const recs = await db.recs.where('kind').equals('delivery').toArray().catch(() => [] as any[]);
-  const m = (recs as any[]).filter(d => d.geo === 'manual' && d.lat != null && !d.deleted && addrKey(d) === k).sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)))[0];
+  const m = (recs as any[]).filter(d => d.team_id===team && mine(d) && d.geo === 'manual' && d.lat != null && d.lng != null && insideCity(d) && !d.deleted && pinAddressKey({...d,street:normStreet(d.street)}) === k).sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)))[0];
   return m ? { lat: m.lat, lng: m.lng, precision: 'manual' } : null;
 }
 
-export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string }): Promise<GeoHit | null> {
+export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string; complement?:string }): Promise<GeoHit | null> {
   const street = normStreet(p.street);
-  const number = onlyNum(p.number);
-  const key = 'geo8:' + fold(street).toLowerCase() + '|' + number + '|' + onlyNum(p.cep || '');
+  const number = canonicalNumber(p.number);
+  const numeric = onlyNum(number);
+  const key = 'geo10:' + fold(street).toLowerCase() + '|' + number + '|' + pinContext(p);
+  const legacyKey = 'geo8:' + fold(street).toLowerCase() + '|' + numeric + '|' + onlyNum(p.cep || '');
+  if (p.city && !matchingContext('Três Lagoas',p.city)) return null;
   // ponto que alguém da equipe já acertou à mão nesta mesma morada: vale mais do que qualquer mapa
-  if (number) { const known = await manualPoint(street, number); if (known) return known; }
+  if (number) { const known = await manualPoint({...p,street,number}); if (known) return known; }
   const casas = await loadCasas();
   const addr = { street, number, district: p.district, cep: p.cep };
   const cands = casas && number ? casas.find(addr) : [];
-  const easy = sure(cands); if (easy) return easy; // o cadastro do IBGE resolve sozinho (até sem internet)
+  const easy = sure(cands); if (easy && number===numeric) return easy; // o cadastro do IBGE resolve sozinho (até sem internet)
   const cached = await db.meta.get(key);
   if (cached) {
-    if (cached.value) return cached.value;
+    if (cached.value && insideCity(cached.value)) return cached.value;
     if (cached.value === null && Date.now() - (cached as any).at < 6 * 3600e3) { const z = await approxArea(casas, addr); return z && insideCity(z) ? { lat: z.lat, lng: z.lng, precision: 'cep' } : null; } // falhou há pouco: não insiste nos mapas
   }
+  // ponto que este aparelho já conhecia (chave antiga: rua, número e CEP). Com CEP completo continua a valer; sem CEP serve enquanto não há melhor
+  const old = cached ? undefined : (await db.meta.get(legacyKey))?.value as GeoHit | undefined, oldOk = !!old && insideCity(old) && number === numeric;
+  if (oldOk && onlyNum(p.cep || '').length === 8 && !/^79600000$/.test(onlyNum(p.cep || ''))) return { lat: old!.lat, lng: old!.lng, precision: old!.precision };
   const city = p.city && !/tr[eê]s lagoas/i.test(p.city) ? p.city : 'Três Lagoas';
   const variants = Array.from(new Set([street, street.replace(/\b[A-Z]\.\s?/g, '').replace(/\s+/g, ' ').trim()])).filter(Boolean);
   let hit: GeoHit | null = null;
   let online = false;
   try {
     // 0) Google (se a chave estiver configurada na Vercel): o melhor para números de casa no Brasil
-    if (number) { const g = await googleGeocode(`${street}, ${number}, ${city} - MS`); if (g) { online = true; if (g.precision === 'num') hit = g; } }
+    if (number) { const g = await googleGeocode(`${street}, ${number}, ${city} - MS`,p); if (g) { online = true; if (g.precision === 'num') hit = g; } }
     // 1) Nominatim estruturado (com número); 2) texto livre só se não achou a rua
     for (const v of variants) {
       if (hit) break;
       const list = await nominatim(number ? { street: `${number} ${v}`, city, state: 'Mato Grosso do Sul' } : { street: v, city, state: 'Mato Grosso do Sul' }); online = true;
-      hit = pickNominatim(list, v, number);
+      hit = pickNominatim(list, v, number, p);
     }
-    if (!hit) { const list = await nominatim({ q: `${variants[variants.length - 1]}, ${city}` }); online = true; hit = pickNominatim(list, street, number); }
+    if (!hit) { const list = await nominatim({ q: `${variants[variants.length - 1]}, ${city}` }); online = true; hit = pickNominatim(list, street, number, p); }
     // 3) Photon costuma ter mais números de casa
-    if ((!hit || hit.precision !== 'num') && street) { const ph = await photonValidated(street, number).catch(() => null); online = true; if (ph && (!hit || ph.precision === 'num')) hit = ph; }
+    if ((!hit || hit.precision !== 'num') && street) { const ph = await photonValidated(street, number, p).catch(() => null); online = true; if (ph && (!hit || ph.precision === 'num')) hit = ph; }
     // 4) só a rua: põe o ponto pelo número (metros desde o início da rua)
-    if (hit && hit.precision === 'rua' && number) { const est = estimateFromAnchors(+number, await anchorsFor(street)); if (est) hit = { ...est, precision: 'interp' }; }
-    if (hit && hit.precision === 'rua' && number) { const ip = await interpolate(street, number).catch(() => null); if (ip && haversine(ip, hit) < 2.5) hit = ip; }
+    if (hit && hit.precision === 'rua' && number) { const est = estimateFromAnchors(+number, await anchorsFor(street,p)); if (est) hit = { ...est, precision: 'interp' }; }
+    if (hit && hit.precision === 'rua' && number) { const ip = await interpolate(street, number, p).catch(() => null); if (ip && haversine(ip, hit) < 2.5) hit = ip; }
     if (!hit && p.cep && onlyNum(p.cep).length === 8 && !/^79600000$/.test(onlyNum(p.cep))) {
       const list = await nominatim({ postalcode: onlyNum(p.cep) }); online = true;
       const r = list.find((x: any) => insideCity({ lat: +x.lat, lng: +x.lon }));
@@ -338,10 +352,11 @@ export async function geocodeParts(p: { street: string; number: string; district
   // confere com o cadastro de casas: rejeita "número exato" que caiu longe do resto da rua
   if (casas && number) {
     const r = decide(casas, addr, hit && hit.precision === 'num' ? hit : null, cands);
-    if (r.pick) hit = r.pick; else if (hit && casas.check(addr, hit) === false) hit = { ...hit, precision: 'rua' };
+    if (r.pick && number===numeric) hit = r.pick; else if (hit && casas.check(addr, hit) === false) hit = { ...hit, precision: 'rua' };
   }
+  if (!hit && oldOk) return { lat: old!.lat, lng: old!.lng, precision: old!.precision === 'cep' ? 'cep' : 'rua' };
   if (!hit) { const z = await approxArea(casas, addr); if (z && insideCity(z)) return { lat: z.lat, lng: z.lng, precision: 'cep' }; } // não guarda: pode melhorar depois
-  if (hit) await db.meta.put({ key, value: hit });
+  if (hit) await db.meta.put({ key, value: hit, at: Date.now() } as any);
   else if (online) await db.meta.put({ key, value: null, at: Date.now() } as any);
   return hit;
 }

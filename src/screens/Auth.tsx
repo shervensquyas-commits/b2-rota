@@ -2,7 +2,7 @@ import { mascot } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { cancelUpgrade, resendConfirmation, cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
-import { setSession, uid, type Session } from '../lib/db';
+import { localProfile, setSession, uid, type Session } from '../lib/db';
 
 const PEOPLE = [
   { name: 'Bárbara', img: '/media/avatar-barbara.webp' },
@@ -72,7 +72,8 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
   const local = async () => {
     if (nm.length < 2) return setErr('Escreva o seu nome para começar.');
     lsSet(NAME_KEY, nm);
-    const s: Session = { mode: 'local', userId: uid(), name: nm, teamId: 'local' };
+    // o mesmo nome volta ao mesmo perfil; outro nome começa vazio, sem ver nem tocar no que já cá está
+    const s: Session = (await localProfile(nm)) ?? { mode: 'local', userId: uid(), name: nm, teamId: 'local' };
     await setSession(s);
     onDone(s);
   };
@@ -106,7 +107,7 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
         <p style={{ color: '#d9ccff', fontWeight: 600, marginTop: -6 }}>Menos quilómetros. Mais resultados.</p>
         <form className="auth-card" onSubmit={e => { e.preventDefault(); void submit(); }}>
           <h1 style={{ textAlign: 'center', fontSize: '1.3rem' }}>{mode === 'entrar' ? 'Acesse a sua conta' : 'Criar conta nova'}</h1>
-          {upgrading ? <p className="callout info small" style={{ padding: 10 }}>Os dados que já tem neste telemóvel passam para a conta assim que entrar. Nada se perde.</p>
+          {upgrading ? <p className="callout info small" style={{ padding: 10 }}>Depois de entrar, confirme se quer passar para a conta os dados que já tem neste telemóvel. Nada se perde.</p>
             : mode === 'criar' && <p className="small muted" style={{ textAlign: 'center', marginTop: -6 }}>Grátis. Depois escolhe se vai usar sozinho(a) ou em equipe.</p>}
           {cloudReady ? (
             <>
