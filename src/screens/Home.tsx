@@ -13,11 +13,12 @@ import { cloudReady, startUpgrade, syncNow, type SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
 import { navLinks } from '../lib/geo';
 import { autoPlan, nextPayment } from '../lib/forecast';
+import { useGarageVisual } from '../components/DailyGoalBar';
 import { HeroInfo } from '../components/HeroInfo';
 import { PermsCard } from '../components/PermsCard';
 
 export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
-  const me = getSession()!;
+  const me = getSession()!, garage = useGarageVisual();
   const online = useOnline();
   const t = today();
   const todays = data.deliveries.filter(d => d.date === t);
@@ -44,10 +45,10 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
     const ret = data.deliveries.filter(d => d.returnState === 'devolver').length;
     if (ret) out.push({ tone: 'warn', icon: 'undo', text: `${ret} ${ret === 1 ? 'pacote' : 'pacotes'} para devolver à base`, go: 'entregas/devolucoes' });
     const dmg = data.damages.filter(d => d.status === 'aberto');
-    if (dmg.length) out.push({ tone: 'warn', icon: 'wrench', text: `${dmg.length} problema(s) no carro por resolver`, go: 'carro' });
+    if (dmg.length) out.push({ tone: 'warn', icon: 'wrench', text: `${dmg.length} problema(s) no carro por resolver`, go: 'carro/danos' });
     const v = data.vehicle;
     const lastKm = Math.max(v?.odometer || 0, ...data.shifts.map(s => s.kmEnd || s.kmStart || 0));
-    if (v?.nextServiceKm && lastKm && v.nextServiceKm - lastKm < 500) out.push({ tone: v.nextServiceKm <= lastKm ? 'bad' : 'warn', icon: 'gauge', text: `Revisão${v.nextServiceNote ? ` (${v.nextServiceNote})` : ''} aos ${v.nextServiceKm.toLocaleString('pt-BR')} km`, go: 'carro' });
+    if (v?.nextServiceKm && lastKm && v.nextServiceKm - lastKm < 500) out.push({ tone: v.nextServiceKm <= lastKm ? 'bad' : 'warn', icon: 'gauge', text: `Revisão${v.nextServiceNote ? ` (${v.nextServiceNote})` : ''} aos ${v.nextServiceKm.toLocaleString('pt-BR')} km`, go: 'carro/danos' });
     if (todays.length && !data.checklists.some(c => c.date === t)) out.push({ tone: 'info', icon: 'checkCircle', text: 'Checklist do carro de hoje ainda não feito', go: 'carro/checklist' });
     if (w.spending > data.settings.goals.spendWeek && data.settings.goals.spendWeek > 0) out.push({ tone: 'bad', icon: 'alert', text: `Gastos da semana passaram o teto (${brl(w.spending)} de ${brl(data.settings.goals.spendWeek)})`, go: 'financeiro' });
     return out;
@@ -88,7 +89,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
         {me.mode === 'local' && cloudReady && (
           <div className="callout warn" style={{ alignItems: 'center' }}>
             <Icon name="cloud" />
-            <p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste telemóvel: se o perder, perde tudo. Com conta ficam guardados e a equipe vê o mesmo.</p>
+            <p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste celular: se o perder, perde tudo. Com conta ficam guardados e a equipe vê o mesmo.</p>
             <button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button>
           </div>
         )}
@@ -112,6 +113,11 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
         </div>
 
         <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
+        <button className="card garage-home-link rise" onClick={() => go('carro')} aria-label="Abrir a Garagem 3D">
+          <img src={`/media/garage/${garage?.selected || 'car'}-mini.webp`} alt="" width={84} height={56} style={{ flex: 'none', objectFit: 'contain' }} />
+          <span className="grow"><b>Garagem 3D</b><br /><span className="garage-link-copy">Seu veículo, checklist e desempenho do dia</span></span>
+          <Icon name="right" size={18} />
+        </button>
         <div className="quick-actions">
           {([
             ['entregas/lista', 'list', 'Ler lista'],
@@ -169,7 +175,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
         <div className="col" style={{ gap: 16 }}>
         <div className="shortcuts">
           {[
-            ['plano', 'calendar', 'Plano'], ['carro', 'car', 'Carro'], ['historico', 'chart', 'Histórico'], ['relatorio', 'bars', 'Relatórios'],
+            ['plano', 'calendar', 'Plano'], ['carro', 'car', 'Garagem 3D'], ['historico', 'chart', 'Histórico'], ['relatorio', 'bars', 'Relatórios'],
           ].map(([k, i, l]) => <a key={k} className="shortcut" href={'#' + k}><span className="i"><Icon name={i} size={24} /></span>{l}</a>)}
         </div>
 

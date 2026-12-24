@@ -67,6 +67,11 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
+            urlPattern: ({ url }) => url.pathname.startsWith('/media/garage/') && url.pathname.endsWith('.glb'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'b2-garagem', expiration: { maxEntries: 6 }, cacheableResponse: { statuses: [200] } }
+          },
+          {
             urlPattern: ({ url }) => url.origin === 'https://tiles.openfreemap.org',
             handler: 'CacheFirst',
             options: { cacheName: 'b2-mapa', expiration: { maxEntries: 6000, maxAgeSeconds: 60 * 60 * 24 * 90 }, cacheableResponse: { statuses: [0, 200] } }

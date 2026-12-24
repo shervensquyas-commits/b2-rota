@@ -76,7 +76,7 @@ export function Assistant() {
         <div className="chat">
           <div className="bubble bot">
             Olá{name ? `, ${name}` : ''}! Sou o B2-Bot 💜 Pergunte-me qualquer coisa sobre o app.
-            {!online && <><br /><span className="small muted">Sem internet agora: respondo com o guia guardado no telemóvel.</span></>}
+            {!online && <><br /><span className="small muted">Sem internet agora: respondo com o guia guardado no celular.</span></>}
           </div>
           {msgs.map((m, i) => (
             <div key={i} className={'bubble ' + (m.role === 'user' ? 'me' : 'bot')}>

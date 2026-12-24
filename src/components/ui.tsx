@@ -53,7 +53,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
   );
 }
 
-// número com vírgula decimal (pt-BR) sem brigar com o teclado do telemóvel
+// número com vírgula decimal (pt-BR) sem brigar com o teclado do celular
 export function NumInput({ value, onChange, suffix, prefix, step, placeholder, id, decimals = 2, autoFocus }: {
   value: number | undefined | null; onChange: (v: number | undefined) => void; suffix?: string; prefix?: string; step?: number; placeholder?: string; id?: string; decimals?: number; autoFocus?: boolean;
 }) {

@@ -1,4 +1,4 @@
-// Converte um PDF (ex.: CAF enviada pelo WhatsApp) em imagens de página, no próprio telemóvel.
+// Converte um PDF (ex.: CAF enviada pelo WhatsApp) em imagens de página, no próprio celular.
 export async function pdfToImages(file: Blob, maxPages = 6, width = 2000, onPage?: (done: number, total: number) => void): Promise<Blob[]> {
   const pdfjs = await import('pdfjs-dist');
   const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;

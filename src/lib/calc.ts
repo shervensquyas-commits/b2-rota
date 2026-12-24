@@ -209,7 +209,7 @@ export function remindersFor(date: string, startTime: string, minutes: number, t
   const start = parseIso(date); start.setHours(h, m, 0, 0);
   const prev = parseIso(addDays(date, -1)); prev.setHours(20, 30, 0, 0);
   const out: Reminder[] = [
-    { at: prev, key: 'vespera', title: 'Amanhã tem rota 📦', body: 'Carregue o telemóvel, confira o combustível e deixe as etiquetas à mão.' },
+    { at: prev, key: 'vespera', title: 'Amanhã tem rota 📦', body: 'Carregue o celular, confira o combustível e deixe as etiquetas à mão.' },
     { at: new Date(start.getTime() - 30 * 60000), key: 'checklist', title: 'Faltam 30 min', body: 'Faça o checklist do carro e anote o km inicial.' },
     { at: start, key: 'inicio', title: 'Hora de sair!', body: 'Abra a rota otimizada e boas entregas.' },
   ];

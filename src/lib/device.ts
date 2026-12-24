@@ -1,4 +1,4 @@
-// Localização do telemóvel (com permissão): usada no clima, no mapa e na navegação.
+// Localização do celular (com permissão): usada no clima, no mapa e na navegação.
 import { useEffect, useState } from 'react';
 import { db, type LatLng } from './db';
 import { reverse } from './geo';

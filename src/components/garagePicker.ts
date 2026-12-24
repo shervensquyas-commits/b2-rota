@@ -1,0 +1,4 @@
+import * as T from 'three';
+import {classifyZone,type InspectZone} from '../lib/garageZone';
+import type {GarageVehicle} from '../lib/garageMetrics';
+export function pickGarageZone(e:PointerEvent,canvas:HTMLCanvasElement,camera:T.Camera,model:T.Object3D,bounds:T.Box3,id:GarageVehicle):InspectZone|null{const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return null;const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1),camera);const hit=ray.intersectObject(model,true)[0];if(!hit)return null;const point=model.worldToLocal(hit.point.clone()),sz=bounds.getSize(new T.Vector3());if(Math.min(sz.x,sz.y,sz.z)<=0)return null;const v=[(point.x-bounds.min.x)/sz.x,(point.y-bounds.min.y)/sz.y,(point.z-bounds.min.z)/sz.z].map(x=>Math.max(0,Math.min(1,x)));return classifyZone(id,v[0],v[1],v[2])}

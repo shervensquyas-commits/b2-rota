@@ -68,7 +68,7 @@ function ErrorsAdmin() {
   if (!list) return null;
   return (
     <div className="card">
-      <h3>Erros nos telemóveis <span className="chip gray">{list.length}</span></h3>
+      <h3>Erros nos celulares <span className="chip gray">{list.length}</span></h3>
       <p className="small muted">Erros de sincronização e de fotos que o app encontrou, com quem e quando.</p>
       {!list.length && <p className="small muted">Nenhum erro registado.</p>}
       {list.slice(0, 30).map(e => (

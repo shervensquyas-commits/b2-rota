@@ -115,7 +115,7 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
   };
   const lineLen = (lines || []).reduce((a, l) => a + l.coords.length, 0);
   useEffect(() => { fitAll(); }, [fitKey, loaded, pins.length, lineLen]);
-  // quando o mapa muda de tamanho (rodar o telemóvel, abrir o teclado) volta a enquadrar
+  // quando o mapa muda de tamanho (rodar o celular, abrir o teclado) volta a enquadrar
   useEffect(() => {
     if (!box.current || !('ResizeObserver' in window)) return;
     let t: number | undefined;

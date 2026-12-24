@@ -27,7 +27,7 @@ export default function Confirmado({ error }: { error?: string }) {
           </>
         )}
         <button className="btn lime lg block" onClick={open}>{expired ? 'Abrir o B2 Rota' : 'Entrar agora'} <Icon name="right" size={18} /></button>
-        {!expired && <p className="small muted">Se usa o app instalado no telemóvel, pode também fechar esta página e abri-lo.</p>}
+        {!expired && <p className="small muted">Se usa o app instalado no celular, pode também fechar esta página e abri-lo.</p>}
       </div>
     </div>
   );

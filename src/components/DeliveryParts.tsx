@@ -86,7 +86,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
       }));
       setLabelInfo(L);
       setReading('');
-      toast(L.source === 'ia' ? 'Etiqueta lida. Confira os campos.' : 'Lida no telemóvel. Confira com atenção.', 'info');
+      toast(L.source === 'ia' ? 'Etiqueta lida. Confira os campos.' : 'Lida no celular. Confira com atenção.', 'info');
     } catch {
       setReading('');
       toast('Não consegui ler a etiqueta. Preencha à mão.', 'err');

@@ -181,7 +181,7 @@ async function step(name: string, alive: () => void, fn: () => Promise<void>) {
   try { await fn(); } catch (e0) {
     let e: any = e0;
     alive();
-    // sessão caducada (telemóvel esteve parado): renova e tenta de novo, sem mostrar erro
+    // sessão caducada (celular esteve parado): renova e tenta de novo, sem mostrar erro
     if (classify(e) === 'auth' && supabase) {
       const { error } = await supabase.auth.refreshSession().catch(x => ({ error: x }));
       alive();

@@ -125,7 +125,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
 
             <div className="card pad0" id="contas">
               <div className="card-h" style={{ padding: '14px 16px 0' }}><h3>Contas a pagar</h3><button className="btn ghost sm" onClick={() => setBill('new')}><Icon name="plus" size={16} /> Conta</button></div>
-              {openBills.length === 0 ? <p className="muted small" style={{ padding: '4px 16px 16px' }}>Sem contas pendentes. Registe parcelas do carro, seguro, internet do telemóvel…</p> : (
+              {openBills.length === 0 ? <p className="muted small" style={{ padding: '4px 16px 16px' }}>Sem contas pendentes. Registe parcelas do carro, seguro, internet do celular…</p> : (
                 <div className="list">
                   {openBills.map(x => {
                     const dd = daysBetween(today(), x.due);
@@ -251,7 +251,7 @@ function BillSheet({ bill, onClose }: { bill: Bill | 'new' | null; onClose: () =
   return (
     <Sheet open={!!bill} onClose={onClose} title={bill === 'new' ? 'Nova conta a pagar' : 'Editar conta'}>
       <div className="col">
-        <Field label="Nome"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Parcela do carro, seguro, plano do telemóvel…" /></Field>
+        <Field label="Nome"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Parcela do carro, seguro, plano do celular…" /></Field>
         <div className="form-grid">
           <Field className="s3" label="Valor"><NumInput value={amount} onChange={setAmount} prefix="R$" /></Field>
           <Field className="s3" label="Vencimento"><input className="input" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>

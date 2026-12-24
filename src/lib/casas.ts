@@ -1,7 +1,7 @@
 import { db, mine, type Delivery, type LatLng } from './db';
 import { Casas, distM, medianPt, nameSim, tokens, type Cand } from './casasCore';
 
-// Guarda no telemóvel o cadastro de casas da cidade (IBGE) e escolhe a posição certa de cada morada.
+// Guarda no celular o cadastro de casas da cidade (IBGE) e escolhe a posição certa de cada morada.
 const KEY = 'casas1';
 let inst: Casas | null = null; let loading: Promise<Casas | null> | null = null; let failedAt = 0;
 export function loadCasas(): Promise<Casas | null> {

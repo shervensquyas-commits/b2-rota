@@ -3,17 +3,18 @@ import { registerSW } from 'virtual:pwa-register';
 import { cloudReady, supabase } from './sync';
 import { judgeBuild, type Verdict } from './versionCore';
 
-// Versão instalada neste telemóvel (muda a cada publicação)
+// Versão instalada neste celular (muda a cada publicação)
 declare const __B2_BUILD__: string;
 export const BUILD: string = __B2_BUILD__;
 
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
-  { id: '2026-12-24-rota', date: '2026-12-24', title: 'A ordem da rota não muda mais sozinha', items: [
+  { id: '2026-12-24-garagem', date: '2026-12-24', title: 'Rota firme e garagem nova', items: [
     { i: 'route', t: 'Sua rota fica como está', d: 'Antes o app mudava a ordem a cada entrega e isso bagunçou rotas. Agora a ordem só muda quando você toca em refazer.' },
     { i: 'edit', t: 'A sua ordem vale', d: 'Mudou a ordem à mão? Ela é mantida ao iniciar a rota. Entregas novas vão para o fim da lista.' },
     { i: 'locate', t: 'GPS mais exato', d: 'A rota só começa da sua posição quando o GPS está bom. Para acertar a porta de um cliente também.' },
+    { i: 'car', t: 'Garagem 3D', d: 'Carro, van ou moto com a cara do B2. Gire com o dedo e toque numa parte para conferir o checklist. Fica no Início.' },
     { i: 'refresh', t: 'Sem atualizar no meio da rua', d: 'O app espera você terminar a rota para instalar uma versão nova.' },
   ] },
   { id: '2026-12-23-b', date: '2026-12-22', title: 'O B2 Rota entrou no clima de Natal', items: [
@@ -121,7 +122,7 @@ export async function applyUpdate() {
     if (busy()) { applying = false; ping(); return; } // começou a rota durante o aviso
     // fala com este pacote e não com "o que estiver à espera": se foi trocado entretanto, nada acontece
     w.postMessage({ type: 'SKIP_WAITING' });
-    const finish = () => { // se o telemóvel não recarregar sozinho; só recarrega se este pacote entrou mesmo
+    const finish = () => { // se o celular não recarregar sozinho; só recarrega se este pacote entrou mesmo
       const inUse = w.state === 'activating' || w.state === 'activated';
       if (inUse && !busy()) return location.reload();
       applying = false; ping(); show(false, !inUse);

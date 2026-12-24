@@ -107,7 +107,7 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
         <p style={{ color: '#d9ccff', fontWeight: 600, marginTop: -6 }}>Menos quilómetros. Mais resultados.</p>
         <form className="auth-card" onSubmit={e => { e.preventDefault(); void submit(); }}>
           <h1 style={{ textAlign: 'center', fontSize: '1.3rem' }}>{mode === 'entrar' ? 'Acesse a sua conta' : 'Criar conta nova'}</h1>
-          {upgrading ? <p className="callout info small" style={{ padding: 10 }}>Depois de entrar, confirme se quer passar para a conta os dados que já tem neste telemóvel. Nada se perde.</p>
+          {upgrading ? <p className="callout info small" style={{ padding: 10 }}>Depois de entrar, confirme se quer passar para a conta os dados que já tem neste celular. Nada se perde.</p>
             : mode === 'criar' && <p className="small muted" style={{ textAlign: 'center', marginTop: -6 }}>Grátis. Depois escolhe se vai usar sozinho(a) ou em equipe.</p>}
           {cloudReady ? (
             <>
@@ -219,7 +219,7 @@ export function TeamSetup({ session, onDone }: { session: Session; onDone: (s: S
 }
 
 // Boas-vindas: as duas têm vídeo próprio; qualquer outra pessoa vê uma apresentação em slides
-// com o nome dela (falado pela voz do telemóvel, se estiver disponível).
+// com o nome dela (falado pela voz do celular, se estiver disponível).
 export function Welcome({ name, onClose }: { name: string; onClose: () => void }) {
   const n = name.trim().toLowerCase();
   if (/^bea/.test(n)) return <WelcomeVideo src="/media/welcome-beatriz.mp4" name={name} onClose={onClose} />;

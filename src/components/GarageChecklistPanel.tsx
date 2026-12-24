@@ -1,0 +1,13 @@
+import {useState,useEffect}from 'react';
+import {ZONE_LABEL,type InspectZone}from '../lib/garageZone';
+import type {GarageVehicle}from '../lib/garageMetrics';
+export type CheckEntry={k:string;l:string;hint:string;focus:string|null;color:string};
+export function GarageChecklistPanel({vehicle,items,entries,zone,onZone,onConfirm,onDamage,onInspect}:{vehicle:GarageVehicle;items:Record<string,boolean>;entries:CheckEntry[];zone:InspectZone|null;onZone:(z:InspectZone|null)=>void;onConfirm:(key:string)=>void;onDamage:(z:InspectZone)=>void;onInspect:(active:boolean)=>void}){
+ const [selected,setSelected]=useState<string|null>(null);useEffect(()=>{if(zone)setSelected(null)},[zone]);const chosen=entries.find(x=>x.k===selected);
+ useEffect(()=>{onInspect(!!zone||!!selected)},[zone,selected,onInspect]);useEffect(()=>()=>onInspect(false),[onInspect]);
+ const close=()=>{setSelected(null);onZone(null)};
+ return <div className="card col"><div className="row"><b>Checklist {entries.filter(x=>items[x.k]).length}/{entries.length}</b><button type="button" className="btn ghost sm" onClick={close}>Retomar giro</button></div><div className="row wrap" aria-label="Regiões de inspeção">{(Object.keys(ZONE_LABEL) as InspectZone[]).map(z=><button type="button" key={z} className={'chip '+(zone===z?'lime':'gray')} onClick={()=>onZone(z)}>{vehicle==='moto'&&z==='capo'?'Manutenção':ZONE_LABEL[z]}</button>)}</div>
+ {zone&&!chosen&&<div className="col"><b>{vehicle==='moto'&&zone==='capo'?'Região de manutenção ilustrativa':ZONE_LABEL[zone]}</b><span className="small muted">A região não indica a condição real de uma peça.</span>{entries.filter(x=>x.focus===zone).map(x=><button type="button" key={x.k} className="btn soft sm" onClick={()=>setSelected(x.k)}>{x.l}</button>)}<button type="button" className="btn line sm" onClick={()=>onDamage(zone)}>Registrar dano na região</button></div>}
+ {chosen&&<div className="callout"><div className="grow"><b>{chosen.l}</b><p>{chosen.hint}</p><p className="small muted">Confirme somente após verificar manualmente.</p></div><button type="button" className="btn lime sm" disabled={!!items[chosen.k]} onClick={()=>onConfirm(chosen.k)}>{items[chosen.k]?'Verificado':'Confirmar verificado'}</button>{chosen.k==='pneus'&&<button type="button" className="btn line sm" onClick={()=>onDamage('pneus')}>Registrar dano no pneu</button>}</div>}
+ <div className="checkgrid">{entries.map(x=><button type="button" key={x.k} className={'checktile'+(items[x.k]?' ok':'')+(selected===x.k?' cur':'')} onClick={()=>{onZone(null);setSelected(x.k)}} aria-pressed={selected===x.k}>{items[x.k]?'✓ ':''}{x.l}</button>)}</div></div>
+}

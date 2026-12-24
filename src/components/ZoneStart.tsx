@@ -91,7 +91,7 @@ export function StartSheet({ open, onClose, choice, setChoice, pending, hasBase,
     <Sheet open={open} onClose={onClose} title="Por onde começar?">
       <div className="col" style={{ gap: 8 }}>
         {opt({ type: 'auto' }, 'Automático', 'Hoje: GPS atual. Sem GPS, escolha outro início. Outro dia: da base', 'sparkle')}
-        {opt({ type: 'gps' }, 'Onde estou agora', 'Usa o GPS do telemóvel', 'locate')}
+        {opt({ type: 'gps' }, 'Onde estou agora', 'Usa o GPS do celular', 'locate')}
         {opt({ type: 'base' }, 'Base', hasBase ? 'O ponto de partida definido em Perfil' : 'Ainda não definiu a base (Perfil → Rota)', 'home', !hasBase)}
         {opt({ type: 'last' }, 'Última parada registrada', hasLast ? 'Começa da última entrega tratada hoje, não da posição atual' : 'Sem última parada com posição válida', 'flag', !hasLast)}
         <button className={'pick' + (choice.type === 'entrega' ? ' on' : '')} onClick={() => setPickOne(!pickOne)}>

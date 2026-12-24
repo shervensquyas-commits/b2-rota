@@ -11,7 +11,7 @@ export function listenInstall() {
 
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-// telemóvel/tablet: ecrã tátil e sem rato. No notebook/computador não aparece.
+// celular/tablet: ecrã tátil e sem rato. No notebook/computador não aparece.
 export const isMobile = () => /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
 
 // usado também no Perfil: o evento do Chrome chega cedo, por isso fica guardado aqui
@@ -58,7 +58,7 @@ export function InstallBanner() {
         <b>Instale o B2 Rota</b>
         {iosHelp
           ? <p>Toque em <span className="ios-share"><Icon name="upload" size={14} /></span> <b>Partilhar</b> e depois em <b>“Adicionar ao ecrã principal”</b>.</p>
-          : <p>Fica com ícone no telemóvel, abre em ecrã inteiro e funciona sem internet.</p>}
+          : <p>Fica com ícone no celular, abre em ecrã inteiro e funciona sem internet.</p>}
       </div>
       <div className="col" style={{ gap: 6, flex: 'none' }}>
         {!iosHelp && <button className="btn lime sm" onClick={install}><Icon name="download" size={16} /> Instalar</button>}

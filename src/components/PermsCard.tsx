@@ -31,7 +31,7 @@ export function PermsCard() {
         <h3>Ativar localização e avisos</h3>
         <p className="small muted">
           {denied
-            ? 'Foi recusado antes. Ative nas definições do telemóvel: Definições → Apps/Safari → B2 Rota → Localização e Notificações.'
+            ? 'Foi recusado antes. Ative nas definições do celular: Definições → Apps/Safari → B2 Rota → Localização e Notificações.'
             : 'O clima, o mapa e a navegação usam onde vocês estão. Os avisos dizem se é bom dia para entregas, se vem chuva e lembram do plano.'}
         </p>
         <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>

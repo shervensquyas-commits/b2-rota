@@ -1,6 +1,6 @@
 // Leitura de etiquetas (Shopee/SPX, TikTok Shop, Total Express, Amazon, Correios, J&T…)
 // 1) Com internet: a foto vai para /api/label (IA de visão) e volta em campos.
-// 2) Sem internet: OCR no próprio telemóvel (Tesseract) + regras abaixo.
+// 2) Sem internet: OCR no próprio celular (Tesseract) + regras abaixo.
 import { onlyDigits } from './format';
 
 export interface LabelFields {
@@ -32,7 +32,7 @@ export async function readLabel(img: Blob, onStage?: (s: string) => void): Promi
       }
     } catch { /* cai para o OCR local */ }
   }
-  onStage?.('A ler no telemóvel (sem internet)…');
+  onStage?.('A ler no celular (sem internet)…');
   const { createWorker } = await import('tesseract.js');
   const w = await createWorker('por');
   try {

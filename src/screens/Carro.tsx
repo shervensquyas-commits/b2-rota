@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import {ZONE_LABEL,type InspectZone} from '../lib/garageZone';
 import { Icon } from '../components/Icon';
 import { Car3D, DAMAGE_HEX, DAMAGE_LABEL, CAR_COLORS, BODY_TYPES, bodyFromModel, type BodyType, type CarFocus } from '../components/Car3D';
 import { Confirm, Field, NumInput, Ring, Seg, Sheet, TopBar } from '../components/ui';
@@ -6,6 +7,10 @@ import { type Data, type useRoute as UR, go, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Checklist, type Damage, type DamageType, type Vehicle } from '../lib/db';
 import { brl, shortDate, today } from '../lib/format';
 import { ExpenseSheet } from './Financeiro';
+
+const GaragePanel = lazy(() => import('../components/GaragePanel'));
+type CarMode = 'garage' | 'checklist' | 'danos';
+const carMode = (sub?: string): CarMode => sub === 'danos' ? 'danos' : sub === 'checklist' ? 'checklist' : 'garage';
 
 // checklist visual: cada item aponta a peça no carro 3D
 const ITEMS: { k: string; l: string; hint: string; icon: string; focus: CarFocus; color: string }[] = [
@@ -18,15 +23,17 @@ const ITEMS: { k: string; l: string; hint: string; icon: string; focus: CarFocus
   { k: 'vidros', l: 'Vidros e retrovisores', hint: 'Limpos e bem regulados; limpador a funcionar.', icon: 'eye', focus: 'vidros', color: '#38bdf8' },
   { k: 'estepe', l: 'Estepe e triângulo', hint: 'Estepe cheio, macaco e chave de roda na mala.', icon: 'tire', focus: 'traseira', color: '#64748b' },
   { k: 'documentos', l: 'Documentos', hint: 'CRLV do carro e CNH.', icon: 'file', focus: null, color: '#6b21d6' },
-  { k: 'celular', l: 'Telemóvel e carregador', hint: 'Bateria cheia e cabo no carro.', icon: 'phone', focus: null, color: '#ec4899' },
+  { k: 'celular', l: 'Celular e carregador', hint: 'Bateria cheia e cabo no carro.', icon: 'phone', focus: null, color: '#ec4899' },
   { k: 'bolsa', l: 'Sacos, fita e caneta', hint: 'Para organizar os pacotes.', icon: 'box', focus: null, color: '#f97316' },
 ];
 
 export default function Carro({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
   const v = data.vehicle;
-  const [mode, setMode] = useState<'checklist' | 'danos'>(route.sub === 'danos' ? 'danos' : 'checklist');
+  const [mode, setMode] = useState<CarMode>(() => carMode(route.sub));
+  useEffect(() => setMode(carMode(route.sub)), [route.sub]);
   const [focus, setFocus] = useState<CarFocus>(null);
   const [cur, setCur] = useState<string | null>(null);
+  const [damageZone,setDamageZone]=useState<InspectZone|null>(null);
   const [pick, setPick] = useState<{ p: [number, number, number]; n: [number, number, number]; part: string } | null>(null);
   const [sel, setSel] = useState<Damage | null>(null);
   const [svc, setSvc] = useState(false);
@@ -55,8 +62,10 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
 
   return (
     <>
-      <TopBar title="Carro" noBack />
+      <TopBar title={mode === 'garage' ? 'Garagem 3D' : 'Carro'} noBack />
       <div className="page" style={{ maxWidth: 1100 }}>
+        <Seg value={mode} onChange={(m: CarMode) => { setMode(m); setFocus(null); setCur(null); setSel(null); setPick(null); go(m === 'garage' ? 'carro' : 'carro/' + m); }} options={[["garage", "Garagem 3D"], ['checklist', `Checklist ${done}/${ITEMS.length}`], ['danos', `Danos ${open.length ? `(${open.length})` : ''}`]]} />
+        {mode === 'garage' && <Suspense fallback={<div className="card" role="status">Carregando garagem…</div>}><GaragePanel data={data} items={items} entries={ITEMS} onConfirm={tap} onDamage={zone=>{setDamageZone(zone);setMode("danos");go("carro/danos")}}/></Suspense>}
         <div className="card">
           <div className="row">
             <span className="badge-ic" style={{ width: 52, height: 52 }}><Icon name="car" size={26} /></span>
@@ -75,9 +84,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
           <button className="btn soft sm" style={{ marginTop: 10 }} onClick={() => setSvc(true)}><Icon name="gauge" size={16} /> Definir próxima revisão</button>
         </div>
 
-        <Seg value={mode} onChange={m => { setMode(m); setFocus(null); setCur(null); }} options={[['checklist', `Checklist rápido ${done}/${ITEMS.length}`], ['danos', `Danos ${open.length ? `(${open.length})` : ''}`]]} />
-
-        <div className="two-col">
+        {mode !== 'garage' && <div className="two-col">
           <div className="col">
             <div className="card col" style={{ position: 'relative' }}>
               <Car3D body={body} damages={mode === 'danos' ? data.damages : []} color={color} focus={mode === 'checklist' ? focus : null} selected={sel?.id}
@@ -90,7 +97,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
                   <button className="btn ghost sm" onClick={() => { setCur(null); setFocus(null); }}>Ok</button>
                 </div>
               )}
-              {mode === 'danos' && <div className="row wrap">{Object.entries(DAMAGE_LABEL).map(([k, l]) => <span key={k} className="chip gray"><i style={{ width: 9, height: 9, borderRadius: 9, background: DAMAGE_HEX[k], display: 'inline-block' }} />{l}</span>)}</div>}
+              {mode === 'danos' && damageZone && <div className="callout info">Região escolhida: {ZONE_LABEL[damageZone]}. Toque no modelo de danos para posicionar a marcação; confirme em Guardar.</div>}{mode === 'danos' && <div className="row wrap">{Object.entries(DAMAGE_LABEL).map(([k, l]) => <span key={k} className="chip gray"><i style={{ width: 9, height: 9, borderRadius: 9, background: DAMAGE_HEX[k], display: 'inline-block' }} />{l}</span>)}</div>}
               <div className="car-types" role="radiogroup" aria-label="Tipo de carro">
                 {BODY_TYPES.map(t => (
                   <button key={t.k} role="radio" aria-checked={body === t.k} className={'car-type' + (body === t.k ? ' on' : '')} title={t.ex}
@@ -154,7 +161,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
               )}
             </div>
           </div>
-        </div>
+        </div>}
       </div>
       <DamageSheet pick={pick} damage={sel} onClose={() => { setPick(null); setSel(null); }} />
       <ServiceSheet open={svc} onClose={() => setSvc(false)} v={v} lastKm={lastKm} />

@@ -1,3 +1,4 @@
+import { GarageVisualProvider, DailyGoalBar } from './components/DailyGoalBar';
 import {DiagnosticLifecycle} from './screens/Diagnostic';
 import type React from 'react';
 import { Component, type ReactNode, useEffect, useRef, useState, lazy, Suspense } from 'react';
@@ -59,7 +60,7 @@ const NAV = [
 const SIDE_EXTRA = [
   { k: 'plano', l: 'Plano do dia', i: 'calendar' },
   { k: 'historico', l: 'Histórico', i: 'chart' },
-  { k: 'carro', l: 'Carro', i: 'car' },
+  { k: 'carro', l: 'Garagem 3D', i: 'car' },
   { k: 'relatorio', l: 'Relatório', i: 'file' },
 ];
 
@@ -115,7 +116,7 @@ export default function App() {
     return () => { live = false; };
   }, [session?.mode, session?.teamId, session?.userId]);
   const moveLocalData = async (o: MigrationOffer) => {
-    try { const n = await confirmMigration(o); toast(`${n} registos deste telemóvel passaram para a conta. ☁️`, 'ok'); }
+    try { const n = await confirmMigration(o); toast(`${n} registos deste celular passaram para a conta. ☁️`, 'ok'); }
     catch (e: any) { toast(String(e?.message || e), 'err'); }
   };
 
@@ -198,9 +199,11 @@ function Main() {
     case 'admin': el = isAdmin ? <Admin /> : <Home {...props} sync={sync} />; break;
     default: el = <Home {...props} sync={sync} />;
   }
+  const showGoal = (screen === 'entregas' && !route.sub) || (screen === 'rotas' && !route.sub);
+  const visualScope = session.teamId + ':' + session.userId;
   const active = NAV.some(n => n.k === screen) ? screen : SIDE_EXTRA.some(n => n.k === screen) ? screen : 'inicio';
   return (
-    <div className="shell">
+    <GarageVisualProvider key={visualScope} scope={visualScope} data={data}><div className="shell">
       <nav className="sidenav" aria-label="Menu">
         <div className="brand-row"><img src="/icons/icon-192.png" alt="" /><div className="wordmark"><b>B2 </b><i>Rota</i></div></div>
         {NAV.map(n => <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''}><Icon name={n.i} size={20} /> {n.l}</a>)}
@@ -215,6 +218,7 @@ function Main() {
       <main className="main">
         <UpdateBar /><MaintBar /><PreviewBar /><DiagnosticLifecycle uid={session.userId} />
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
+        {showGoal && <DailyGoalBar />}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>
       <nav className="bottomnav" aria-label="Menu principal">
@@ -233,7 +237,7 @@ function Main() {
       <Replies hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <Toasts />
-    </div>
+    </div></GarageVisualProvider>
   );
 }
 

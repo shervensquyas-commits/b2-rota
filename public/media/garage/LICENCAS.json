@@ -1,0 +1,35 @@
+[
+  {
+    "id": "car",
+    "source": "https://mint.gg/free-3d-models/cream-hatchback-car",
+    "download": "https://cdn.mint.gg/owned-artifacts/f0cf79d5a0ddebbe7b5051f3dfac5bf4d261dd0643994f8f2656cede46b3c36d",
+    "license": "CC0-1.0; source page verified",
+    "bytes": 2208004,
+    "sha256": "4f4632281d3c509180d3e8f04626b5f3e6d73d5505830a474dee2456c6a32ddb",
+    "triangles": 18636,
+    "textures": 3,
+    "extensions": []
+  },
+  {
+    "id": "van",
+    "source": "https://mint.gg/free-3d-models/white-delivery-van",
+    "download": "https://cdn.mint.gg/owned-artifacts/13f1d50ed2dc15df034427f87b2e335bdf67714e76a624e145fe125394d1286a",
+    "license": "CC0-1.0; source page verified",
+    "bytes": 1778440,
+    "sha256": "c3ee05226957ba82ae948b67933f40a586e00145b873397116b0ccf344b3828e",
+    "triangles": 19724,
+    "textures": 3,
+    "extensions": []
+  },
+  {
+    "id": "moto",
+    "source": "https://mint.gg/free-3d-models/delivery-motorcycle-with-box",
+    "download": "https://cdn.mint.gg/owned-artifacts/62a322738aa8d21d06e67107c9a2ff2e7da6de16f6818cc4fd679bd69dff37d7",
+    "license": "CC0-1.0; source page verified",
+    "bytes": 1969776,
+    "sha256": "8002b4a78c7f5f9b2d4550e5691983120478dbf070f26d553f6dbceb8ce49ff0",
+    "triangles": 19314,
+    "textures": 3,
+    "extensions": []
+  }
+]

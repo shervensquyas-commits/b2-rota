@@ -84,10 +84,10 @@ export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => v
   }
   const { createWorker } = await import('tesseract.js');
   let page = 0;
-  const w = await createWorker('por', 1, { logger: (m: any) => { if (m.status === 'recognizing text') report(((page + (m.progress || 0)) / imgs.length) * 100, `Sem internet: a ler página ${page + 1} de ${imgs.length} no telemóvel`); } });
+  const w = await createWorker('por', 1, { logger: (m: any) => { if (m.status === 'recognizing text') report(((page + (m.progress || 0)) / imgs.length) * 100, `Sem internet: a ler página ${page + 1} de ${imgs.length} no celular`); } });
   try {
     let text = '';
-    for (page = 0; page < imgs.length; page++) { report((page / imgs.length) * 100, `Sem internet: a ler página ${page + 1} de ${imgs.length} no telemóvel`); text += '\n' + (await w.recognize(imgs[page])).data.text; }
+    for (page = 0; page < imgs.length; page++) { report((page / imgs.length) * 100, `Sem internet: a ler página ${page + 1} de ${imgs.length} no celular`); text += '\n' + (await w.recognize(imgs[page])).data.text; }
     report(100, 'Leitura terminada');
     return parseManifestText(text);
   } finally { await w.terminate(); }

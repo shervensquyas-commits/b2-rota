@@ -1,0 +1,3 @@
+export type InspectZone='capo'|'pneus'|'luzes'|'vidros'|'traseira'|'tanque'|'body';
+export const ZONE_LABEL:Record<InspectZone,string>={capo:'Região de manutenção / capô',pneus:'Pneus e rodas',luzes:'Faróis e lanternas',vidros:'Vidros e retrovisores',traseira:'Traseira',tanque:'Combustível',body:'Carroceria'};
+export function classifyZone(id:string,x:number,y:number,z:number):InspectZone|null{if(![x,y,z].every(v=>Number.isFinite(v)&&v>=0&&v<=1))return null;if(y<.36&&(z<.35||z>.65)&&(id==='moto'||Math.abs(x-.5)>.25))return 'pneus';if((z>.92||z<.08)&&y<.56&&y>.23)return 'luzes';if(id==='moto')return 'capo';if(z>.63&&y>.42)return 'capo';if(y>.65&&z>.25&&z<.8)return 'vidros';if(z<.19)return 'traseira';return 'body'}

@@ -37,7 +37,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const okPt = (d: Delivery) => d.lat != null && d.lng != null && insideCity({ lat: d.lat, lng: d.lng });
   const located = all.filter(okPt);
   const missing = all.filter(d => !okPt(d) && d.status === 'pendente');
-  // zona do dia e ponto de partida (guardados por dia neste telemóvel)
+  // zona do dia e ponto de partida (guardados por dia neste celular)
   const [zone, setZoneS] = useState<Zone>(() => loadZone(date));
   const [startC, setStartS] = useState<StartChoice>(() => loadStart(date));
   useEffect(() => { setZoneS(loadZone(date)); setStartS(loadStart(date)); }, [date]);
@@ -125,7 +125,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const recentManualPin=!!cache&&manualPinNewerThanCache(pending,cache.at,cache.sig);
   const legacy=!!cache&&!recentManualPin&&canResumeLegacy(cache.sig,located,s.base,zone,startC);
   const stale = cache && cache.sig !== sig && !legacy;
-  // a ordem mudou depois do traçado (à mão ou noutro telemóvel): não desenhar a linha antiga
+  // a ordem mudou depois do traçado (à mão ou noutro celular): não desenhar a linha antiga
   const orderChanged = !!cache && !stale && (legacy || !sameRouteOrder(cache.trips, ordered.map(d => d.id))); // rota antiga não guardava a longitude: mantém a ordem, mas a linha não vale
   // Antes de recalcular, não desenhar partida da base como se fosse GPS escolhido.
   const provisionalStart = startC.type === 'base' ? s.base : null;
