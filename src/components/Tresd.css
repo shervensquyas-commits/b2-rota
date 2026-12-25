@@ -1,6 +1,7 @@
 .abertura{position:fixed;inset:0;z-index:9000;border:0;padding:0;margin:0;width:100%;background:linear-gradient(#1c0850,#6b21d6);color:#fff;overflow:hidden;cursor:pointer;font:inherit}
 .abertura.sai{animation:ab-sai .5s cubic-bezier(.7,0,.84,.4) .28s both}@keyframes ab-sai{from{clip-path:circle(120% at 50% 44%)}to{clip-path:circle(0 at 50% 44%)}}
 .abertura .palco{position:absolute;inset:0;opacity:0;transition:opacity .35s}.abertura.viu .palco{opacity:1}
+.abertura .palco video{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 45%}.abertura.filme .trilha i{animation-duration:3.2s}.abertura.filme.sai{animation-delay:0s}
 .abertura:after{content:"";position:absolute;inset:auto 0 0;height:38%;background:linear-gradient(rgba(16,4,48,0),rgba(16,4,48,.78));pointer-events:none}.abertura .marca,.abertura .txt{z-index:2}
 .abertura .marca{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 8vh);text-align:center;font:800 2.7rem/1 var(--display);letter-spacing:-.02em;text-shadow:0 4px 22px rgba(20,4,60,.45)}.abertura .marca b{color:#fff}.abertura .marca i{color:var(--lime);font-style:italic}
 .abertura .txt{position:absolute;left:24px;right:24px;bottom:calc(env(safe-area-inset-bottom) + 7vh);display:grid;gap:4px;justify-items:center;text-align:center;font-size:1rem;color:#fff;text-shadow:0 2px 12px rgba(20,4,60,.7)}.abertura .txt>b{font:700 1.5rem/1.2 var(--display)}

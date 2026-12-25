@@ -3,7 +3,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { criaBot, telaTex, Mola, type Bot3D, type Roupa } from './bot3d';
 export type Veiculo = 'car' | 'van' | 'moto';
-const ASSENTO: Record<Veiculo, [number, number, number]> = { car: [-.05, -.98, 1.05], van: [.35, -.98, 1.1], moto: [.1, -1.5, .92] }; // z, y a partir do teto, escala do boneco
+const ASSENTO: Record<Veiculo, [number, number, number]> = { car: [-.05, -1.34, 1.05], van: [.35, -1.34, 1.1], moto: [.1, -1.86, .92] }; // z, y a partir do teto, escala do boneco
 export interface Carro3D { grupo: T.Group; bot: Bot3D; altura: number; passo(dt: number, op?: { vel?: number; giro?: number }): void; fantasma(k: number): void; veste(r: Roupa, cores?: string[]): void; dispose(): void }
 export function sombraMole() { const t = telaTex(128, 128, c => { const g = c.createRadialGradient(64, 64, 8, 64, 64, 62); g.addColorStop(0, 'rgba(22,8,52,.62)'); g.addColorStop(.6, 'rgba(22,8,52,.3)'); g.addColorStop(1, 'rgba(22,8,52,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }); const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = .03; m.renderOrder = 1; return m; }
 export async function criaCarro(v: Veiculo, roupa: Roupa, cores: string[] = [], sombra = true): Promise<Carro3D> {

@@ -67,7 +67,12 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.pathname.startsWith('/media/garage/') && url.pathname.endsWith('.glb'),
+            urlPattern: ({ url }) => url.pathname.startsWith('/media/abertura/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'b2-abertura', expiration: { maxEntries: 4 }, cacheableResponse: { statuses: [200] } }
+          },
+          {
+            urlPattern: ({ url }) => /^\/media\/(garage|bot)\//.test(url.pathname) && url.pathname.endsWith('.glb'),
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'b2-garagem', expiration: { maxEntries: 6 }, cacheableResponse: { statuses: [200] } }
           },
