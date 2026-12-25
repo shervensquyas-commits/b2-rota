@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Bar, Confirm, Field, NumInput, Seg, Sheet, TopBar, Toggle } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Bill, type Expense, type ExpenseCat } from '../lib/db';
 import { brl, dur, num, today, weekRange, monthRange, shortDate, daysBetween, addDays, parseIso, iso } from '../lib/format';
 import { goalForecast, kmPerL, period } from '../lib/calc';
+import { useNovo, vibra } from '../novo/novo';
 
 export const CATS: Record<ExpenseCat, { l: string; i: string }> = {
   combustivel: { l: 'Combustível', i: 'fuel' }, manutencao: { l: 'Manutenção', i: 'wrench' }, estacionamento: { l: 'Estacionamento', i: 'parking' },
@@ -12,8 +13,28 @@ export const CATS: Record<ExpenseCat, { l: string; i: string }> = {
 };
 
 type P = 'dia' | 'semana' | 'mes';
+/** O lucro em destaque; tocar numa barra mostra aquele dia. */
+function Resumo({ a, b, p, per, goal, data, pagar }: { a: string; b: string; p: P; per: ReturnType<typeof period>; goal: number; data: Data; pagar: Bill[] }) {
+  const [sel, setSel] = useState<string | null>(null); useEffect(() => setSel(null), [p]);
+  const dias = useMemo(() => { if (p === 'dia') return []; const r: { d: string; v: number; n: number }[] = []; for (let d = a; d <= b; d = addDays(d, 1)) { if (d > today()) { r.push({ d, v: 0, n: -1 }); continue; } const x = period(d, d, data); r.push({ d, v: x.profit, n: x.delivered }); } return r; }, [a, b, p, data]);
+  const mx = Math.max(1, ...dias.map(x => x.v)), at = dias.find(x => x.d === sel), pct = goal > 0 ? Math.max(0, Math.min(1, per.profit / goal)) : 0;
+  return (
+    <>
+      <section className="fin rise">
+        <span className="fin-r">{at ? `Lucro de ${shortDate(at.d)}` : `Lucro ${p === 'dia' ? 'de hoje' : p === 'semana' ? 'da semana' : 'do mês'}`}</span>
+        <b className="fin-v num" key={sel || p}>{brl(at ? at.v : per.profit)}</b>
+        <span className="fin-s">{at ? `${at.n} ${at.n === 1 ? 'entrega' : 'entregas'}` : `${brl(per.revenue)} de ganhos, ${brl(per.spending)} de gastos`}</span>
+        {goal > 0 && !at && <><div className="fin-m" role="img" aria-label={`${Math.round(pct * 100)}% da meta`}><i style={{ width: `${pct * 100}%` }} /></div><span className="fin-s">{pct >= 1 ? 'Meta batida!' : `Faltam ${brl(goal - per.profit)} para a meta de ${brl(goal)}`}</span></>}
+        {dias.length > 0 && <div className={'fin-b ' + p}>{dias.map((x, i) => <button key={x.d} disabled={x.n < 0} aria-pressed={sel === x.d} aria-label={`${shortDate(x.d)}: ${brl(x.v)}`} onClick={() => { vibra(5); setSel(sel === x.d ? null : x.d); }}><i style={{ height: `${x.n < 0 ? 3 : Math.max(5, x.v / mx * 100)}%`, animationDelay: `${i * (p === 'mes' ? 12 : 45)}ms` }} className={(x.d === today() ? 'hoje' : '') + (x.v < 0 ? ' neg' : '')} />{p === 'semana' && <span>{['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][parseIso(x.d).getDay()]}</span>}</button>)}</div>}
+      </section>
+      {pagar.map(x => <button key={x.id} className="fin-c" onClick={() => document.getElementById('contas')?.scrollIntoView({ behavior: 'smooth' })}><span className="badge-ic"><Icon name="receipt" /></span><span className="grow"><b>{x.name}</b><span>{daysBetween(today(), x.due) === 0 ? 'Vence hoje' : 'Atrasada'} · {brl(x.amount)}</span></span><Icon name="right" size={18} /></button>)}
+    </>
+  );
+}
+
 export function Financeiro({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
   const [p, setP] = useState<P>('semana');
+  const nova = useNovo();
   const [exp, setExp] = useState(false);
   const [bill, setBill] = useState<Bill | 'new' | null>(null);
   const [delExp, setDelExp] = useState<Expense | null>(null);
@@ -46,12 +67,12 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
         <Seg value={p} onChange={setP} options={[['dia', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês']]} />
         <p className="small muted" style={{ marginTop: -6 }}>{a === b ? shortDate(a) : `${shortDate(a)} a ${shortDate(b)}`}</p>
 
-        <div className="grid g4 collapse">
+        {nova ? <Resumo a={a} b={b} p={p} per={per} goal={goalProfit} data={data} pagar={openBills.filter(x => daysBetween(today(), x.due) <= 0)} /> : <div className="grid g4 collapse">
           <div className="tile plain"><span className="ic"><Icon name="box" /></span><span className="v">{per.delivered}</span><span className="l muted">Entregas</span></div>
           <div className="tile plain"><span className="ic" style={{ background: 'var(--good-50)', color: 'var(--good)' }}><Icon name="dollar" /></span><span className="v">{brl(per.revenue)}</span><span className="l muted">Ganhos</span></div>
           <div className="tile plain"><span className="ic" style={{ background: 'var(--bad-50)', color: 'var(--bad)' }}><Icon name="receipt" /></span><span className="v">{brl(per.spending)}</span><span className="l muted">Despesas</span></div>
           <div className="tile lime"><span className="ic"><Icon name="wallet" /></span><span className="v">{brl(per.profit)}</span><span className="l">Lucro líquido</span></div>
-        </div>
+        </div>}
 
         <div className="two-col">
           <div className="col">

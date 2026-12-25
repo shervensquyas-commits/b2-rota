@@ -27,6 +27,11 @@ import { ShareRouteSheet } from '../components/ShareRoute';
 import { StartSheet, ZoneSheet, circleCoords, inZone, loadStart, loadZone, saveStart, saveZone, startLabel, zoneLabel, type StartChoice, type Zone } from '../components/ZoneStart';
 import { ClearRouteSheet, RowActions, StopSheet, STOP_TYPES, finishStop, stopMinutesBefore, stopSlots } from '../components/RouteEdit';
 import type { RouteStop } from '../lib/db';
+import { useNovo } from '../novo/novo';
+import { Folha, folgaDe, type FolhaRef } from '../novo/Folha';
+import { Desliza } from '../novo/Desliza';
+import { useSeason } from '../lib/season';
+import '../novo/novo.css';
 
 const TRES_LAGOAS_PT = { lat: -20.7849, lng: -51.7007 };
 const TRIP_COLORS = ['#6b21d6', '#0ea5e9', '#e11d48', '#f59e0b', '#16a34a'];
@@ -75,6 +80,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const [stopSheet, setStopSheet] = useState<{ edit: RouteStop | null } | null>(null);
   const [rowAct, setRowAct] = useState<Delivery | null>(null);
   const [clear, setClear] = useState(false);
+  const nova = useNovo(), festa = useSeason(), folha = useRef<FolhaRef>(null), [tapa, setTapa] = useState(330), [aberta, setAberta] = useState('meia'), [sel, setSel] = useState<string | null>(null), [sim, setSim] = useState<Delivery | null>(null), [nao, setNao] = useState<Delivery | null>(null);
   const dayStops = data.routeStops.filter(x => x.date === date);
 
   useEffect(() => { db.meta.get(key).then(r => setCache(r?.value ?? null)); }, [key]);
@@ -198,7 +204,117 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     return [{ coords: pts, color: '#9b8ac9', dashed: true }];
   }
 
-  if (navMode) return <NavMode data={data} ordered={ordered} pins={pins} lines={lines} date={date} model={model} slots={slots} />;
+  const modais = <>
+      <ZoneSheet open={zoneSheet} onClose={() => setZoneSheet(false)} zone={zone} setZone={setZone} pending={pendingAll} onDrawCircle={() => { if (zone.mode !== 'circulo') setZone({ mode: 'circulo', center: pendingAll[0] ? { lat: pendingAll[0].lat!, lng: pendingAll[0].lng! } : TRES_LAGOAS_PT, km: 1.5 }); setMapMode('zona'); }} />
+      <StartSheet open={startSheet} onClose={() => setStartSheet(false)} choice={startC} setChoice={setStartC} pending={pendingAll} hasBase={!!s.base} hasLast={!!lastRouteStop(all, insideCity)} onPickMap={() => setMapMode('inicio')} settings={s} />
+      <StopSheet open={!!stopSheet} onClose={() => setStopSheet(null)} date={date} ordered={ordered} editing={stopSheet?.edit} />
+      <Sheet open={!!ask} onClose={() => setAsk(null)} title={ask === 'refazer' ? 'Refazer a ordem?' : 'Já existe uma ordem para esta rota'}>
+        <div className="col">
+          <p className="small muted" style={{ margin: 0 }}>{isManual(date) ? 'Você mudou a ordem à mão. Refazer substitui essa ordem.' : 'As entregas mudaram depois do cálculo. Refazer pode mudar a ordem toda.'}{ordered.some(d => d.seq == null) ? ' As entregas novas estão no fim da lista.' : ''}</p>
+          <button className="btn lime lg block" onClick={() => { const start = ask === 'iniciar'; setAsk(null); if (start) go('rotas/nav'); }}>Continuar com esta ordem</button>
+          <button className="btn soft block" disabled={busy} onClick={async () => { const start = ask === 'iniciar'; setAsk(null); if (await optimize(refazerGps) && start) go('rotas/nav'); }}>Refazer a ordem</button>
+        </div>
+      </Sheet>
+      <RowActions d={rowAct} onClose={() => setRowAct(null)} />
+      <ReportSheet open={reportOpen} onClose={() => setReportOpen(false)} snap={() => ({ n: ordered.length, appKm: cache?.trips.reduce((a, t) => a + t.km, 0) || 0, appMin: cache?.driveMin || 0, extKm: cache?.google?.km, extMin: cache?.google?.min, via: cache?.google?.via, start: cache?.start ? { lat: +cache.start.lat.toFixed(5), lng: +cache.start.lng.toFixed(5) } : null, base: !!s.base, stops: snapshotStops(ordered) })} />
+      <ClearRouteSheet open={clear} onClose={() => setClear(false)} date={date} deliveries={all} stops={dayStops} cacheKey={key} onCleared={() => { setCache(null); setStarted(date, false); }} />
+      <ShareRouteSheet stops={slots} open={share} onClose={() => setShare(false)} date={date} ordered={ordered} cache={cache} etaOf={etaOf} startMs={startMs} totalMin={remainingMin} base={s.base} />
+  </>;
+  const iniciar = async () => { const a = startAction({ cached: !!cache, stale: !!stale, ordered: hasOrder(ordered) }); if (a === 'perguntar') return setAsk('iniciar'); if (a === 'calcular' && !await optimize()) return; go('rotas/nav'); };
+  const otimizar = () => { if (isManual(date) && hasOrder(ordered)) setAsk('refazer'); else void optimize(refazerGps); };
+  const passeio = useMemo(() => (nova && cache && !stale && !orderChanged && aberta !== 'cheia' ? cache.trips[0]?.coords || null : null), [nova, cache, stale, orderChanged, aberta]);
+  const folga = useMemo(() => folgaDe(150, tapa), [tapa]);
+  if (navMode) return <NavMode stopNo={stopNo} data={data} ordered={ordered} pins={pins} lines={lines} date={date} model={model} slots={slots} />;
+
+  if (nova) {
+    const esc = sel ? ordered.find(d => d.id === sel) || null : null, feitas = all.filter(d => d.status !== 'pendente').length;
+    const escolhe = (id: string | null, sobe = false) => { setSel(id); if (id) { folha.current?.topo(); if (aberta === 'cheia' || sobe) folha.current?.vai('meia'); } };
+    const pronta = !!cache && !stale && !orderChanged;
+    const linhas = ordered.map((d, i) => {
+      const e = etaOf(d), n = stopNo.get(d.id) || i + 1, igual = i > 0 && n === stopNo.get(ordered[i - 1].id);
+      return (
+        <div key={d.id} style={{ display: 'contents' }}>
+          {slots.filter(x => x.before === i).map(x => <StopRow key={x.stop.id} s={x.stop} onEdit={() => setStopSheet({ edit: x.stop })} />)}
+          <Desliza sim={() => setSim(d)} nao={() => setNao(d)}>
+            <div className={'pr' + (sel === d.id ? ' on' : '') + (i === 0 ? ' prox' : '')}>
+              <button className="pr-toca" aria-pressed={sel === d.id} onClick={() => escolhe(sel === d.id ? null : d.id)}>
+                <span className="pr-n" style={{ ...(d.trip && d.trip > 1 ? { background: TRIP_COLORS[(d.trip - 1) % 5] } : {}), ...(igual ? { opacity: .55 } : {}) }}>{n}</span>
+                <span className="pr-t"><b>{addrLine(d)}</b><span>{[d.district, d.customer, (d.packages || 1) > 1 ? `${d.packages} pacotes` : '', d.trip && totals.trips > 1 ? `viagem ${d.trip}` : ''].filter(Boolean).join(' · ')}</span></span>
+                {d.geo && d.geo !== 'num' && d.geo !== 'manual' ? <span className="pr-av">confirmar</span> : e ? <b className="pr-h num">{e.at}</b> : null}
+              </button>
+              <button className="iconbtn ghost pr-m" aria-label={`Opções de ${addrLine(d)}`} onClick={() => setRowAct(d)}><Icon name="more" size={18} /></button>
+            </div>
+          </Desliza>
+        </div>);
+    });
+    const estado = !cache ? 'Ainda sem ordem. Toque em Otimizar.' : stale ? (recentManualPin ? 'Pino alterado: confira e otimize quando estiver pronta.' : 'As entregas mudaram: otimize de novo.') : legacy ? 'Rota anterior preservada; tempos aproximados.' : orderChanged ? 'Você mudou a ordem; km e tempos aproximados.' : '';
+    return (
+      <div className={'rota-nova ' + aberta}>
+        <h1 className="sr-only">Rota do dia</h1>
+        <MapView className="cheio" pins={pins} lines={lines} folga={folga} sel={sel} foco={esc ? { lat: esc.lat!, lng: esc.lng!, k: esc.id } : null} animateAlong={mapMode ? null : passeio}
+          fitKey={date + ':' + pins.length + ':' + (cache?.at || '') + (mapMode || '')} onPin={id => { if (mapMode || id === 'base' || id === 'start') return; if (ordered.some(d => d.id === id)) escolhe(id, true); else go('entregas/ver/' + id); }}
+          pickMode={!!mapMode} onPick={mapMode ? (p => { if (mapMode === 'zona') setZone({ mode: 'circulo', center: p, km: zone.mode === 'circulo' ? zone.km : 1.5 }); else { setStartC({ type: 'mapa', point: p }); setMapMode(null); toast('Ponto de partida marcado', 'ok'); } }) : undefined} />
+        <div className="rn-topo">
+          <div className="rn-dias" role="group" aria-label="Dia da rota">
+            {[today(), tomorrow()].map(d => <button key={d} aria-pressed={d === date} onClick={() => { setSel(null); setDate(d); }}>{dayLabel(d)}<i>{data.deliveries.filter(x => x.date === d && x.status === 'pendente').length}</i></button>)}
+            <label aria-label="Escolher outro dia" className={date !== today() && date !== tomorrow() ? 'on' : ''}><Icon name="calendar" size={18} /><input type="date" value={date} onChange={e => { if (e.target.value) { setSel(null); setDate(e.target.value); } }} /></label>
+          </div>
+          <div className="rn-chips">
+            <button onClick={() => setStartSheet(true)}><Icon name="play" size={15} /> {startC.type === 'auto' && isToday ? 'De onde estou' : startLabel(startC, pendingAll)}</button>
+            <button onClick={() => setZoneSheet(true)}><Icon name="pin" size={15} /> {zoneLabel(zone)}</button>
+            {!online && <span className="off"><Icon name="wifiOff" size={14} /> Sem internet</span>}
+          </div>
+          {mapMode && <div className="rn-marca"><b>{mapMode === 'zona' ? 'Toque no meio da zona' : 'Toque onde vai começar'}</b>
+            {mapMode === 'zona' && zone.mode === 'circulo' && <input type="range" min={0.3} max={5} step={0.1} value={zone.km} onChange={e => setZone({ ...zone, km: +e.target.value })} aria-label="Raio da zona em km" />}
+            <button className="btn lime sm" onClick={() => setMapMode(null)}>Pronto</button></div>}
+        </div>
+        <Folha ref={folha} baixa={all.length ? 262 : 250} aoMudar={(a, px) => { setAberta(a); if (a !== 'cheia') setTapa(px); }}
+          cabeca={all.length === 0 ? <div className="rn-res"><div><b className="rn-g">Sem entregas {dayLabel(date).toLowerCase()}</b><span>Leia a lista e o app monta a rota.</span></div></div> : esc ? (
+            <div className="rn-esc" key={esc.id}>
+              <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(esc.id)}</span><div className="grow"><b className="rn-m">{addrLine(esc)}</b><span>{[esc.district, esc.customer, etaOf(esc)?.at && 'chega ' + etaOf(esc)!.at].filter(Boolean).join(' · ')}</span></div><button className="iconbtn ghost" aria-label="Fechar esta parada" onClick={() => escolhe(null)}><Icon name="x" size={20} /></button></div>
+              <div className="rn-esc-b"><button className="btn soft" onClick={() => setNao(esc)}><Icon name="x" size={18} /> Não deu</button><button className="btn lime grow" onClick={() => setSim(esc)}><Icon name="check" size={20} /> Entregue</button></div>
+              <div className="rn-esc-c"><a href={'#entregas/ver/' + esc.id}><Icon name="box" size={16} /> Detalhes</a><a href={navLinks({ lat: esc.lat!, lng: esc.lng! }, undefined, esc).waze} target="_blank" rel="noreferrer"><Icon name="nav" size={16} /> Waze</a>{esc.phone && <a href={waLink(esc.phone) + '?text=' + encodeURIComponent(waMessage(esc))} target="_blank" rel="noreferrer"><WhatsIcon size={16} /> WhatsApp</a>}</div>
+              {esc.notes && <p className="rn-nota">{esc.notes}</p>}
+            </div>
+          ) : (
+            <>
+              <div className="rn-res">
+                <span className="rn-anel" style={{ ['--p' as any]: all.length ? feitas / all.length : 0 }}><b className="num">{feitas}</b><i>de {all.length}</i></span>
+                <div className="grow"><b className="rn-g">{pending.length ? `${nStops} ${nStops === 1 ? 'parada' : 'paradas'}` : 'Tudo entregue!'}</b><span>{pending.length ? <>{num(totals.km)} km · {pronta && startMs ? `termina ≈ ${clock(remainingMin, startMs)}` : dur(remainingMin)}</> : 'Bom trabalho hoje.'}</span></div>
+                {pending.length > 0 && <div className="rn-lucro"><b className="num">{brl(revenue - fuel - totals.km * s.maintPerKm)}</b><span>lucro previsto</span></div>}
+              </div>
+              {pending.length > 0 && <div className="rn-cta">
+                <button className="btn lime rn-ir" disabled={busy} onClick={iniciar}><Icon name="play" size={20} /> {feitas ? 'Continuar rota' : 'Iniciar rota'}</button>
+                <button className={'btn soft rn-ot' + (busy ? ' gira' : '')} disabled={busy} onClick={otimizar}><Icon name={refazerGps ? 'locate' : 'sparkle'} size={19} /> {busy ? 'Calculando' : pronta && refazerGps ? 'Refazer' : 'Otimizar'}</button>
+              </div>}
+              {estado && pending.length > 0 && <p className="rn-est" role="status">{estado}</p>}
+            </>
+          )}>
+          {all.length === 0 ? <div className="rn-vazio"><button className="btn lime" onClick={() => go('entregas/lista')}><Icon name="list" size={18} /> Ler a lista</button><button className="btn soft" onClick={() => go('entregas/nova')}><Icon name="plus" size={18} /> Adicionar</button></div> : <>
+            {missing.length > 0 && <div className="rn-aviso"><Icon name="alert" size={18} /><div><b>{missing.length} sem ponto no mapa</b><div>{missing.slice(0, 6).map(d => <a key={d.id} href={'#entregas/editar/' + d.id}>{addrLine(d) || d.customer || 'sem endereço'}</a>)}</div></div></div>}
+            <div className="pr-lista">{linhas}{slots.filter(x => x.before >= ordered.length).map(x => <StopRow key={x.stop.id} s={x.stop} onEdit={() => setStopSheet({ edit: x.stop })} />)}</div>
+            {ordered.length > 1 && <p className="rn-dica"><Icon name="check" size={15} /> Deslize para a direita: entregue. Para a esquerda: não deu.</p>}
+            <div className="rn-mais">
+              <button disabled={!ordered.length} onClick={() => setStopSheet({ edit: null })}><Icon name="fuel" size={20} /> Pôr parada</button>
+              {cache && !stale && <button onClick={() => setShare(true)}><Icon name="share" size={20} /> Compartilhar</button>}
+              {cache && ordered.length > 1 && <button onClick={() => setReportOpen(true)}><Icon name="alert" size={20} /> Rota errada</button>}
+              <button onClick={() => go('perfil/rota')}><Icon name="sliders" size={20} /> Ajustes</button>
+              {mapOk === false && <button onClick={() => go('perfil/mapa')}><Icon name="download" size={20} /> Mapa sem internet</button>}
+              <button onClick={() => setClear(true)}><Icon name="trash" size={20} /> Apagar rota</button>
+            </div>
+            {outZone.length > 0 && <div className="rn-bloco"><b>{outZone.length} fora da zona de hoje</b><p>Não entram na rota nem no tempo.</p><div className="row wrap"><button className="btn soft sm" onClick={() => setZone({ mode: 'tudo' })}>Juntar todas</button><button className="btn soft sm" onClick={async () => { for (const d of outZone) await patch<Delivery>(d.id, { date: tomorrow(), seq: undefined, trip: undefined, legMin: undefined, etaMin: undefined, rescheduledFrom: d.date }); toast(`${outZone.length} entregas passaram para amanhã`, 'ok'); }}>Passar para amanhã</button></div></div>}
+            {feitas > 0 && <details className="rn-feitas"><summary>{feitas} já {feitas === 1 ? 'resolvida' : 'resolvidas'}<Icon name="down" size={18} /></summary>{all.filter(d => d.status !== 'pendente').map(d => <a key={d.id} href={'#entregas/ver/' + d.id}><span className={'pr-n ' + (d.status === 'entregue' ? 'ok' : 'ruim')}><Icon name={d.status === 'entregue' ? 'check' : 'x'} size={16} /></span><span className="pr-t"><b>{addrLine(d)}</b><span>{d.status === 'entregue' ? `Entregue por ${d.doneBy || '—'}` : d.failReason}</span></span></a>)}</details>}
+            {pronta && <p className="rn-rod">Saída: {cache!.startSource === 'gps' ? 'onde você estava' : cache!.start?.label || 'livre'}{cache!.startFallback ? ' (GPS indisponível)' : ''} · {cache!.source === 'osrm' ? 'pelas ruas' : 'estimada'} · combustível {brl(fuel)}{totals.trips > 1 ? ` · ${totals.trips} viagens` : ''}</p>}
+            <LearnCard runs={runs} model={model} settings={s} />
+            <p className="rn-rod">Endereços e tempos: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a> · © OpenStreetMap</p>
+          </>}
+        </Folha>
+        {modais}
+        <DeliverSheet d={sim} app={confirmApp(sim, data.suppliers)} pay={sim ? payFor(sim, data) : 0} open={!!sim} onClose={() => setSim(null)} onDone={() => setSel(null)} />
+        <FailSheet d={nao} open={!!nao} onClose={() => setNao(null)} onDone={() => setSel(null)} />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -354,20 +470,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
           </div>
         </div>
       </div>
-      <ZoneSheet open={zoneSheet} onClose={() => setZoneSheet(false)} zone={zone} setZone={setZone} pending={pendingAll} onDrawCircle={() => { if (zone.mode !== 'circulo') setZone({ mode: 'circulo', center: pendingAll[0] ? { lat: pendingAll[0].lat!, lng: pendingAll[0].lng! } : TRES_LAGOAS_PT, km: 1.5 }); setMapMode('zona'); }} />
-      <StartSheet open={startSheet} onClose={() => setStartSheet(false)} choice={startC} setChoice={setStartC} pending={pendingAll} hasBase={!!s.base} hasLast={!!lastRouteStop(all, insideCity)} onPickMap={() => setMapMode('inicio')} settings={s} />
-      <StopSheet open={!!stopSheet} onClose={() => setStopSheet(null)} date={date} ordered={ordered} editing={stopSheet?.edit} />
-      <Sheet open={!!ask} onClose={() => setAsk(null)} title={ask === 'refazer' ? 'Refazer a ordem?' : 'Já existe uma ordem para esta rota'}>
-        <div className="col">
-          <p className="small muted" style={{ margin: 0 }}>{isManual(date) ? 'Você mudou a ordem à mão. Refazer substitui essa ordem.' : 'As entregas mudaram depois do cálculo. Refazer pode mudar a ordem toda.'}{ordered.some(d => d.seq == null) ? ' As entregas novas estão no fim da lista.' : ''}</p>
-          <button className="btn lime lg block" onClick={() => { const start = ask === 'iniciar'; setAsk(null); if (start) go('rotas/nav'); }}>Continuar com esta ordem</button>
-          <button className="btn soft block" disabled={busy} onClick={async () => { const start = ask === 'iniciar'; setAsk(null); if (await optimize(refazerGps) && start) go('rotas/nav'); }}>Refazer a ordem</button>
-        </div>
-      </Sheet>
-      <RowActions d={rowAct} onClose={() => setRowAct(null)} />
-      <ReportSheet open={reportOpen} onClose={() => setReportOpen(false)} snap={() => ({ n: ordered.length, appKm: cache?.trips.reduce((a, t) => a + t.km, 0) || 0, appMin: cache?.driveMin || 0, extKm: cache?.google?.km, extMin: cache?.google?.min, via: cache?.google?.via, start: cache?.start ? { lat: +cache.start.lat.toFixed(5), lng: +cache.start.lng.toFixed(5) } : null, base: !!s.base, stops: snapshotStops(ordered) })} />
-      <ClearRouteSheet open={clear} onClose={() => setClear(false)} date={date} deliveries={all} stops={dayStops} cacheKey={key} onCleared={() => { setCache(null); setStarted(date, false); }} />
-      <ShareRouteSheet stops={slots} open={share} onClose={() => setShare(false)} date={date} ordered={ordered} cache={cache} etaOf={etaOf} startMs={startMs} totalMin={remainingMin} base={s.base} />
+      {modais}
     </>
   );
 }
@@ -412,7 +515,7 @@ async function swap(list: Delivery[], a: number, b: number) {
   for (const { id, ...p } of swapPatches(list, a, b)) await patch<Delivery>(id, p);
 }
 
-function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Data; ordered: Delivery[]; pins: Pin[]; lines: any[]; date: string; model: ReturnType<typeof routeModel>; slots: ReturnType<typeof stopSlots> }) {
+function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { stopNo: Map<string, number>; data: Data; ordered: Delivery[]; pins: Pin[]; lines: any[]; date: string; model: ReturnType<typeof routeModel>; slots: ReturnType<typeof stopSlots> }) {
   const live = useMemo(() => liveEtas(ordered, model), [ordered, model]);
   const etaAt = (d: Delivery) => { const i = ordered.findIndex(x => x.id === d.id); const m = live.get(d.id); return m == null ? null : clock(m + stopMinutesBefore(slots, i)); };
   const nextStop = slots.find(x => x.before === 0)?.stop || null;
@@ -561,6 +664,43 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
   const navLines = useMemo(() => { if (!inApp || !nav) return lines; if (!v3 || trecho < 8) return [{ coords: nav.coords, color: v3 ? '#6b21d6' : '#1d9bf0' }]; const k = nav.cum.findIndex(c => c > trecho), i = k < 0 ? nav.coords.length - 1 : k, q = pointAt(nav, trecho).p, c: [number, number] = [q.lng, q.lat]; return [{ coords: [...nav.coords.slice(0, i), c], color: '#8fcf06' }, { coords: [c, ...nav.coords.slice(i)], color: '#6b21d6' }]; }, [inApp, nav, v3, trecho, lines]);
   const info3d: Info3D | null = v3 && inApp && nav ? { trilho: nav, along: sim ? simAlong : onLine ? along : undefined, margem: track.current.pos?.acc, chegou: here, destino: next ? { lat: next.lat!, lng: next.lng! } : null, curva: step && step.type !== 'arrive' && step.modifier !== 'straight' ? { lng: step.loc[0], lat: step.loc[1], rumo: pointAt(nav, along + toStep + 14).bearing, m: toStep } : null } : null;
   const arrowFor = (s?: Step) => !s ? 'nav' : s.type === 'arrive' ? 'flag' : /left/.test(s.modifier) ? 'left' : /right/.test(s.modifier) ? 'right' : s.modifier === 'uturn' ? 'undo' : 'up';
+
+  const nova = useNovo(), folha = useRef<FolhaRef>(null), [tapa, setTapa] = useState(300);
+  useEffect(() => { if (nova && inApp) folha.current?.vai('baixa'); }, [nova, inApp]);
+  const folga = useMemo(() => folgaDe(130, tapa), [tapa]);
+  if (nova) {
+    const falta = (remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1;
+    return (
+      <div className={'rota-nova nav' + (inApp ? ' andando' : '')}>
+        <h1 className="sr-only">Navegação</h1>
+        <MapView className="cheio" pins={pinsNav} lines={navLines} follow={inApp ? null : me} car={car} carDim={weak} info3d={info3d} followCar={inApp} folga={folga} fitKey={'nav:' + (next?.id || 'fim') + ':' + inApp} onPin={id => id !== 'base' && id !== 'start' && go('entregas/ver/' + id)} />
+        <div className="rn-topo">
+          <div className="nv-linha"><button className="iconbtn" aria-label="Voltar à rota" onClick={() => { stopInApp(); go('rotas'); }}><Icon name="left" size={22} /></button>
+            <div className="nv-prog" role="img" aria-label={`${done} de ${all.length} feitas`}><i style={{ width: `${all.length ? done / all.length * 100 : 0}%` }} /><span>{done} de {all.length}</span></div>
+            {inApp && <button className="iconbtn" aria-label={voice ? 'Desligar voz' : 'Ligar voz'} onClick={() => { setVoice(!voice); setVoiceS(!voice); }}><Icon name={voice ? 'volume' : 'mute'} size={20} /></button>}</div>
+          {inApp && step && <div className={'nv-curva' + (here ? ' chegou' : '')} role="status" aria-live="polite" key={stepIdx + (here ? 'c' : '')}><span><Icon name={here ? 'flag' : arrowFor(step)} size={34} stroke={2.8} /></span><div><b>{here ? (vague ? 'Você está na região' : 'Chegou!') : (weak ? '≈ ' : '') + fmtDist(toStep)}</b><i>{here ? addrLine(next!) : step.type === 'arrive' ? `Destino: ${addrLine(next!)}` : step.text}</i></div></div>}
+          {inApp && weak && <div className="nv-fraco" role="status"><Icon name="locate" size={17} /><span>{gpsErr === 'negado' ? 'Localização desligada. Ative nas configurações do celular.' : sig === 'sem' ? `Sem GPS${sigAge > 60000 ? ` há ${Math.round(sigAge / 60000)} min` : ''}. Siga pelo endereço; volto a guiar quando o sinal voltar.` : 'GPS fraco. O carro está na última posição boa.'}</span></div>}
+        </div>
+        <Folha ref={folha} baixa={next ? (inApp ? 214 : 272) : 300} aoMudar={(a, px) => { if (a !== 'cheia') setTapa(px); }} cabeca={next ? (
+          <div className="rn-esc" key={next.id}>
+            <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(next.id) || 1}</span><div className="grow"><b className="rn-m">{addrLine(next)}</b><span>{inApp && nav ? <><b className="num nv-km">{fmtDist(remain)}</b> · {dur(falta)} · chega ≈ {clock(falta)}{sim ? ' · simulação' : ''}{!nav.online ? ' · sem internet' : ''}</> : [next.district, next.customer, etaAt(next) && `chega ≈ ${etaAt(next)}`].filter(Boolean).join(' · ')}</span></div>{inApp && <button className="btn soft sm" onClick={stopInApp}>Sair</button>}</div>
+            {!inApp && <div className="rn-cta"><button className="btn purple rn-ir" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={20} /> {busy ? 'Calculando…' : 'Me leva até lá'}</button><button className="btn soft rn-ot" disabled={busy} onClick={() => startInApp(true)}><Icon name="play" size={18} /> Simular</button></div>}
+            <div className="rn-esc-b"><button className="btn soft" onClick={() => setFail(next)}><Icon name="x" size={18} /> Não deu</button><button className={'btn lime grow' + (here ? ' brilha' : '')} onClick={() => setDeliver(next)}><Icon name="check" size={20} /> Entregue</button></div>
+          </div>
+        ) : <div className="nv-fim"><img src={mascot()} alt="" /><div><b className="rn-g">Rota concluída!</b><span>{done} {done === 1 ? 'entrega feita' : 'entregas feitas'}.</span></div></div>}>
+          {next ? <>
+            {next.notes && <p className="rn-nota" style={{ margin: '0 16px 10px' }}>{next.notes}</p>}
+            <div className="rn-esc-c" style={{ margin: '0 16px 6px' }}><a href={links!.waze} target="_blank" rel="noreferrer"><Icon name="nav" size={16} /> Waze</a><a href={links!.google} target="_blank" rel="noreferrer"><Icon name="pin" size={16} /> Maps</a>{next.phone && <a href={telLink(next.phone)}><Icon name="phone" size={16} /> Ligar</a>}{next.phone && <a href={`${waLink(next.phone)}?text=${encodeURIComponent(waMessage(next))}`} target="_blank" rel="noreferrer" aria-label="WhatsApp"><WhatsIcon size={18} /></a>}</div>
+            {(() => { const ap = confirmApp(next, data.suppliers); return ap ? <a className="btn soft" style={{ margin: '0 16px 8px' }} href={ap.url}><Icon name="check" size={16} /> Abrir app {ap.name}</a> : null; })()}
+            {nextStop && <><StopRow s={nextStop} onEdit={() => go('rotas')} />{nextStop.type !== 'livre' && <a className="btn soft sm" style={{ margin: '8px 16px' }} href={`https://www.google.com/maps/search/${encodeURIComponent(nextStop.type === 'abastecer' ? 'posto de combustível' : 'restaurante')}/@${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lat},${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lng},15z`} target="_blank" rel="noreferrer"><Icon name="search" size={16} /> {nextStop.type === 'abastecer' ? 'Postos perto' : 'Onde comer perto'}</a>}</>}
+            <div className="pr-lista">{ordered.slice(1).map((d, i) => <a key={d.id} className="pr pr-toca" style={{ textDecoration: 'none' }} href={'#entregas/ver/' + d.id}><span className="pr-n">{stopNo.get(d.id) || i + 2}</span><span className="pr-t"><b>{addrLine(d)}</b><span>{[d.district, d.customer].filter(Boolean).join(' · ')}</span></span>{etaAt(d) && <b className="pr-h num">{etaAt(d)}</b>}</a>)}</div>
+          </> : <div className="rn-vazio">{data.settings.base && <a className="btn lime" href={navLinks(data.settings.base).waze} target="_blank" rel="noreferrer"><Icon name="home" size={18} /> Voltar à base</a>}<button className="btn soft" onClick={() => go('inicio')}>Terminar o dia</button></div>}
+        </Folha>
+        <DeliverSheet d={deliver} app={confirmApp(deliver, data.suppliers)} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
+        <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
+      </div>
+    );
+  }
 
   return (
     <>

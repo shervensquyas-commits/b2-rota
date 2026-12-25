@@ -7,6 +7,7 @@ import { type Data, type useRoute as UR, go, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Checklist, type Damage, type DamageType, type Vehicle } from '../lib/db';
 import { brl, shortDate, today } from '../lib/format';
 import { ExpenseSheet } from './Financeiro';
+import { useNovo } from '../novo/novo';
 
 const GaragePanel = lazy(() => import('../components/GaragePanel'));
 type CarMode = 'garage' | 'checklist' | 'danos';
@@ -28,9 +29,9 @@ const ITEMS: { k: string; l: string; hint: string; icon: string; focus: CarFocus
 ];
 
 export default function Carro({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
-  const v = data.vehicle;
-  const [mode, setMode] = useState<CarMode>(() => carMode(route.sub));
-  useEffect(() => setMode(carMode(route.sub)), [route.sub]);
+  const v = data.vehicle, nova = useNovo(), qual = (x?: string): CarMode => { const m = carMode(x); return nova && m === 'checklist' ? 'garage' : m; };
+  const [mode, setMode] = useState<CarMode>(() => qual(route.sub));
+  useEffect(() => { setMode(qual(route.sub)); if (nova && route.sub === 'checklist') setTimeout(() => document.querySelector('.garage-ui .garage-checklist, .garage-ui [class*=check]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 500); }, [route.sub, nova]);
   const [focus, setFocus] = useState<CarFocus>(null);
   const [cur, setCur] = useState<string | null>(null);
   const [damageZone,setDamageZone]=useState<InspectZone|null>(null);
@@ -64,7 +65,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
     <>
       <TopBar title={mode === 'garage' ? 'Garagem 3D' : mode === 'danos' ? 'Danos do carro' : 'Checklist do carro'} backTo="inicio" />
       <div className="page" style={{ maxWidth: 1100 }}>
-        <Seg value={mode} onChange={(m: CarMode) => { setMode(m); setFocus(null); setCur(null); setSel(null); setPick(null); go(m === 'garage' ? 'carro' : 'carro/' + m); }} options={[["garage", "Garagem 3D"], ['checklist', `Checklist ${done}/${ITEMS.length}`], ['danos', `Danos ${open.length ? `(${open.length})` : ''}`]]} />
+        <Seg value={mode} onChange={(m: CarMode) => { setMode(m); setFocus(null); setCur(null); setSel(null); setPick(null); go(m === 'garage' ? 'carro' : 'carro/' + m); }} options={[["garage", nova ? `Veículo ${done}/${ITEMS.length}` : "Garagem 3D"], ...(nova ? [] : [['checklist', `Checklist ${done}/${ITEMS.length}`] as [CarMode, string]]), ['danos', `Danos ${open.length ? `(${open.length})` : ''}`]]} />
         {mode === 'garage' && <Suspense fallback={<div className="card" role="status">Carregando garagem…</div>}><GaragePanel data={data} items={items} entries={ITEMS} onConfirm={tap} onDamage={zone=>{setDamageZone(zone);setMode("danos");go("carro/danos")}}/></Suspense>}
         <div className="card">
           <div className="row">

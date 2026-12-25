@@ -9,6 +9,9 @@ import { db, getSession, loadSession, sessionRev, setSession, type Session } fro
 import { cloudReady, cloudSession, confirmMigration, initSync, migrationOffer, signOut, stopRealtime, supabase, onSync, startRealtime, syncNow, wantsMigration, type MigrationOffer, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
 import { Abertura } from './components/Abertura';
+import { useNovo } from './novo/novo';
+import { Barra } from './novo/Barra';
+import './novo/novo.css';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
@@ -151,6 +154,7 @@ function Miolo() {
 
 function Main() {
   useSeason();
+  const nova = useNovo();
   const data = useData();
   const route = useRoute();
   const session = useSession()!;
@@ -220,17 +224,17 @@ function Main() {
       <main className="main">
         <UpdateBar /><MaintBar /><PreviewBar /><LiveBar key={session.userId} uid={session.userId} data={data} pending={sync?.pending || 0} />
         {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica salvo e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
-        {showGoal && <DailyGoalBar />}
+        {showGoal && !nova && <DailyGoalBar />}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>
-      <nav className="bottomnav" aria-label="Menu principal">
+      {nova ? (route.path === 'rotas/nav' ? null : <Barra itens={NAV} ativo={({ plano: 'financeiro', historico: 'financeiro', relatorio: 'financeiro', carro: 'perfil' } as Record<string, string>)[screen] || active} data={data} />) : <nav className="bottomnav" aria-label="Menu principal">
         {NAV.map(n => (
           <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''} onClick={e => { if (active === n.k) { e.preventDefault(); go(n.k); window.scrollTo({ top: 0, behavior: 'smooth' }); } }}>
             <Icon name={n.i} size={22} /> {n.l}
           </a>
         ))}
-      </nav>
-      {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista') && <Assistant />}
+      </nav>}
+      {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista' || (nova && route.path.startsWith('entregas/ver')) || (nova && screen === 'rotas')) && <Assistant />}
       <InstallBanner />
       <MascotFX data={data} />
       <BotNotice sync={sync} /><Messages />

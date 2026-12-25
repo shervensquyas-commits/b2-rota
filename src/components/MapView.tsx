@@ -19,7 +19,11 @@ export interface CarPos extends LatLng { bearing: number }
 /** Só para o visual 3D: o que a navegação sabe além da posição. */
 export interface Info3D { trilho: Trilho; along?: number; margem?: number; chegou?: boolean; curva?: { lng: number; lat: number; rumo: number; m: number } | null; destino?: LatLng | null }
 
-export function MapView({ info3d, pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode, car, carDim, followCar, animateAlong }: {
+export function MapView({ folga, foco, sel, info3d, pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode, car, carDim, followCar, animateAlong }: {
+  /** Espaço tapado por cima do mapa (folha, botões): o enquadramento conta com ele. */
+  folga?: { top: number; bottom: number; left: number; right: number };
+  foco?: (LatLng & { k: string }) | null;
+  sel?: string | null;
   info3d?: Info3D | null;
   car?: CarPos | null;
   followCar?: boolean;
@@ -50,6 +54,7 @@ export function MapView({ info3d, pins, lines, onPin, onPick, fitKey, className,
   };
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const folgaRef = useRef(folga); folgaRef.current = folga;
   const pickRef = useRef(onPick); pickRef.current = onPick;
   const pinRef = useRef(onPin); pinRef.current = onPin;
 
@@ -90,7 +95,7 @@ export function MapView({ info3d, pins, lines, onPin, onPick, fitKey, className,
     markers.current = pins.map(p => {
       const el = document.createElement('div');
       const btn = document.createElement('button');
-      btn.className = 'mk ' + (p.cls || '');
+      btn.className = 'mk ' + (p.cls || ''); btn.dataset.id = p.id;
       btn.setAttribute('aria-label', p.title || p.label);
       const b = document.createElement('b'); b.textContent = String(p.label); btn.appendChild(b);
       el.appendChild(btn);
@@ -120,8 +125,12 @@ export function MapView({ info3d, pins, lines, onPin, onPick, fitKey, className,
     if (pts.length === 1) { m.easeTo({ center: pts[0], zoom: 15, duration: 600 }); return; }
     const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
     pts.forEach(p => b.extend(p));
-    m.fitBounds(b, { padding: { top: 60, bottom: 70, left: 45, right: 60 }, maxZoom: 16, duration: animate ? 700 : 0 });
+    m.fitBounds(b, { padding: folgaRef.current || { top: 60, bottom: 70, left: 45, right: 60 }, maxZoom: 16, duration: animate ? 700 : 0 });
   };
+  // parada escolhida na lista ou no mapa: aproxima, já a contar com a folha
+  useEffect(() => { if (folga && !foco) fitAll(); }, [folga?.bottom, folga?.top, !foco]);
+  useEffect(() => { const m = map.current; if (!m || !foco) return; const f = folgaRef.current; m.easeTo({ center: [foco.lng, foco.lat], zoom: Math.max(m.getZoom(), 15.2), offset: f ? [(f.left - f.right) / 2, (f.top - f.bottom) / 2] : [0, 0], duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650 }); }, [foco?.k, folga?.bottom, loaded]);
+  useEffect(() => { markers.current.forEach(k => { const b = k.getElement().querySelector<HTMLElement>('.mk'), on = !!sel && b?.dataset.id === sel; b?.classList.toggle('sel', on); k.getElement().style.zIndex = on ? '5' : ''; }); }, [sel, pins]);
   const lineLen = (lines || []).reduce((a, l) => a + l.coords.length, 0);
   useEffect(() => { fitAll(); }, [fitKey, loaded, pins.length, lineLen]);
   // quando o mapa muda de tamanho (rodar o celular, abrir o teclado) volta a enquadrar

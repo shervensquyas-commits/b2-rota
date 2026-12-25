@@ -13,7 +13,8 @@ import { startUpgrade, supabase } from '../lib/sync';
 import { Ajuda } from './Ajuda';
 import { HOLIDAY_X, WEEKDAYS, changeFrom, nextHoliday } from '../lib/pay';
 import { FestaSheet } from '../components/Festa';
-import { seasonsOn, setSeasons } from '../lib/season';
+import { mascot, seasonsOn, setSeasons, useSeason } from '../lib/season';
+import { useNovo } from '../novo/novo';
 import { NewsSheet } from '../components/News';
 import { BUILD } from '../lib/version';
 import { syncLabel } from '../App';
@@ -32,7 +33,7 @@ export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<ty
   if (sub === 'metas') return <Wrap title="Metas"><MetasCfg data={data} /></Wrap>;
   if (sub === 'rota') return <Wrap title="Rota e ponto de partida"><RotaCfg data={data} /></Wrap>;
   if (sub === 'mapa') return <Wrap title="Mapa offline"><MapaCfg /></Wrap>;
-  if (sub === 'visual3d') return <Wrap title="Visual 3D (teste)"><Suspense fallback={<div className="skeleton" style={{ height: 300 }} />}><Visual3D /></Suspense></Wrap>;
+  if (sub === 'visual3d') return <Wrap title="Visual novo (teste)"><Suspense fallback={<div className="skeleton" style={{ height: 300 }} />}><Visual3D /></Suspense></Wrap>;
   if (sub === 'ajuda') return <Wrap title="Problemas e sugestões"><Ajuda /></Wrap>;
   if (sub === 'dados') return <Wrap title="Dados e cópia de segurança"><Dados data={data} /></Wrap>;
   return <Overview data={data} sync={sync} />;
@@ -43,7 +44,7 @@ function Wrap({ title, children }: { title: string; children: React.ReactNode })
 }
 
 function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
-  const s = getSession()!;
+  const s = getSession()!, nova = useNovo(), festa = useSeason();
   const [theme, setTheme] = useState<Theme>(getTheme());
   const [members, setMembers] = useState<{ display_name: string }[]>([]);
   const [perm, setPerm] = useState(notifPermission());
@@ -66,11 +67,11 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
     ['perfil/mapa', 'download', 'Mapa offline', 'Três Lagoas para usar sem internet'],
     ['carro', 'wrench', 'Checklist e danos do carro', ''],
     ['perfil/dados', 'layers', 'Dados e cópia de segurança', 'Exportar, importar, limpar'],
-    ...(isAdmin ? [['admin', 'bars', 'Painel de administrador', 'Contas, equipes e relatórios de rota'], ['perfil/visual3d', 'sparkle', 'Visual 3D (teste)', 'Carrinho e mascote em 3D, só neste celular']] as [string, string, string, string][] : []),
+    ...(isAdmin ? [['admin', 'bars', 'Painel de administrador', 'Contas, equipes e relatórios de rota'], ['perfil/visual3d', 'sparkle', 'Visual novo (teste)', 'Telas novas e 3D, só neste celular']] as [string, string, string, string][] : []),
   ];
   return (
     <>
-      <TopBar title="Perfil" noBack />
+      {nova ? <div className="pf-topo"><div><h1>{s.name}</h1><p>{s.teamName ? `Equipe ${s.teamName}` : 'B2 Rota'}</p></div><img src={festa ? mascot() : '/media/novo/bot.webp'} alt="" className={festa ? 'festa' : ''} /></div> : <TopBar title="Perfil" noBack />}
       <div className="page" style={{ maxWidth: 760 }}>
         <div className="card">
           <div className="row">
@@ -127,7 +128,9 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
           </div>
         )}
 
-        <div className="card pad0">
+        {nova && ([['Meu trabalho', ['perfil/ganhos', 'perfil/fornecedores', 'perfil/metas', 'perfil/rota', 'perfil/carro', 'carro']], ['O app', ['perfil/mapa', 'perfil/dados', 'admin', 'perfil/visual3d']], ['Ajuda', ['perfil/ajuda']]] as [string, string[]][]).map(([g, ks]) => (
+          <section key={g} className="pf-g"><h2>{g}</h2><div>{ks.map(k => items.find(x => x[0] === k)).filter(x => !!x).map(x => <a key={x![0]} href={'#' + x![0]}><Icon name={x![1]} size={21} /><span className="grow"><b>{x![2]}</b>{x![3] && <span>{x![3]}</span>}</span><Icon name="right" size={17} /></a>)}</div></section>))}
+        {!nova && <div className="card pad0">
           <div className="list">
             {items.map(([k, i, t, sub]) => (
               <a key={k} className="li" href={'#' + k}>
@@ -137,7 +140,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
               </a>
             ))}
           </div>
-        </div>
+        </div>}
 
         <div className="card col">
           <div className="row between"><span><b>Tema</b></span></div>

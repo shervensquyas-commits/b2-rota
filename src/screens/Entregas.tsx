@@ -1,3 +1,4 @@
+import { numeros } from '../novo/paradas';
 import { ListaRota } from './ListaRota';
 import { useEffect, useMemo, useState } from 'react';
 import { Packs } from '../components/Packs';
@@ -11,6 +12,9 @@ import { brl, dayLabel, today, tomorrow, addDays, fmtPhone, hhmm, shortDate } fr
 import { payFor, units } from '../lib/calc';
 import { navLinks, geocodeParts } from '../lib/geo';
 import { proofUrl } from '../lib/sync';
+
+import { useNovo } from '../novo/novo';
+import { Desliza } from '../novo/Desliza';
 
 export function Entregas({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
   if (route.sub === 'lista') return <ListaRota data={data} />;
@@ -43,10 +47,33 @@ function Editar({ data, id }: { data: Data; id: string }) {
   );
 }
 
+/** Lista nova: a próxima em destaque, o resto em linhas curtas que deslizam. */
+function ListaNova({ list, data, day, q, sim, nao }: { list: Delivery[]; data: Data; day: string; q: string; sim: (d: Delivery) => void; nao: (d: Delivery) => void }) {
+  const pend = list.filter(d => d.status === 'pendente'), feitas = list.filter(d => d.status !== 'pendente'), prox = !q && day === today() ? pend[0] : undefined, resto = pend.filter(d => d !== prox), [abre, setAbre] = useState(false);
+  const total = feitas.reduce((a, d) => a + (d.status === 'entregue' ? payFor(d, data) : 0), 0), mostra = abre || !pend.length;
+  const nos = useMemo(() => new Map([...new Set(pend.map(d => d.date))].flatMap(dia => [...numeros(data.deliveries.filter(d => d.date === dia && d.status === 'pendente'))])), [list, data.deliveries]);
+  const nome = (id?: string) => data.suppliers.find(x => x.id === id)?.name;
+  const sub = (d: Delivery) => [d.district, d.customer, units(d) > 1 ? `${units(d)} pacotes` : '', q ? shortDate(d.date) : ''].filter(Boolean).join(' · ');
+  return (
+    <>
+      {prox && <Desliza className="eprox" sim={() => sim(prox)} nao={() => nao(prox)}><section aria-label="Próxima entrega">
+        <button className="eprox-l" onClick={() => go('entregas/ver/' + prox.id)}><span className="pr-n g">{nos.get(prox.id) || 1}</span><span className="pr-t"><b>{addrLine(prox) || 'Sem endereço'}</b><span>{[sub(prox), nome(prox.supplierId)].filter(Boolean).join(' · ')}</span></span><b className="num eprox-v">{brl(payFor(prox, data))}</b></button>
+        {prox.notes && <p className="eprox-n">{prox.notes}</p>}
+        <div className="eprox-b"><button className="btn vidro" onClick={() => nao(prox)}><Icon name="x" size={18} /> Não deu</button><button className="btn lime grow" onClick={() => sim(prox)}><Icon name="check" size={20} /> Entregue</button></div>
+      </section></Desliza>}
+      {resto.length > 0 && <div className="pr-lista cartao">{resto.map((d, i) => <Desliza key={d.id} sim={() => sim(d)} nao={() => nao(d)}><div className="pr"><button className="pr-toca" onClick={() => go('entregas/ver/' + d.id)}><span className="pr-n">{nos.get(d.id) || i + 1}</span><span className="pr-t"><b>{addrLine(d) || 'Sem endereço'}</b><span>{sub(d)}</span></span>{d.lat == null || d.geo === 'rua' || d.geo === 'cep' ? <span className="pr-av">{d.lat == null ? 'sem mapa' : 'confirmar'}</span> : <b className="pr-h num">{brl(payFor(d, data))}</b>}</button></div></Desliza>)}</div>}
+      {(prox || resto.length > 0) && <p className="rn-dica"><Icon name="check" size={15} /> Deslize para a direita: entregue. Para a esquerda: não deu.</p>}
+      {feitas.length > 0 && <div className="efeitas"><button aria-expanded={mostra} onClick={() => setAbre(!abre)}><span><b>{feitas.length} {feitas.length === 1 ? 'resolvida' : 'resolvidas'}</b> · {brl(total)}</span><Icon name={mostra ? 'up' : 'down'} size={18} /></button>
+        {mostra && <div className="pr-lista cartao">{feitas.map(d => <button key={d.id} className="pr pr-toca" onClick={() => go('entregas/ver/' + d.id)}><span className={'pr-n ' + (d.status === 'entregue' ? 'ok' : 'ruim')}><Icon name={d.status === 'entregue' ? 'check' : 'x'} size={16} /></span><span className="pr-t"><b>{addrLine(d)}</b><span>{d.status === 'entregue' ? `Entregue por ${d.doneBy || '—'}` : `${d.failReason || 'Não entregue'}${d.returnState === 'devolver' ? ' · a devolver' : ''}`}</span></span></button>)}</div>}</div>}
+    </>
+  );
+}
+
 function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
   const [day, setDay] = useState(today());
   const [filter, setFilter] = useState<'todas' | 'pendente' | 'entregue' | 'falhou'>('todas');
   const [q, setQ] = useState('');
+  const nova = useNovo();
   const [menu, setMenu] = useState(false);
   const [csv, setCsv] = useState(false);
   const [deliver, setDeliver] = useState<Delivery | null>(null);
@@ -96,7 +123,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
           q ? <p className="muted">Nada encontrado para “{q}”.</p> :
             <Empty title={`Sem entregas ${dayLabel(day).toLowerCase() === 'hoje' ? 'para hoje' : 'neste dia'}`} text="Adicione pela foto da etiqueta, pelo endereço ou importe uma lista."
               action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Foto da etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}>Escrever</button></div>} />
-        ) : (
+        ) : nova ? <ListaNova list={list} data={data} day={day} q={q.trim()} sim={setDeliver} nao={setFail} /> : (
           <div className="card pad0">
             <div className="list">
               {list.map((d, i) => (

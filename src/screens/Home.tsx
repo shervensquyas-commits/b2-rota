@@ -1,7 +1,7 @@
 import { BotStage } from '../components/BotStage';
 import { FestaGarland, FestaScene } from '../components/Festa';
 import { useSeason } from '../lib/season';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
@@ -17,6 +17,7 @@ import { useGarageVisual } from '../components/DailyGoalBar';
 import { RuaCard } from '../components/Rua';
 import { HeroInfo } from '../components/HeroInfo';
 import { PermsCard } from '../components/PermsCard';
+import { useNovo, calma } from '../novo/novo';
 
 export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const me = getSession()!, garage = useGarageVisual();
@@ -55,10 +56,73 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
     return out;
   }, [data, t]);
 
-  useSeason();
+  const festa = useSeason(), nova = useNovo();
   const shiftState = !shift?.startAt ? 'none' : shift.endAt ? 'ended' : shift.pauses?.some(x => !x.to) ? 'paused' : 'active';
   const [, force] = useState(0);
   useEffect(() => { if (shiftState === 'active') { const i = setInterval(() => force(x => x + 1), 30000); return () => clearInterval(i); } }, [shiftState]);
+
+  const jornada = (
+        <div className="card">
+          <div className="row">
+            <span className="badge-ic"><Icon name="clock" /></span>
+            <div className="grow">
+              <h3>Jornada de {me.name}</h3>
+              <p className="small muted">
+                {shiftState === 'none' && 'Anote o km do painel ao sair: o combustível fica certinho.'}
+                {shiftState === 'active' && `Desde ${hhmm(shift!.startAt)} · km inicial ${shift!.kmStart?.toLocaleString('pt-BR') ?? '—'}`}
+                {shiftState === 'paused' && 'Em pausa'}
+                {shiftState === 'ended' && `${hhmm(shift!.startAt)}–${hhmm(shift!.endAt)} · ${dur(shiftMinutes(shift!))} · ${shift!.kmEnd && shift!.kmStart ? (shift!.kmEnd - shift!.kmStart) + ' km' : 'sem km'}`}
+              </p>
+            </div>
+          </div>
+          <div className="row" style={{ marginTop: 12 }}>
+            {shiftState === 'none' && <button className="btn lime grow" onClick={() => setShiftOpen('start')}><Icon name="play" size={18} /> Começar o dia</button>}
+            {shiftState === 'active' && <>
+              <button className="btn line" onClick={async () => { await patch<Shift>(shift!.id, { pauses: [...(shift!.pauses || []), { from: new Date().toISOString() }] }); toast('Pausa iniciada. Bom descanso!'); }}>Pausar</button>
+              <button className="btn purple grow" onClick={() => setShiftOpen('end')}><Icon name="flag" size={18} /> Terminar o dia</button>
+            </>}
+            {shiftState === 'paused' && <button className="btn lime grow" onClick={async () => { await patch<Shift>(shift!.id, { pauses: (shift!.pauses || []).map(x => x.to ? x : { ...x, to: new Date().toISOString() }) }); toast('De volta à estrada!'); }}><Icon name="play" size={18} /> Retomar</button>}
+            {shiftState === 'ended' && <button className="btn soft grow" onClick={() => setShiftOpen('end')}><Icon name="edit" size={18} /> Corrigir km/hora</button>}
+          </div>
+        </div>
+  );
+  const fecha = <ShiftSheet open={!!shiftOpen} mode={shiftOpen || 'start'} shift={shift} data={data} onClose={() => setShiftOpen(null)} />;
+  if (nova) {
+    const cena = festa && ['natal', 'anonovo'].includes(festa.id) ? festa.id : 'b2', pct = nAll ? nDone / nAll : 0;
+    return (
+      <div className="ini">
+        <section className="ini-cena" style={festa ? { ['--c1' as any]: festa.c[0], ['--c2' as any]: festa.c[1] } : undefined}>
+          <Planeta src={`/media/novo/${cena}.webp`} />
+          <FestaScene /><FestaGarland />
+          <div className="ini-topo"><div className="grow"><h1>{greeting()}, {me.name}</h1><p>{festa ? festa.hi : weekday(t)[0].toUpperCase() + weekday(t).slice(1)}{shiftState === 'active' ? ` · jornada ${dur(shiftMinutes(shift!))}` : ''}</p></div>
+            <button className="ini-sino" aria-label={alerts.length ? `${alerts.length} avisos` : 'Plano e lembretes'} onClick={() => alerts.length ? document.getElementById('avisos')?.scrollIntoView({ behavior: calma() ? 'auto' : 'smooth', block: 'center' }) : go('plano')}><Icon name="bell" size={22} />{alerts.length > 0 && <b>{alerts.length}</b>}</button></div>
+        </section>
+        <div className="page ini-pag">
+          <section className="ini-hoje rise">
+            <div className="ini-n"><b className="num">{nDone} <i>de {nAll}</i></b><span>{nAll === 0 ? 'nada marcado para hoje' : nLeft ? `pacotes · faltam ${nLeft}${p.failed ? ` · ${p.failed} não deu` : ''}` : 'tudo entregue!'}</span></div>
+            <div className="ini-pista" role="img" aria-label={`${Math.round(pct * 100)}% do dia`}><i style={{ width: `${pct * 100}%` }} /><img src={`/media/garage/${garage?.selected || 'car'}-mini.webp`} alt="" style={{ left: `${pct * 100}%` }} /></div>
+            {next && <button className="ini-prox" onClick={() => go('entregas/ver/' + next.id)}><span className="badge-ic"><Icon name="pin" /></span><span className="grow"><span>Próxima parada</span><b>{next.street}{next.number ? `, ${next.number}` : ''}</b></span><Icon name="right" size={18} /></button>}
+            {nAll === 0 ? <button className="btn lime lg block" onClick={() => go('entregas/lista')}><Icon name="list" size={20} /> Ler a lista do dia</button>
+              : pending.length ? <button className="btn lime lg block brilha" onClick={() => go('rotas')}><Icon name="nav" size={20} /> {done.length && next?.seq != null ? 'Continuar rota' : 'Abrir a rota'}</button>
+                : <p className="small muted" style={{ margin: 0 }}>Não esqueça de terminar a jornada com o km final.</p>}
+          </section>
+          <button className="ini-din rise" style={{ ['--i' as any]: 1 }} onClick={() => go('financeiro')}><span><i>Lucro de hoje</i><b className="num">{brl(p.profit)}</b></span><span><i>{gw.target > 0 ? 'Meta da semana' : 'Previsto hoje'}</i><b className="num">{gw.target > 0 ? Math.round(gw.pct * 100) + '%' : brl(expected)}</b></span><Icon name="right" size={18} /></button>
+          <div className="ini-atalhos">{([['entregas/lista', 'list', 'Ler lista'], ['entregas/nova/foto', 'camera', 'Etiqueta'], ['financeiro/despesa', 'fuel', 'Despesa'], ['carro', 'car', 'Garagem']] as const).map(([to, ic, l], i) => <button key={to} className="rise" style={{ ['--i' as any]: i + 2 }} onClick={() => go(to)}><Icon name={ic} size={24} />{l}</button>)}</div>
+          {special && <button className="special-day" onClick={() => go('perfil/ganhos')}><span>{special.x}×</span><div><b>{special.day}: {special.why}</b><small>Cada pacote vale {brl(special.rate)} em vez de {brl(special.base)}</small></div></button>}
+          {alerts.length > 0 && <div className="ini-avisos" id="avisos">{alerts.map((x, i) => <button key={i} className={x.tone} onClick={() => go(x.go)}><Icon name={x.icon} size={20} /><span className="grow">{x.text}</span><Icon name="right" size={16} /></button>)}</div>}
+          {me.mode === 'local' && cloudReady && <div className="callout warn" style={{ alignItems: 'center' }}><Icon name="cloud" /><p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste celular.</p><button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button></div>}
+          <FirstSteps data={data} /><PermsCard />
+          {jornada}
+          <RuaCard data={data} />
+          <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
+          {data.settings.payHolidayX == null && nh && <div className="callout info" style={{ alignItems: 'center' }}><Icon name="calendar" /><p className="grow"><b>Quanto vocês ganham no feriado?</b> O próximo é {nh.name}, {shortDate(nh.date)}.</p><button className="btn lime sm" onClick={() => go('perfil/ganhos')}>Definir</button></div>}
+          <div className="ini-avisos">{([['plano', 'calendar', hasHistory(data) ? `Amanhã: ${plan.suggested} entregas sugeridas` : 'Plano do dia'], ['historico', 'chart', 'Histórico de entregas'], ['relatorio', 'bars', 'Relatório do mês'], ['perfil/ajuda', 'chat', 'Problema ou sugestão']] as const).map(([to, ic, l]) => <button key={to} onClick={() => go(to)}><Icon name={ic} size={20} /><span className="grow">{l}</span><Icon name="right" size={16} /></button>)}</div>
+          <button className="offline-pill ini-sinc" onClick={() => { void syncNow(); toast(online ? syncLabel(sync) : 'Offline · tudo salvo', 'info'); }}><Icon name="cloud" size={15} /> {online ? syncLabel(sync) : 'Offline · tudo salvo'}</button>
+        </div>
+        {fecha}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -136,30 +200,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
         <FirstSteps data={data} />
         <PermsCard />
 
-        {/* jornada */}
-        <div className="card">
-          <div className="row">
-            <span className="badge-ic"><Icon name="clock" /></span>
-            <div className="grow">
-              <h3>Jornada de {me.name}</h3>
-              <p className="small muted">
-                {shiftState === 'none' && 'Anote o km do painel ao sair: o combustível fica certinho.'}
-                {shiftState === 'active' && `Desde ${hhmm(shift!.startAt)} · km inicial ${shift!.kmStart?.toLocaleString('pt-BR') ?? '—'}`}
-                {shiftState === 'paused' && 'Em pausa'}
-                {shiftState === 'ended' && `${hhmm(shift!.startAt)}–${hhmm(shift!.endAt)} · ${dur(shiftMinutes(shift!))} · ${shift!.kmEnd && shift!.kmStart ? (shift!.kmEnd - shift!.kmStart) + ' km' : 'sem km'}`}
-              </p>
-            </div>
-          </div>
-          <div className="row" style={{ marginTop: 12 }}>
-            {shiftState === 'none' && <button className="btn lime grow" onClick={() => setShiftOpen('start')}><Icon name="play" size={18} /> Começar o dia</button>}
-            {shiftState === 'active' && <>
-              <button className="btn line" onClick={async () => { await patch<Shift>(shift!.id, { pauses: [...(shift!.pauses || []), { from: new Date().toISOString() }] }); toast('Pausa iniciada. Bom descanso!'); }}>Pausar</button>
-              <button className="btn purple grow" onClick={() => setShiftOpen('end')}><Icon name="flag" size={18} /> Terminar o dia</button>
-            </>}
-            {shiftState === 'paused' && <button className="btn lime grow" onClick={async () => { await patch<Shift>(shift!.id, { pauses: (shift!.pauses || []).map(x => x.to ? x : { ...x, to: new Date().toISOString() }) }); toast('De volta à estrada!'); }}><Icon name="play" size={18} /> Retomar</button>}
-            {shiftState === 'ended' && <button className="btn soft grow" onClick={() => setShiftOpen('end')}><Icon name="edit" size={18} /> Corrigir km/hora</button>}
-          </div>
-        </div>
+        {jornada}
 
         {next ? (
           <div className="nowcard">
@@ -239,9 +280,17 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
        </div>
       </div>
 
-      <ShiftSheet open={!!shiftOpen} mode={shiftOpen || 'start'} shift={shift} data={data} onClose={() => setShiftOpen(null)} />
+      {fecha}
     </>
   );
+}
+
+/** Planetinha do Início: mexe um pouco com a rolagem e com o dedo. */
+function Planeta({ src }: { src: string }) {
+  const el = useRef<HTMLImageElement>(null);
+  useEffect(() => { const e = el.current; if (!e || calma()) return; let r = 0, x = 0; const p = () => { r = 0; const y = Math.min(scrollY, 420); e.style.transform = `translate3d(${x}px, ${y * .32}px, 0) scale(${1.04 + y * .0004})`; }, pede = () => { if (!r) r = requestAnimationFrame(p); }, m = (ev: PointerEvent) => { if (ev.clientY > 420) return; x = (ev.clientX / innerWidth - .5) * -16; pede(); };
+    addEventListener('scroll', pede, { passive: true }); addEventListener('pointermove', m, { passive: true }); p(); return () => { cancelAnimationFrame(r); removeEventListener('scroll', pede); removeEventListener('pointermove', m); }; }, []);
+  return <img ref={el} className="ini-planeta" src={src} alt="B2-Bot dirigindo pelo planetinha" />;
 }
 
 function ShiftSheet({ open, mode, shift, data, onClose }: { open: boolean; mode: 'start' | 'end'; shift?: Shift; data: Data; onClose: () => void }) {

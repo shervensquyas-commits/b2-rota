@@ -1,3 +1,4 @@
+import { novo } from '../novo/novo';
 import { useSeason } from '../lib/season';
 import { Bot } from './Bot';
 import { payRate } from '../lib/pay';
@@ -68,7 +69,7 @@ export function Assistant() {
 
   return (
     <>
-      <button className={'fab' + (rt.screen === 'inicio' ? '' : ' canto')} aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
+      <button className={'fab' + (rt.screen === 'inicio' && !novo() ? '' : ' canto')} aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
         <Bot head live />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="B2-Bot · ajuda">
