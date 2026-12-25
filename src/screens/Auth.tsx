@@ -1,3 +1,4 @@
+import { useCarregando } from '../components/Abertura';
 import { mascot } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
@@ -21,6 +22,7 @@ export function Logo({ size = 1 }: { size?: number }) {
 }
 
 export function Splash({ text = 'A carregar o seu centro de entregas…' }: { text?: string }) {
+  useCarregando();
   return (
     <div className="splash">
       <img className="logo" src="/icons/icon-512.png" alt="B2 Rota" />

@@ -5,6 +5,10 @@ import { STYLE_URL } from '../lib/mapOffline';
 import { TRES_LAGOAS } from '../lib/cars';
 import type { LatLng } from '../lib/db';
 import { Icon } from './Icon';
+import { useGarageVisual } from './DailyGoalBar';
+import { season } from '../lib/season';
+import { falhou3d, useVisual3d, visual3d } from '../lib/visual3d';
+import type { Mapa3D, Trilho } from '../tresd/mapa3d';
 
 export interface Pin extends LatLng { id: string; label: string; cls?: string; title?: string }
 
@@ -12,7 +16,11 @@ const CAR_SVG = `<svg width="34" height="52" viewBox="0 0 34 52" xmlns="http://w
 
 export interface CarPos extends LatLng { bearing: number }
 
-export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode, car, carDim, followCar, animateAlong }: {
+/** Só para o visual 3D: o que a navegação sabe além da posição. */
+export interface Info3D { trilho: Trilho; along?: number; margem?: number; chegou?: boolean; curva?: { lng: number; lat: number; rumo: number; m: number } | null; destino?: LatLng | null }
+
+export function MapView({ info3d, pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode, car, carDim, followCar, animateAlong }: {
+  info3d?: Info3D | null;
   car?: CarPos | null;
   followCar?: boolean;
   carDim?: boolean; // sinal fraco: carro esbatido
@@ -51,7 +59,7 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
     try {
       m = new maplibregl.Map({
         container: box.current, style: STYLE_URL, center: [TRES_LAGOAS.lng, TRES_LAGOAS.lat], zoom: 12.6,
-        attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false,
+        attributionControl: { compact: true }, pitchWithRotate: false, dragRotate: false, ...(visual3d() ? { antialias: true } : {}),
       });
     } catch { setFailed(true); return; }
     map.current = m;
@@ -134,9 +142,23 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
     } else me.current.setLngLat([follow.lng, follow.lat]);
   }, [follow?.lat, follow?.lng]);
 
+  // visual 3D (em teste): o carrinho com o mascote entra como camada do próprio mapa; se falhar, volta o carro normal
+  const v3 = useVisual3d(), veiculo = useGarageVisual()?.selected || 'car', ctl = useRef<Mapa3D | null>(null), [pronto3, setPronto3] = useState(false), quer3 = !!car || !!(animateAlong && animateAlong.length > 1);
+  useEffect(() => {
+    const m = map.current; if (!m || !loaded || !v3 || !quer3) return; let vivo = true;
+    void import('../tresd/mapa3d').then(x => { if (!vivo || map.current !== m) return; const f = season(); ctl.current = x.criaMapa3D(m, { veiculo, roupa: (f?.img as any) || 'b2', cores: f?.tint, px: 54, aoFalhar: e => { ctl.current = null; setPronto3(false); falhou3d(e); } }); carMk.current?.remove(); carMk.current = null; setPronto3(true); }).catch(falhou3d);
+    return () => { vivo = false; ctl.current?.tira(); ctl.current = null; setPronto3(false); };
+  }, [loaded, v3, quer3, veiculo]);
+  useEffect(() => {
+    const c = ctl.current; if (!c || !car) return;
+    c.trilho(info3d?.trilho || null); c.curva(info3d?.curva || null); c.destino(info3d?.destino || null); c.segue(!!followCar);
+    c.poe({ lng: car.lng, lat: car.lat, rumo: car.bearing, fraco: carDim, along: info3d?.along, margem: info3d?.margem, chegou: info3d?.chegou });
+  }, [pronto3, car?.lat, car?.lng, car?.bearing, carDim, followCar, info3d?.chegou, info3d?.trilho, info3d?.curva?.m]);
+  useEffect(() => { const c = ctl.current; if (c && !car) { c.segue(false); c.destino(null); c.curva(null); c.trilho(null); } }, [pronto3, !car]);
+
   // carro da navegação (posição real ou simulada)
   useEffect(() => {
-    const m = map.current; if (!m) return;
+    const m = map.current; if (!m || ctl.current) return;
     if (!car) { if (!animateAlong) { carMk.current?.remove(); carMk.current = null; } if (m.getPitch() > 0) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.easeTo({ pitch: 0, bearing: 0, duration: 500 }); } return; }
     const mk = carMarker(m);
     mk.setLngLat([car.lng, car.lat]).setRotation(car.bearing); mk.getElement().style.opacity = carDim ? '.45' : '1';
@@ -146,7 +168,7 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
       else m.jumpTo({ center: [car.lng, car.lat], bearing: m.getBearing() + (((car.bearing - m.getBearing() + 540) % 360) - 180) * 0.12 });
       lastFollow.current = now;
     } else if (m.getPitch() > 0) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.easeTo({ pitch: 0, bearing: 0, duration: 500 }); }
-  }, [car?.lat, car?.lng, car?.bearing, followCar, carDim]);
+  }, [car?.lat, car?.lng, car?.bearing, followCar, carDim, pronto3]);
 
   // animação: o carrinho percorre a rota otimizada em loop
   useEffect(() => {
@@ -154,7 +176,7 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
     const c = animateAlong;
     const cum = [0]; for (let i = 1; i < c.length; i++) cum.push(cum[i - 1] + Math.hypot((c[i][0] - c[i - 1][0]) * Math.cos(c[i][1] * Math.PI / 180), c[i][1] - c[i - 1][1]));
     const total = cum[cum.length - 1] || 1;
-    const mk = carMarker(m);
+    const c3 = ctl.current, mk = c3 ? null : carMarker(m);
     const dur = Math.min(26000, Math.max(9000, c.length * 40));
     let raf = 0; const t0 = performance.now();
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -164,12 +186,12 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
       const t = (a - cum[i]) / ((cum[i + 1] - cum[i]) || 1);
       const lng = c[i][0] + (c[i + 1][0] - c[i][0]) * t, lat = c[i][1] + (c[i + 1][1] - c[i][1]) * t;
       const br = (Math.atan2((c[i + 1][0] - c[i][0]) * Math.cos(lat * Math.PI / 180), c[i + 1][1] - c[i][1]) * 180 / Math.PI + 360) % 360;
-      mk.setLngLat([lng, lat]).setRotation(br);
+      if (mk) mk.setLngLat([lng, lat]).setRotation(br); else c3!.poe({ lng, lat, rumo: br, acao: 'dirige' });
       if (!reduce) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(raf); carMk.current?.remove(); carMk.current = null; };
-  }, [animateAlong, !!car]);
+  }, [animateAlong, !!car, pronto3]);
 
   const locate = () => {
     navigator.geolocation?.getCurrentPosition(p => {

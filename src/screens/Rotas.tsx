@@ -5,7 +5,8 @@ import { mascot } from '../lib/season';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { navRoute, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
 import { Icon, WhatsIcon } from '../components/Icon';
-import { MapView, type Pin } from '../components/MapView';
+import { MapView, type Info3D, type Pin } from '../components/MapView';
+import { useVisual3d } from '../lib/visual3d';
 import { Empty, TopBar, Bar, Sheet } from '../components/ui';
 import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/DeliveryParts';
 import { confirmApp } from '../lib/appLink';
@@ -521,10 +522,10 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
 
   // posição do carro + próxima manobra
   let car: { lat: number; lng: number; bearing: number } | null = null;
-  let along = 0, remain = 0, stepIdx = 0, toStep = 0;
+  let onLine = false, along = 0, remain = 0, stepIdx = 0, toStep = 0;
   if (inApp && nav) {
     if (sim) { const pa = pointAt(nav, simAlong); car = { ...pa.p, bearing: pa.bearing }; along = simAlong; }
-    else if (me) { const pr = project(nav, me); along = pr.along; const pa = pointAt(nav, along + 5); car = { ...me, bearing: heading || pa.bearing }; }
+    else if (me) { const pr = project(nav, me); along = pr.along; onLine = nav.online && pr.off < 25; const pa = pointAt(nav, along + 5); car = { ...me, bearing: heading || pa.bearing }; }
     const total = nav.cum[nav.cum.length - 1];
     remain = Math.max(0, total - along);
     const alongs = nav.steps.map(st => stepAlong(nav, st));
@@ -532,6 +533,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
     if (stepIdx < 0) stepIdx = nav.steps.length - 1;
     toStep = Math.max(0, alongs[stepIdx] - along);
   }
+  const v3 = useVisual3d();
   const step = nav?.steps[stepIdx]; const here = sim ? !!nav && remain < 35 : !!next && arrivedId === next.id;
   const weak = !sim && sig !== 'bom';
 
@@ -554,7 +556,10 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
 
   const distNext = me && sig !== 'sem' && next ? haversine(me, { lat: next.lat!, lng: next.lng! }) : null;
   const links = next ? navLinks({ lat: next.lat!, lng: next.lng! }, undefined, next) : null;
-  const navLines = inApp && nav ? [{ coords: nav.coords, color: '#1d9bf0' }] : lines;
+  const some = v3 && inApp && remain < 40 ? next?.id : ''; const pinsNav = useMemo(() => (some ? pins.filter(p => p.id !== some) : pins), [pins, some]);
+  const trecho = Math.round(along / 12) * 12;
+  const navLines = useMemo(() => { if (!inApp || !nav) return lines; if (!v3 || trecho < 8) return [{ coords: nav.coords, color: v3 ? '#6b21d6' : '#1d9bf0' }]; const k = nav.cum.findIndex(c => c > trecho), i = k < 0 ? nav.coords.length - 1 : k, q = pointAt(nav, trecho).p, c: [number, number] = [q.lng, q.lat]; return [{ coords: [...nav.coords.slice(0, i), c], color: '#8fcf06' }, { coords: [c, ...nav.coords.slice(i)], color: '#6b21d6' }]; }, [inApp, nav, v3, trecho, lines]);
+  const info3d: Info3D | null = v3 && inApp && nav ? { trilho: nav, along: sim ? simAlong : onLine ? along : undefined, margem: track.current.pos?.acc, chegou: here, destino: next ? { lat: next.lat!, lng: next.lng! } : null, curva: step && step.type !== 'arrive' && step.modifier !== 'straight' ? { lng: step.loc[0], lat: step.loc[1], rumo: pointAt(nav, along + toStep + 14).bearing, m: toStep } : null } : null;
   const arrowFor = (s?: Step) => !s ? 'nav' : s.type === 'arrive' ? 'flag' : /left/.test(s.modifier) ? 'left' : /right/.test(s.modifier) ? 'right' : s.modifier === 'uturn' ? 'undo' : 'up';
 
   return (
@@ -563,7 +568,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
       <div className="page wide" style={{ maxWidth: 1400 }}>
         <Bar pct={all.length ? done / all.length : 0} />
         <div className="two-col">
-          <MapView className={inApp ? 'navfull' : 'navmap'} pins={pins} lines={navLines} follow={inApp ? null : me} car={car} carDim={weak} followCar={inApp}
+          <MapView className={inApp ? 'navfull' : 'navmap'} pins={pinsNav} lines={navLines} follow={inApp ? null : me} car={car} carDim={weak} info3d={info3d} followCar={inApp}
             fitKey={'nav:' + (next?.id || 'fim') + ':' + inApp} onPin={id => id !== 'base' && id !== 'start' && go('entregas/ver/' + id)}>
             {inApp && step && (
               <div className="navbar" role="status" aria-live="polite">

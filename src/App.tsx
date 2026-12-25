@@ -8,6 +8,7 @@ import { flushFeedback } from './lib/feedback';
 import { db, getSession, loadSession, sessionRev, setSession, type Session } from './lib/db';
 import { cloudReady, cloudSession, confirmMigration, initSync, migrationOffer, signOut, stopRealtime, supabase, onSync, startRealtime, syncNow, wantsMigration, type MigrationOffer, type SyncState } from './lib/sync';
 import { applyTheme, go, toast, useData, useOnline, useRoute, useSession } from './lib/store';
+import { Abertura } from './components/Abertura';
 import { Login, Splash, TeamSetup, Welcome } from './screens/Auth';
 import { Onboarding } from './screens/Onboarding';
 import { Icon } from './components/Icon';
@@ -64,7 +65,8 @@ const SIDE_EXTRA = [
   { k: 'relatorio', l: 'Relatório', i: 'file' },
 ];
 
-export default function App() {
+export default function App() { return <><Miolo /><Abertura /></>; }
+function Miolo() {
   const [boot, setBoot] = useState(true);
   const session = useSession();
   const [welcome, setWelcome] = useState(false);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Confirm, Field, NumInput, Seg, Sheet, Toggle, TopBar, avatarFor, compressImage } from '../components/ui';
 import { AddressSearch } from '../components/AddressSearch';
@@ -22,6 +22,7 @@ import { askNotif, notifPermission } from '../lib/notify';
 import { downloadText } from './Entregas';
 import { autoFuel } from '../lib/fuelAuto';
 import { isMobile, useInstall } from '../components/InstallBanner';
+const Visual3D = lazy(() => import('./Visual3D'));
 
 export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const sub = route.sub;
@@ -31,6 +32,7 @@ export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<ty
   if (sub === 'metas') return <Wrap title="Metas"><MetasCfg data={data} /></Wrap>;
   if (sub === 'rota') return <Wrap title="Rota e ponto de partida"><RotaCfg data={data} /></Wrap>;
   if (sub === 'mapa') return <Wrap title="Mapa offline"><MapaCfg /></Wrap>;
+  if (sub === 'visual3d') return <Wrap title="Visual 3D (teste)"><Suspense fallback={<div className="skeleton" style={{ height: 300 }} />}><Visual3D /></Suspense></Wrap>;
   if (sub === 'ajuda') return <Wrap title="Problemas e sugestões"><Ajuda /></Wrap>;
   if (sub === 'dados') return <Wrap title="Dados e cópia de segurança"><Dados data={data} /></Wrap>;
   return <Overview data={data} sync={sync} />;
@@ -64,7 +66,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
     ['perfil/mapa', 'download', 'Mapa offline', 'Três Lagoas para usar sem internet'],
     ['carro', 'wrench', 'Checklist e danos do carro', ''],
     ['perfil/dados', 'layers', 'Dados e cópia de segurança', 'Exportar, importar, limpar'],
-    ...(isAdmin ? [['admin', 'bars', 'Painel de administrador', 'Contas, equipes e relatórios de rota'] as [string, string, string, string]] : []),
+    ...(isAdmin ? [['admin', 'bars', 'Painel de administrador', 'Contas, equipes e relatórios de rota'], ['perfil/visual3d', 'sparkle', 'Visual 3D (teste)', 'Carrinho e mascote em 3D, só neste celular']] as [string, string, string, string][] : []),
   ];
   return (
     <>

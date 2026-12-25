@@ -1,0 +1,10 @@
+.abertura{position:fixed;inset:0;z-index:9000;border:0;padding:0;margin:0;width:100%;background:linear-gradient(#1c0850,#6b21d6);color:#fff;overflow:hidden;cursor:pointer;font:inherit}
+.abertura.sai{animation:ab-sai .5s cubic-bezier(.7,0,.84,.4) .28s both}@keyframes ab-sai{from{clip-path:circle(120% at 50% 44%)}to{clip-path:circle(0 at 50% 44%)}}
+.abertura .palco{position:absolute;inset:0;opacity:0;transition:opacity .35s}.abertura.viu .palco{opacity:1}
+.abertura:after{content:"";position:absolute;inset:auto 0 0;height:38%;background:linear-gradient(rgba(16,4,48,0),rgba(16,4,48,.78));pointer-events:none}.abertura .marca,.abertura .txt{z-index:2}
+.abertura .marca{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 8vh);text-align:center;font:800 2.7rem/1 var(--display);letter-spacing:-.02em;text-shadow:0 4px 22px rgba(20,4,60,.45)}.abertura .marca b{color:#fff}.abertura .marca i{color:var(--lime);font-style:italic}
+.abertura .txt{position:absolute;left:24px;right:24px;bottom:calc(env(safe-area-inset-bottom) + 7vh);display:grid;gap:4px;justify-items:center;text-align:center;font-size:1rem;color:#fff;text-shadow:0 2px 12px rgba(20,4,60,.7)}.abertura .txt>b{font:700 1.5rem/1.2 var(--display)}
+.abertura .trilha{display:block;width:190px;height:8px;margin-top:12px;border-radius:4px;background:rgba(255,255,255,.28);overflow:hidden}.abertura .trilha i{display:block;height:100%;border-radius:4px;background:var(--lime);transform-origin:0 0;animation:ab-anda 2.3s cubic-bezier(.3,.1,.2,1) both}
+@keyframes ab-anda{from{transform:scaleX(.04)}}
+.vitrine{position:relative;height:min(54vh,430px);border-radius:24px;overflow:hidden;background:linear-gradient(#2a1068,#7a3fe0)}
+.v3-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}.v3-chips button{flex:none;min-height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 .92rem var(--font)}.v3-chips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}
