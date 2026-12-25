@@ -14,7 +14,15 @@ const FRASES: Record<string, string> = { natal: 'Carregando o trenó…', anonov
 
 // Filmes prontos (feitos no Blender): mais bonitos e mais leves para o celular do que desenhar o 3D na hora.
 const V = '3', filmeDe = (f: Season | null) => f?.img || 'b2'; // um filme por roupa do mascote
-const pega = async (n: string, sig?: AbortSignal) => { const r = await fetch(`/media/abertura/${n}.mp4?v=${V}`, { signal: sig }); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
+const CAIXA = 'b2-filmes', abreCaixa = () => caches.open(CAIXA).catch(() => null);
+/** Filme já guardado no celular, ou da internet. */
+const pega = async (n: string, sig?: AbortSignal, guarda = false) => {
+  const u = `/media/abertura/${n}.mp4?v=${V}`, cx = 'caches' in window ? await abreCaixa() : null, tem = await cx?.match(u);
+  const r = tem || await fetch(u, { signal: sig }); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status);
+  const b = await r.blob();
+  if (guarda) { if (!cx) throw Error('sem onde guardar'); if (!tem) { for (const k of await cx.keys()) await cx.delete(k); await cx.put(u, new Response(b, { headers: { 'content-type': 'video/mp4' } })); } }
+  return URL.createObjectURL(b);
+};
 const baixa = (f: Season | null, sig: AbortSignal) => pega(filmeDe(f), sig).catch(e => { if (!f || sig.aborted || !navigator.onLine) throw e; return pega('b2', sig); });
 // A abertura nunca disputa a internet com as entregas: o filme é baixado depois, com calma, e só toca quando já está no celular.
 const GUARDADO = 'b2-filme', TOCOU = 'b2-filme-hora', PAUSA = 3 * 36e5;
@@ -23,8 +31,8 @@ const pronto = () => le(GUARDADO) === filmeDe(season()) + V, descansou = () => M
 /** Guarda o filme da época no celular. Fica para outra hora se a internet for fraca ou estiver em economia de dados. */
 export async function guardaFilme() {
   const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection, n = filmeDe(season());
-  if (pronto() || calmo() || onRoute() || !navigator.onLine || !navigator.serviceWorker?.controller || c?.saveData || (c?.effectiveType && c.effectiveType !== '4g')) return;
-  try { URL.revokeObjectURL(await pega(n)); grava(GUARDADO, n + V); } catch { /* tenta na próxima vez */ }
+  if (pronto() || calmo() || onRoute() || !navigator.onLine || c?.saveData || (c?.effectiveType && c.effectiveType !== '4g')) return;
+  try { URL.revokeObjectURL(await pega(n, undefined, true)); grava(GUARDADO, n + V); } catch { /* tenta na próxima vez */ }
 }
 
 export function Abertura() { const f = useSeason(), [vai] = useState(() => pronto() && descansou() && (visual3d() || novo()) && !calmo() && !onRoute() && !/ver-rota|confirmado/.test(location.href) && !document.hidden); return vai ? <Video festa={f} /> : null; }

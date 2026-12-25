@@ -46,11 +46,6 @@ export default defineConfig({
         runtimeCaching: [
           { urlPattern: ({ url }) => url.pathname.startsWith('/icons/'), handler: 'StaleWhileRevalidate', options: { cacheName: 'b2-icones', expiration: { maxEntries: 12 }, cacheableResponse: { statuses: [200] } } },
           {
-            urlPattern: ({ url }) => url.pathname.startsWith('/media/abertura/'),
-            handler: 'CacheFirst',
-            options: { cacheName: 'b2-abertura', expiration: { maxEntries: 4 }, cacheableResponse: { statuses: [200] } }
-          },
-          {
             urlPattern: ({ url }) => /^\/media\/(garage|bot)\//.test(url.pathname) && url.pathname.endsWith('.glb'),
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'b2-garagem', expiration: { maxEntries: 6 }, cacheableResponse: { statuses: [200] } }
@@ -71,7 +66,7 @@ export default defineConfig({
             options: { cacheName: 'b2-ocr', expiration: { maxEntries: 20 }, cacheableResponse: { statuses: [0, 200] } }
           },
           {
-            urlPattern: ({ url }) => url.pathname.startsWith('/media/') && url.pathname.endsWith('.mp4'),
+            urlPattern: ({ url }) => url.pathname.startsWith('/media/') && !url.pathname.startsWith('/media/abertura/') && url.pathname.endsWith('.mp4'),
             handler: 'CacheFirst',
             options: { cacheName: 'b2-video', rangeRequests: true, cacheableResponse: { statuses: [200] } }
           }
