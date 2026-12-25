@@ -7,6 +7,7 @@ import { type Data, type useRoute as UR, go, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Checklist, type Damage, type DamageType, type Vehicle } from '../lib/db';
 import { brl, shortDate, today } from '../lib/format';
 import { ExpenseSheet } from './Financeiro';
+import { useGarageVisual } from '../components/DailyGoalBar';
 import { useNovo } from '../novo/novo';
 
 const GaragePanel = lazy(() => import('../components/GaragePanel'));
@@ -47,6 +48,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
   const lastKm = Math.max(v?.odometer || 0, ...data.shifts.map(s => s.kmEnd || s.kmStart || 0));
   const maintExp = data.expenses.filter(e => e.cat === 'manutencao').slice(0, 6);
   const color = (v as any)?.color || '#b9bcc2';
+  const garagem = useGarageVisual();
   const body: BodyType = (v as any)?.body || bodyFromModel(v?.model);
 
   const saveChecklist = async (next: Record<string, boolean>) => {
@@ -88,7 +90,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
         {mode !== 'garage' && <div className="two-col">
           <div className="col">
             <div className="card col" style={{ position: 'relative' }}>
-              <Car3D body={body} damages={mode === 'danos' ? data.damages : []} color={color} focus={mode === 'checklist' ? focus : null} selected={sel?.id}
+              <Car3D body={body} modelo={nova ? garagem?.selected || 'car' : null} damages={mode === 'danos' ? data.damages : []} color={color} focus={mode === 'checklist' ? focus : null} selected={sel?.id}
                 onSelect={mode === 'danos' ? (id => setSel(data.damages.find(d => d.id === id) || null)) : undefined}
                 onPick={mode === 'danos' ? ((p, n, part) => setPick({ p, n, part })) : undefined} />
               {mode === 'checklist' && curItem && (
@@ -99,7 +101,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
                 </div>
               )}
               {mode === 'danos' && damageZone && <div className="callout info">Região escolhida: {ZONE_LABEL[damageZone]}. Toque no modelo de danos para posicionar a marcação; confirme em Salvar.</div>}{mode === 'danos' && <div className="row wrap">{Object.entries(DAMAGE_LABEL).map(([k, l]) => <span key={k} className="chip gray"><i style={{ width: 9, height: 9, borderRadius: 9, background: DAMAGE_HEX[k], display: 'inline-block' }} />{l}</span>)}</div>}
-              <div className="car-types" role="radiogroup" aria-label="Tipo de carro">
+              {!nova && <><div className="car-types" role="radiogroup" aria-label="Tipo de carro">
                 {BODY_TYPES.map(t => (
                   <button key={t.k} role="radio" aria-checked={body === t.k} className={'car-type' + (body === t.k ? ' on' : '')} title={t.ex}
                     onClick={() => v && patch<Vehicle>(v.id, { body: t.k } as any)}>
@@ -113,7 +115,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
                   <button key={c.hex} title={c.name} aria-label={c.name} onClick={() => v && patch<Vehicle>(v.id, { color: c.hex } as any)}
                     style={{ width: 26, height: 26, borderRadius: 99, background: c.hex, border: color === c.hex ? '3px solid var(--brand)' : '2px solid var(--line)', padding: 0 }} />
                 ))}
-              </div>
+              </div></>}
             </div>
           </div>
           <div className="col">

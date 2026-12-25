@@ -49,7 +49,7 @@
 
 /* ---- rota do dia ---- */
 :root[data-novo] .main:has(.rota-nova){padding:0}
-.rota-nova{position:fixed;inset:0;overflow:hidden;background:var(--bg2)}
+.rota-nova{position:fixed;inset:0;overflow:hidden;overflow:clip;background:var(--bg2)}
 .rota-nova .map.cheio{position:absolute;inset:0;height:100%;border:0;border-radius:0}.rota-nova .map-overlay.tr{top:auto;right:12px;bottom:calc(100% - (100% - var(--tapa,330px)) + 14px);transition:opacity .2s}
 .rota-nova .map-overlay.tr{bottom:auto;top:calc(118px + env(safe-area-inset-top,0px))}.rota-nova .map-overlay .iconbtn{width:46px;height:46px;border-radius:16px}.rota-nova .maplibregl-ctrl-bottom-right{display:none}
 .mk{transition:transform .35s cubic-bezier(.3,1.35,.45,1)}.mk.sel{transform:rotate(-45deg) scale(1.42)!important;background:var(--lime)!important;border-color:#1f0b4d}.mk.sel b{color:var(--lime-ink)}
@@ -130,3 +130,14 @@
 @keyframes treno-galope{to{background-position:104.7619% 0}}
 @keyframes treno-passa{0%{transform:translate(105vw,34px) rotate(4deg)}22%{transform:translate(48vw,-6px) rotate(0)}45%,to{transform:translate(-160px,-46px) rotate(5deg)}}
 @media(prefers-reduced-motion:reduce){.ini-treno{animation:none;left:56%}.ini-treno i{animation:none}}
+
+/* sem internet: aviso curto que não cobre nada. No mapa fica logo acima da folha, longe da próxima curva */
+.sem-net{display:flex;align-items:center;justify-content:center;gap:7px;padding:calc(5px + env(safe-area-inset-top,0px)) 12px 5px;background:#b45309;color:#fff;font:700 .78rem var(--font)}
+.sem-net.mapa{position:fixed;z-index:6;left:12px;top:calc(var(--sn,162px) + env(safe-area-inset-top,0px));padding:7px 12px;border-radius:16px;box-shadow:var(--shadow)}
+
+.ini-links{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ini-links button{display:flex;align-items:center;gap:9px;min-height:54px;padding:8px 13px;border:0;border-radius:18px;background:var(--surface);color:var(--ink);font:650 .86rem/1.25 var(--font);text-align:left;box-shadow:var(--shadow);cursor:pointer}.ini-links svg{flex:none;color:var(--brand)}
+.ini-avisos .ini-mais{justify-content:center;min-height:42px;background:none;box-shadow:none;color:var(--brand);font-weight:700}
+/* fim do dia: filme da chegada */
+.chegou{position:fixed;inset:0;z-index:170;overflow:hidden;background:linear-gradient(#2a0f78,#7a35e0);color:#fff;animation:fade .3s}.chegou video,.chegou>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 45%}.chegou .noel-skip{z-index:5}
+.chegou-c{position:absolute;z-index:3;left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));width:min(calc(100% - 32px),390px);translate:-50% 0;padding:22px 20px 20px;box-sizing:border-box;border-radius:28px;background:var(--surface);color:var(--ink);text-align:center;box-shadow:0 30px 60px -20px #1a0448;animation:chegou-sobe .6s var(--mola,cubic-bezier(.3,1.35,.45,1)) both}@keyframes chegou-sobe{from{transform:translateY(60px);opacity:0}}
+.chegou-c h2{margin:0;font:800 1.6rem/1.2 var(--display)}.chegou-c p{margin:4px 0 0;color:var(--muted)}.chegou-n{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}.chegou-n div{padding:12px 4px;border-radius:18px;background:var(--brand-50)}.chegou-n b{display:block;font:800 1.2rem/1.2 var(--display);color:var(--brand)}.chegou-n span{font-size:.78rem;color:var(--muted)}

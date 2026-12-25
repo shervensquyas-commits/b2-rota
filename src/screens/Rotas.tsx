@@ -3,7 +3,7 @@ import { liveWhy } from '../lib/live';
 import { arrive, failed, feed, metres, newTrack, offRoute, signal, SURE_ACC, type Fix, type Near, type Off, type Signal, type Track } from '../lib/gpsTrack';
 import { mascot } from '../lib/season';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { navRoute, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
+import { navRoute, type Onde, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
 import { Icon, WhatsIcon } from '../components/Icon';
 import { MapView, type Info3D, type Pin } from '../components/MapView';
 import { useVisual3d } from '../lib/visual3d';
@@ -515,6 +515,7 @@ async function swap(list: Delivery[], a: number, b: number) {
   for (const { id, ...p } of swapPatches(list, a, b)) await patch<Delivery>(id, p);
 }
 
+const rumoDe = (f: Fix | null) => (f && f.heading != null && !Number.isNaN(f.heading) && (f.speed || 0) > 2 ? f.heading : null);
 function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { stopNo: Map<string, number>; data: Data; ordered: Delivery[]; pins: Pin[]; lines: any[]; date: string; model: ReturnType<typeof routeModel>; slots: ReturnType<typeof stopSlots> }) {
   const live = useMemo(() => liveEtas(ordered, model), [ordered, model]);
   const etaAt = (d: Delivery) => { const i = ordered.findIndex(x => x.id === d.id); const m = live.get(d.id); return m == null ? null : clock(m + stopMinutesBefore(slots, i)); };
@@ -536,7 +537,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
   const navEpoch = useRef(0), targetRef = useRef<string | null>(null);
   // GPS: só entram leituras de confiança; com sinal fraco a navegação continua, com a última posição boa e um aviso
   const track = useRef<Track>(newTrack()); const [sig, setSig] = useState<Signal>('sem'); const [sigAge, setSigAge] = useState(0); const [gpsErr, setGpsErr] = useState('');
-  const nearRef = useRef<Near | null>(null), offRef = useRef<Off | null>(null), rerouting = useRef(false); const [arrivedId, setArrivedId] = useState('');
+  const ondeRef = useRef<Onde | null>(null), nearRef = useRef<Near | null>(null), offRef = useRef<Off | null>(null), rerouting = useRef(false); const [arrivedId, setArrivedId] = useState('');
   targetRef.current = next?.id || null;
   useEffect(() => () => { navEpoch.current++; speechSynthesis?.cancel?.(); }, []);
   const all = data.deliveries.filter(d => d.date === date);
@@ -592,7 +593,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
     if (!still()) { if (job === navEpoch.current) setBusy(false); return; }
     if (!o) { stopInApp(); toast(simulate ? 'Sem origem para simular.' : 'GPS atual indisponível ou impreciso. Vá para um lugar aberto e tente de novo. A ordem da rota não mudou.', simulate ? 'info' : 'err'); return; }
     if (!simulate && !me) setMe(o);
-    const r = await navRoute(o, { lat: next.lat, lng: next.lng! });
+    const r = await navRoute(o, { lat: next.lat, lng: next.lng! }, simulate ? [] : lines.map(l => l.coords)); ondeRef.current = null;
     if (!still()) { if (job === navEpoch.current) setBusy(false); return; }
     setBusy(false);
     spoken.current = new Set(); setNav(r); setInApp(true); setSim(simulate); setSimAlong(0);
@@ -604,7 +605,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
   /** Saiu do caminho: calcula outro sem fechar a navegação. Se não der (sem internet), fica o que já tinha. */
   const reroute = async (from: LatLng) => {
     if (rerouting.current || !next || next.lat == null) return; rerouting.current = true; const job = navEpoch.current, target = next.id;
-    try { const r = await navRoute(from, { lat: next.lat, lng: next.lng! }); if (job !== navEpoch.current || targetRef.current !== target || !r.online) return; spoken.current = new Set(); offRef.current = null; setNav(r); speak('Novo caminho. ' + (r.steps[1]?.text || r.steps[0]?.text || '')); }
+    try { const r = await navRoute(from, { lat: next.lat, lng: next.lng! }); if (job !== navEpoch.current || targetRef.current !== target || !r.online) return; spoken.current = new Set(); offRef.current = null; ondeRef.current = null; setNav(r); speak('Novo caminho. ' + (r.steps[1]?.text || r.steps[0]?.text || '')); }
     finally { rerouting.current = false; }
   };
   const stopInApp = () => { navEpoch.current++; setBusy(false); setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.(); };
@@ -628,7 +629,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
   let onLine = false, along = 0, remain = 0, stepIdx = 0, toStep = 0;
   if (inApp && nav) {
     if (sim) { const pa = pointAt(nav, simAlong); car = { ...pa.p, bearing: pa.bearing }; along = simAlong; }
-    else if (me) { const pr = project(nav, me); along = pr.along; onLine = nav.online && pr.off < 25; const pa = pointAt(nav, along + 5); car = { ...me, bearing: heading || pa.bearing }; }
+    else if (me) { const pr = project(nav, { ...me, t: fixT, rumo: rumoDe(track.current.pos) }, ondeRef.current); along = pr.along; onLine = (nav.online || !!nav.salva) && pr.off < 25; const pa = pointAt(nav, along + 5); car = { ...me, bearing: heading || pa.bearing }; }
     const total = nav.cum[nav.cum.length - 1];
     remain = Math.max(0, total - along);
     const alongs = nav.steps.map(st => stepAlong(nav, st));
@@ -649,7 +650,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
     if (here && !spoken.current.has('arrive')) { spoken.current.add('arrive'); speak(vague ? `Você está na região. Procure o número ${next?.number || 'na etiqueta'}.` : 'Você chegou à entrega. Toque em entregue quando terminar.'); }
     const f = track.current.pos;
     if (!sim && f && !here) {
-      offRef.current = offRoute(offRef.current, project(nav, f).off, f);
+      const pj = project(nav, { ...f, rumo: rumoDe(f) }, ondeRef.current); ondeRef.current = { along: pj.along, t: f.t }; offRef.current = offRoute(offRef.current, pj.off, f);
       if (offRef.current.go && navigator.onLine && Date.now() - lastReroute.current > 15000) { lastReroute.current = Date.now(); toast('Você saiu do caminho. Procurando outro…', 'info'); void reroute(f); }
     }
   }, [simAlong, fixT, inApp, arrivedId]);
@@ -683,7 +684,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
         </div>
         <Folha ref={folha} baixa={next ? (inApp ? 214 : 272) : 300} aoMudar={(a, px) => { if (a !== 'cheia') setTapa(px); }} cabeca={next ? (
           <div className="rn-esc" key={next.id}>
-            <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(next.id) || 1}</span><div className="grow"><b className="rn-m">{addrLine(next)}</b><span>{inApp && nav ? <><b className="num nv-km">{fmtDist(remain)}</b> · {dur(falta)} · chega ≈ {clock(falta)}{sim ? ' · simulação' : ''}{!nav.online ? ' · sem internet' : ''}</> : [next.district, next.customer, etaAt(next) && `chega ≈ ${etaAt(next)}`].filter(Boolean).join(' · ')}</span></div>{inApp && <button className="btn soft sm" onClick={stopInApp}>Sair</button>}</div>
+            <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(next.id) || 1}</span><div className="grow"><b className="rn-m">{addrLine(next)}</b><span>{inApp && nav ? <><b className="num nv-km">{fmtDist(remain)}</b> · {dur(falta)} · chega ≈ {clock(falta)}{sim ? ' · simulação' : ''}{nav.salva ? ' · rota salva (sem internet)' : !nav.online ? ' · sem internet' : ''}</> : [next.district, next.customer, etaAt(next) && `chega ≈ ${etaAt(next)}`].filter(Boolean).join(' · ')}</span></div>{inApp && <button className="btn soft sm" onClick={stopInApp}>Sair</button>}</div>
             {!inApp && <div className="rn-cta"><button className="btn purple rn-ir" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={20} /> {busy ? 'Calculando…' : 'Me leva até lá'}</button><button className="btn soft rn-ot" disabled={busy} onClick={() => startInApp(true)}><Icon name="play" size={18} /> Simular</button></div>}
             <div className="rn-esc-b"><button className="btn soft" onClick={() => setFail(next)}><Icon name="x" size={18} /> Não deu</button><button className={'btn lime grow' + (here ? ' brilha' : '')} onClick={() => setDeliver(next)}><Icon name="check" size={20} /> Entregue</button></div>
           </div>
@@ -720,7 +721,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
             {inApp && nav && (
               <div className="navbottom">
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <b className="num">{fmtDist(remain)}</b> <span className="small muted">· {dur((remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1)} · chega ≈ {clock((remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1)}{sim ? ' · simulação' : ''}{!nav.online ? ' · sem internet' : ''}</span>
+                  <b className="num">{fmtDist(remain)}</b> <span className="small muted">· {dur((remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1)} · chega ≈ {clock((remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1)}{sim ? ' · simulação' : ''}{nav.salva ? ' · rota salva (sem internet)' : !nav.online ? ' · sem internet' : ''}</span>
                 </div>
                 <button className="iconbtn" aria-label={voice ? 'Desligar voz' : 'Ligar voz'} onClick={() => { setVoice(!voice); setVoiceS(!voice); }}><Icon name={voice ? 'bell' : 'x'} size={18} /></button>
                 <button className="btn line sm" onClick={stopInApp}>Sair</button>

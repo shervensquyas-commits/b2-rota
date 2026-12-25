@@ -35,6 +35,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
   const shift = data.shifts.find(s => s.date === t && s.by === me.name);
   const pay = useMemo(() => nextPayment(data), [data]);
   const plan = useMemo(() => autoPlan(data), [data]);
+  const [tudo, setTudo] = useState(false);
   const [shiftOpen, setShiftOpen] = useState<null | 'start' | 'end'>(null);
   const next = pending[0];
   const nh = nextHoliday(t);
@@ -111,14 +112,14 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           <button className="ini-din rise" style={{ ['--i' as any]: 1 }} onClick={() => go('financeiro')}><span><i>Lucro de hoje</i><b className="num">{brl(p.profit)}</b></span><span><i>{gw.target > 0 ? 'Meta da semana' : 'Previsto hoje'}</i><b className="num">{gw.target > 0 ? Math.round(gw.pct * 100) + '%' : brl(expected)}</b></span><Icon name="right" size={18} /></button>
           <div className="ini-atalhos">{([['entregas/lista', 'list', 'Ler lista'], ['entregas/nova/foto', 'camera', 'Etiqueta'], ['financeiro/despesa', 'fuel', 'Despesa'], ['carro', 'car', 'Garagem']] as const).map(([to, ic, l], i) => <button key={to} className="rise" style={{ ['--i' as any]: i + 2 }} onClick={() => go(to)}><Icon name={ic} size={24} />{l}</button>)}</div>
           {special && <button className="special-day" onClick={() => go('perfil/ganhos')}><span>{special.x}×</span><div><b>{special.day}: {special.why}</b><small>Cada pacote vale {brl(special.rate)} em vez de {brl(special.base)}</small></div></button>}
-          {alerts.length > 0 && <div className="ini-avisos" id="avisos">{alerts.map((x, i) => <button key={i} className={x.tone} onClick={() => go(x.go)}><Icon name={x.icon} size={20} /><span className="grow">{x.text}</span><Icon name="right" size={16} /></button>)}</div>}
+          {alerts.length > 0 && <div className="ini-avisos" id="avisos">{(tudo ? alerts : alerts.slice(0, 2)).map((x, i) => <button key={i} className={x.tone} onClick={() => go(x.go)}><Icon name={x.icon} size={20} /><span className="grow">{x.text}</span><Icon name="right" size={16} /></button>)}{alerts.length > 2 && <button className="ini-mais" onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar menos' : `Ver mais ${alerts.length - 2}`}<Icon name={tudo ? 'up' : 'down'} size={16} /></button>}</div>}
           {me.mode === 'local' && cloudReady && <div className="callout warn" style={{ alignItems: 'center' }}><Icon name="cloud" /><p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste celular.</p><button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button></div>}
           <FirstSteps data={data} /><PermsCard />
           {jornada}
-          <RuaCard data={data} />
+          {!nAll || <RuaCard data={data} />}
           <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
           {data.settings.payHolidayX == null && nh && <div className="callout info" style={{ alignItems: 'center' }}><Icon name="calendar" /><p className="grow"><b>Quanto vocês ganham no feriado?</b> O próximo é {nh.name}, {shortDate(nh.date)}.</p><button className="btn lime sm" onClick={() => go('perfil/ganhos')}>Definir</button></div>}
-          <div className="ini-avisos">{([['plano', 'calendar', hasHistory(data) ? `Amanhã: ${plan.suggested} entregas sugeridas` : 'Plano do dia'], ['historico', 'chart', 'Histórico de entregas'], ['relatorio', 'bars', 'Relatório do mês'], ['perfil/ajuda', 'chat', 'Problema ou sugestão']] as const).map(([to, ic, l]) => <button key={to} onClick={() => go(to)}><Icon name={ic} size={20} /><span className="grow">{l}</span><Icon name="right" size={16} /></button>)}</div>
+          <div className="ini-links">{([['plano', 'calendar', hasHistory(data) ? `Amanhã: ${plan.suggested} entregas` : 'Plano do dia'], ['historico', 'chart', 'Histórico'], ['relatorio', 'bars', 'Relatório do mês'], ['perfil/ajuda', 'chat', 'Pedir ajuda']] as const).map(([to, ic, l]) => <button key={to} onClick={() => go(to)}><Icon name={ic} size={20} /><span>{l}</span></button>)}</div>
           <button className="offline-pill ini-sinc" onClick={() => { void syncNow(); toast(online ? syncLabel(sync) : 'Offline · tudo salvo', 'info'); }}><Icon name="cloud" size={15} /> {online ? syncLabel(sync) : 'Offline · tudo salvo'}</button>
         </div>
         {fecha}

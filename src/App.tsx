@@ -224,7 +224,7 @@ function Main() {
       </nav>
       <main className="main">
         <UpdateBar /><MaintBar /><PreviewBar /><LiveBar key={session.userId} uid={session.userId} data={data} pending={sync?.pending || 0} />
-        {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica salvo e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
+        {!online && (nova ? <div className={'sem-net' + (screen === 'rotas' ? ' mapa' : '')} role="status"><Icon name="wifiOff" size={14} /> Sem internet · tudo salvo</div> : <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica salvo e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>)}
         {showGoal && !nova && <DailyGoalBar />}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>

@@ -1,6 +1,12 @@
 import { Bot } from './Bot';
 import { season } from '../lib/season';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Chegou } from '../novo/Chegou';
+import { useNovo } from '../novo/novo';
+import { getSession } from '../lib/db';
+import { payFor } from '../lib/calc';
+import { today } from '../lib/format';
+import { go } from '../lib/store';
 import { brl } from '../lib/format';
 import type { Data } from '../lib/store';
 import { Rua, ruaState } from './Rua';
@@ -27,11 +33,14 @@ const chaChing = () => tone([[988, 0, 0.12], [1319, 0.1, 0.35], [1568, 0.22, 0.4
 const womp = () => tone([[392, 0, 0.35], [349, 0.3, 0.35], [294, 0.6, 0.7]], 'sawtooth');
 
 export function MascotFX({ data }: { data: Data }) {
-  const [fx, setFx] = useState<FX | null>(null);
+  const [fx, setFx] = useState<FX | null>(null), nova = useNovo();
+  // última do dia resolvida agora neste celular: filme da chegada (só nas telas novas)
+  const hoje = data.deliveries.filter(d => d.date === today()), faltam = hoje.filter(d => d.status === 'pendente').length, antes = useRef<number | null>(null), agora = useRef(0), zerou = useRef(0), [fechou, setFechou] = useState(false);
+  useEffect(() => { if (!data.ready) return; const a = antes.current; antes.current = faltam; if (nova && a != null && a > 0 && !faltam && hoje.length > 1) { zerou.current = Date.now(); if (Date.now() - agora.current < 6000) { setFx(null); setFechou(true); } } }, [faltam, data.ready, nova]);
   useEffect(() => {
     let t: number | undefined;
     const on = (e: Event) => {
-      const d = (e as CustomEvent).detail;
+      const d = (e as CustomEvent).detail; agora.current = Date.now(); const fim = Date.now() - zerou.current < 6000; if (fim) { zerou.current = 0; setFechou(true); return; }
       setFx({ ...d, id: Date.now() });
       try { if (localStorage.getItem('b2-sons') !== '0') (d.kind === 'happy' ? chaChing : womp)(); } catch { /* */ }
       navigator.vibrate?.(d.kind === 'happy' ? [40, 30, 40] : [200]);
@@ -40,6 +49,7 @@ export function MascotFX({ data }: { data: Data }) {
     window.addEventListener('b2-fx', on);
     return () => { window.removeEventListener('b2-fx', on); clearTimeout(t); };
   }, []);
+  if (fechou) { const f = hoje.filter(d => d.status === 'entregue'); return <Chegou feitas={f.length} falhou={hoje.length - f.length} ganho={f.reduce((a, d) => a + payFor(d, data), 0)} nome={getSession()?.name || ''} fim={() => { setFechou(false); go('inicio'); }} />; }
   if (!fx) return null;
   const happy = fx.kind === 'happy';
   const st = happy && !/^#rotas\/nav/.test(location.hash) ? ruaState(data.deliveries) : null; // a navegar fica só o aviso curto

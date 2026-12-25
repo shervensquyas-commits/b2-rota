@@ -1,3 +1,4 @@
+import { solveOrder } from './ordem';
 import type { LatLng, Place } from './db';
 import { TL_BBOX, TRES_LAGOAS } from './cars';
 import { db, getSession, mine } from './db';
@@ -400,106 +401,54 @@ export function estimateMatrix(pts: LatLng[], detour: number, speedKmh: number):
   return { km, min, source: 'estimativa' };
 }
 
+// Dois servidores com as mesmas ruas: se o primeiro falhar ou demorar, tenta o segundo.
+const RUAS = ['https://router.project-osrm.org/', 'https://routing.openstreetmap.de/routed-car/'];
+export async function osrm(path: string, ms = 12000): Promise<any | null> {
+  for (const [i, base] of RUAS.entries()) try { const j = await getJSON(base + path, i ? ms : Math.min(ms, 8000)); if (j.code === 'Ok') return j; if (j.code === 'NoRoute' || j.code === 'NoSegment') return null; } catch { if (!navigator.onLine) return null; }
+  return null;
+}
+const lista = (pts: LatLng[]) => pts.map(p => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+const LIM = 100, CK = 'ruas:matriz', chave = (p: LatLng) => p.lat.toFixed(5) + ',' + p.lng.toFixed(5);
+
+/** Tempos e distâncias pelas ruas. O servidor aceita 100 pontos por pedido: acima disso junta vários pedidos. */
 export async function osrmMatrix(pts: LatLng[]): Promise<Matrix | null> {
-  if (!navigator.onLine || pts.length < 2 || pts.length > 100) return null;
-  const coords = pts.map(p => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
-  try {
-    const j = await getJSON(`https://router.project-osrm.org/table/v1/driving/${coords}?annotations=duration,distance`, 15000);
-    if (j.code !== 'Ok') return null;
-    const km = j.distances.map((r: number[]) => r.map(v => (v ?? 0) / 1000));
-    const min = j.durations.map((r: number[]) => r.map(v => (v ?? 0) / 60)); // o trânsito real é aprendido (driveFactor)
-    return { km, min, source: 'osrm' };
-  } catch { return null; }
+  const n = pts.length; if (n < 2 || n > 300) return null;
+  if (!navigator.onLine) return guardada(pts);
+  const km = Array.from({ length: n }, () => new Array(n).fill(NaN)), min = Array.from({ length: n }, () => new Array(n).fill(NaN));
+  const T = n <= LIM ? n : LIM / 2, bl: number[][] = []; for (let i = 0; i < n; i += T) bl.push(Array.from({ length: Math.min(T, n - i) }, (_, k) => i + k));
+  for (let a = 0; a < bl.length; a++) for (let b = bl.length > 1 ? a + 1 : a; b < bl.length; b++) {
+    const ids = a === b ? bl[a] : [...bl[a], ...bl[b]], j = await osrm(`table/v1/driving/${lista(ids.map(i => pts[i]))}?annotations=duration,distance`, 15000);
+    if (!j) return guardada(pts);
+    // sem caminho entre dois pontos (null): muito caro, em vez de grátis
+    ids.forEach((x, r) => ids.forEach((y, c) => { min[x][y] = x === y ? 0 : j.durations[r][c] == null ? 999 : j.durations[r][c] / 60; km[x][y] = x === y ? 0 : j.distances[r][c] == null ? 999 : j.distances[r][c] / 1000; }));
+  }
+  void db.meta.put({ key: CK, value: { k: pts.map(chave), km: km.map(r => r.map(v => +v.toFixed(2))), min: min.map(r => r.map(v => +v.toFixed(2))) } }).catch(() => {});
+  return { km, min, source: 'osrm' };
+}
+/** Sem internet: aproveita os tempos da última vez para as paradas que já conhece e estima só o que falta (ex.: de onde você está). */
+async function guardada(pts: LatLng[]): Promise<Matrix | null> {
+  const v = await db.meta.get(CK).then(x => x?.value as { k: string[]; km: number[][]; min: number[][] } | undefined).catch(() => undefined); if (!v?.k) return null;
+  const em = new Map(v.k.map((x, i) => [x, i])), id = pts.map(p => em.get(chave(p)) ?? -1), falta = id.filter(x => x < 0).length; if (falta > Math.max(1, pts.length * .3)) return null;
+  const e = (a: LatLng, b: LatLng) => haversine(a, b);
+  const km = pts.map((a, i) => pts.map((b, j) => (i === j ? 0 : id[i] >= 0 && id[j] >= 0 ? v.km[id[i]][id[j]] : e(a, b) * 1.37)));
+  const min = pts.map((a, i) => pts.map((b, j) => (i === j ? 0 : id[i] >= 0 && id[j] >= 0 ? v.min[id[i]][id[j]] : 1.3 + e(a, b) * 1.8)));
+  return { km, min, source: falta ? 'estimativa' : 'osrm' };
 }
 
 export async function osrmRoute(pts: LatLng[]): Promise<{ coords: [number, number][]; km: number; min: number } | null> {
   if (!navigator.onLine || pts.length < 2) return null;
   const out: [number, number][] = [];
   let km = 0, min = 0;
-  // o servidor público aceita até ~100 pontos por pedido
   for (let i = 0; i < pts.length - 1; i += 90) {
-    const chunk = pts.slice(i, i + 91);
-    const coords = chunk.map(p => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
-    try {
-      const j = await getJSON(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`, 15000);
-      if (j.code !== 'Ok') return null;
-      out.push(...j.routes[0].geometry.coordinates);
-      km += j.routes[0].distance / 1000; min += (j.routes[0].duration / 60) * 1.15;
-    } catch { return null; }
+    const j = await osrm(`route/v1/driving/${lista(pts.slice(i, i + 91))}?overview=full&geometries=geojson`, 15000); if (!j) return null;
+    out.push(...j.routes[0].geometry.coordinates);
+    km += j.routes[0].distance / 1000; min += (j.routes[0].duration / 60) * 1.15;
   }
   return { coords: out, km, min };
 }
 
-// Ordem das paradas: várias construções + busca local (2-opt e or-opt) + "pontapés" (ILS),
-// e fica a melhor. Índice 0 é o ponto de partida (fixo).
-export function solveOrder(m: number[][], closed: boolean, budgetMs = 900): number[] {
-  const n = m.length;
-  if (n <= 2) return Array.from({ length: n }, (_, i) => i);
-  const cost = (p: number[]) => {
-    let c = 0; for (let i = 0; i < p.length - 1; i++) c += m[p[i]][p[i + 1]];
-    if (closed) c += m[p[p.length - 1]][p[0]];
-    return c;
-  };
-  // construção 1: vizinho mais próximo
-  const nn = (): number[] => {
-    const seen = new Array(n).fill(false); const p = [0]; seen[0] = true;
-    for (let k = 1; k < n; k++) { const last = p[p.length - 1]; let b = -1, bd = Infinity; for (let j = 1; j < n; j++) if (!seen[j] && m[last][j] < bd) { bd = m[last][j]; b = j; } p.push(b); seen[b] = true; }
-    return p;
-  };
-  // construção 2: inserção mais barata
-  const cheapest = (): number[] => {
-    const p = [0]; const left = new Set<number>(); for (let j = 1; j < n; j++) left.add(j);
-    while (left.size) {
-      let bj = -1, bpos = 1, bd = Infinity;
-      for (const j of left) for (let pos = 1; pos <= p.length; pos++) {
-        const a = p[pos - 1], b = pos < p.length ? p[pos] : (closed ? p[0] : -1);
-        const d = m[a][j] + (b >= 0 ? m[j][b] - m[a][b] : 0);
-        if (d < bd) { bd = d; bj = j; bpos = pos; }
-      }
-      p.splice(bpos, 0, bj); left.delete(bj);
-    }
-    return p;
-  };
-  const local = (path: number[]): [number[], number] => {
-    let best = cost(path), improved = true, guard = 0;
-    while (improved && guard++ < 200) {
-      improved = false;
-      // 2-opt
-      for (let i = 1; i < n - 1 && !improved; i++) for (let k = i + 1; k < n; k++) {
-        const cand = path.slice(0, i).concat(path.slice(i, k + 1).reverse(), path.slice(k + 1));
-        const c = cost(cand); if (c < best - 1e-9) { path = cand; best = c; improved = true; break; }
-      }
-      if (improved) continue;
-      // or-opt: muda blocos de 1 a 3 paradas de sítio (também invertidos)
-      outer: for (let len = 1; len <= 3; len++) for (let i = 1; i + len <= n; i++) {
-        const seg = path.slice(i, i + len), restP = path.slice(0, i).concat(path.slice(i + len));
-        for (let j = 1; j <= restP.length; j++) {
-          if (j === i) continue;
-          for (const s2 of len > 1 ? [seg, [...seg].reverse()] : [seg]) {
-            const cand = restP.slice(0, j).concat(s2, restP.slice(j)); const c = cost(cand);
-            if (c < best - 1e-9) { path = cand; best = c; improved = true; break outer; }
-          }
-        }
-      }
-    }
-    return [path, best];
-  };
-  // semente fixa: o mesmo pedido dá sempre a mesma rota
-  let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-  let [bestP, bestC] = local(nn());
-  const [cp, cc] = local(cheapest()); if (cc < bestC) { bestP = cp; bestC = cc; }
-  // ILS: "pontapé" duplo (double-bridge) e volta a otimizar, até acabar o tempo
-  const t0 = Date.now();
-  let cur = bestP, curC = bestC;
-  while (n > 7 && Date.now() - t0 < budgetMs) {
-    const a = 1 + Math.floor(rnd() * (n - 3)), b = a + 1 + Math.floor(rnd() * (n - a - 2)), c = b + 1 + Math.floor(rnd() * Math.max(1, n - b - 1));
-    const kicked = cur.slice(0, a).concat(cur.slice(b, c), cur.slice(a, b), cur.slice(c));
-    const [p2, c2] = local(kicked);
-    if (c2 < curC - 1e-9) { cur = p2; curC = c2; }
-    if (c2 < bestC - 1e-9) { bestP = p2; bestC = c2; }
-  }
-  return bestP;
-}
+export { solveOrder } from './ordem';
+
 export interface Stop extends LatLng { id: string; packages: number }
 export interface TripPlan { stops: string[]; km: number; driveMin: number; stopMin: number; legsKm: number[]; legsMin: number[]; backMin: number }
 export interface RoutePlan { trips: TripPlan[]; km: number; min: number; source: 'osrm' | 'estimativa'; start: LatLng; gain?: { cur: number; best: number } }

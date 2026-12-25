@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Damage } from '../lib/db';
 import { buildCar, type BodyType, type CarFocus } from './carModels';
@@ -10,13 +11,16 @@ const DMG_COLORS: Record<string, number> = { pneu: 0xf59e0b, arranhao: 0xdc2626,
 export { CAR_COLORS as KA_COLORS, CAR_COLORS, BODY_TYPES, bodyFromModel } from './carModels';
 export type { CarFocus, BodyType } from './carModels';
 
+const dentro = (o: THREE.Object3D | null, r: THREE.Object3D | null) => { while (o && r) { if (o === r) return true; o = o.parent; } return false; };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 const CAM: Record<string, [number, number, number]> = {
   default: [5.2, 2.4, 5.4], pneus: [2.4, 0.9, 4.6], capo: [4.6, 3.2, 1.6], luzes: [5.6, 1.3, 0.8], tanque: [-2.4, 1.2, 4.4], vidros: [3.6, 2.6, 4.2], traseira: [-5.4, 1.8, 1.6],
 };
 
-export function Car3D({ damages, onPick, onSelect, selected, color = '#b9bcc2', focus = null, compact, body = 'hatch' }: {
+export function Car3D({ damages, onPick, onSelect, selected, color = '#b9bcc2', focus = null, compact, body = 'hatch', modelo }: {
+  /** Usa o veículo da Garagem por cima do modelo simples (que continua por baixo, para dizer qual parte foi tocada). */
+  modelo?: 'car' | 'van' | 'moto' | null;
   damages: Damage[];
   onPick?: (p: [number, number, number], n: [number, number, number], part: string) => void;
   onSelect?: (id: string) => void;
@@ -42,7 +46,7 @@ export function Car3D({ damages, onPick, onSelect, selected, color = '#b9bcc2', 
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     const cam = new THREE.PerspectiveCamera(34, el.clientWidth / el.clientHeight, 0.1, 100);
-    cam.position.set(...CAM.default);
+    cam.position.set(...CAM.default); if (modelo) cam.position.multiplyScalar(1.17);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x5b3d9e, 0.45));
     const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(4, 7, 3); scene.add(key);
     const fill = new THREE.DirectionalLight(0xdfe6ff, 0.5); fill.position.set(-3, 3, 5); scene.add(fill);
@@ -51,6 +55,21 @@ export function Car3D({ damages, onPick, onSelect, selected, color = '#b9bcc2', 
     const { car, parts, hood, wheels, engine } = built;
     scene.add(car);
     const marks = new THREE.Group(); car.add(marks);
+    // veículo da garagem: mesmas medidas do modelo simples, para as marcações antigas caírem no lugar certo
+    let casco: THREE.Object3D | null = null, morto = false; const olho = new THREE.Raycaster();
+    const pele = (d: Damage) => { // encosta a marcação na lataria do veículo novo
+      const n = new THREE.Vector3(...d.n).normalize(), p = new THREE.Vector3(...d.p); if (!casco) return { p, n };
+      car.updateMatrixWorld(true); const o = car.localToWorld(p.clone().addScaledVector(n, 1.2)), dir = n.clone().negate().transformDirection(car.matrixWorld); olho.set(o, dir); olho.far = 2.6;
+      const h = olho.intersectObject(casco, true)[0]; return { p: h ? car.worldToLocal(h.point.clone()) : p, n };
+    };
+    if (modelo) car.visible = false;
+    if (modelo) void new GLTFLoader().loadAsync(`/media/garage/${modelo}.glb`).then(g => {
+      if (morto) return; const caixa = new THREE.Box3(); car.updateMatrixWorld(true); car.children.forEach(c => { if (c !== marks && c.visible) caixa.expandByObject(c); }); caixa.applyMatrix4(car.matrixWorld.clone().invert());
+      const v = g.scene, b = new THREE.Box3().setFromObject(v), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), t = caixa.getSize(new THREE.Vector3()), eixo = new THREE.Group();
+      v.position.sub(new THREE.Vector3(c.x, b.min.y, c.z)); eixo.add(v); if (s.z > s.x) eixo.rotation.y = Math.PI / 2; eixo.scale.setScalar(t.x / Math.max(s.x, s.z)); eixo.position.set((caixa.min.x + caixa.max.x) / 2, caixa.min.y, (caixa.min.z + caixa.max.z) / 2);
+      car.children.forEach(ch => { if (ch !== marks) ch.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const some = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); m.material = some; m.renderOrder = -1; m.castShadow = false; }); });
+      car.add(eixo); casco = eixo; car.updateMatrixWorld(true); api.current?.setDamages(cur.current.damages, cur.current.selected);
+    }).catch(() => { /* fica o modelo simples */ }).finally(() => { car.visible = true; });
     const controls = new OrbitControls(cam, renderer.domElement);
     controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 3.6; controls.maxDistance = 11;
     controls.minPolarAngle = 0.3; controls.maxPolarAngle = 1.52; controls.target.set(0, 0, 0);
@@ -85,11 +104,12 @@ export function Car3D({ damages, onPick, onSelect, selected, color = '#b9bcc2', 
       ray.setFromCamera(v2, cam);
       const mk = ray.intersectObjects(marks.children, true)[0];
       if (mk) { const id = (mk.object.userData.id || mk.object.parent?.userData.id) as string; if (id) { cb.current.onSelect?.(id); return; } }
-      const hit = ray.intersectObjects(car.children.filter(c => c !== marks), true).find(h => h.object.name);
-      if (!hit) return;
-      const local = car.worldToLocal(hit.point.clone());
-      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize() : new THREE.Vector3(0, 1, 0);
-      cb.current.onPick([+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)], [+n.x.toFixed(3), +n.y.toFixed(3), +n.z.toFixed(3)], hit.object.name);
+      const hit = ray.intersectObjects(car.children.filter(c => c !== marks), true).find(h => h.object.name && !dentro(h.object, casco));
+      const fora = casco ? ray.intersectObject(casco, true)[0] : null; if (!hit && !fora) return;
+      const ponto = fora || hit!, nome = hit?.object.name || 'lataria';
+      const local = car.worldToLocal(ponto.point.clone());
+      const n = ponto.face ? ponto.face.normal.clone().transformDirection(ponto.object.matrixWorld).normalize() : new THREE.Vector3(0, 1, 0);
+      cb.current.onPick([+local.x.toFixed(3), +local.y.toFixed(3), +local.z.toFixed(3)], [+n.x.toFixed(3), +n.y.toFixed(3), +n.z.toFixed(3)], nome);
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointerup', onUp);
@@ -105,14 +125,14 @@ export function Car3D({ damages, onPick, onSelect, selected, color = '#b9bcc2', 
           const ringM = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.17, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
           ringM.lookAt(new THREE.Vector3(...d.n)); ringM.userData.id = d.id;
           g.add(ball, ringM);
-          g.position.set(d.p[0] + d.n[0] * 0.04, d.p[1] + d.n[1] * 0.04, d.p[2] + d.n[2] * 0.04);
+          const q = pele(d); g.position.copy(q.p).addScaledVector(q.n, .04);
           marks.add(g);
         }
       },
       setColor(c) { built.paint.color.set(c); (parts.tanque[0]?.material as THREE.MeshPhysicalMaterial)?.color?.set(c); },
       setFocus(f) {
         focus = f; setGlow(f);
-        camGoal = new THREE.Vector3(...(CAM[f || 'default']));
+        camGoal = new THREE.Vector3(...(CAM[f || 'default'])).multiplyScalar(modelo ? 1.17 : 1);
         hoodGoal = f === 'capo' ? 0.8 : 0;
         controls.autoRotate = false;
       },
@@ -137,8 +157,8 @@ export function Car3D({ damages, onPick, onSelect, selected, color = '#b9bcc2', 
     loop();
     const ro = new ResizeObserver(() => { renderer.setSize(el.clientWidth, el.clientHeight); cam.aspect = el.clientWidth / Math.max(1, el.clientHeight); cam.updateProjectionMatrix(); });
     ro.observe(el);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); pmrem.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); api.current = null; };
-  }, [body]);
+    return () => { morto = true; cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); pmrem.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); api.current = null; };
+  }, [body, modelo]);
 
   useEffect(() => { api.current?.setDamages(damages, selected); }, [damages, selected]);
   useEffect(() => { api.current?.setColor(color); }, [color]);
