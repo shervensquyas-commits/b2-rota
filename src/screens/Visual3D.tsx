@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Toggle } from '../components/ui';
 import { Icon } from '../components/Icon';
-import { Filme, Video, filmePronto } from '../components/Abertura';
+import { Video } from '../components/Abertura';
 import { calmo, setVisual3d, temWebGL, useVisual3d } from '../lib/visual3d';
 import { today } from '../lib/format';
 import { season, upcoming } from '../lib/season';
@@ -26,7 +26,7 @@ export default function Visual3D() {
         <button className="btn lime lg" onClick={() => setFilme(true)}><Icon name="play" /> Ver a abertura {atual ? `de ${atual.name}` : 'normal'}</button></>}
       {on && <button className="btn line" onClick={() => go('rotas')}><Icon name="route" /> Ir para a rota em 3D</button>}
       {calmo() && <p className="small muted">Seu celular está com "reduzir movimento" ligado, por isso a abertura não toca sozinha.</p>}
-      {filme && (filmePronto(atual) ? <Video festa={atual} ver fim={() => setFilme(false)} /> : <Filme min={4200} festa={atual} fim={() => setFilme(false)} />)}
+      {filme && <Video festa={atual} ver fim={() => setFilme(false)} />}
     </div>
   );
 }
