@@ -1,3 +1,4 @@
+import { icone } from '../lib/season';
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { TopBar } from '../components/ui';
@@ -41,7 +42,7 @@ export function Relatorio({ data }: { data: Data; route: ReturnType<typeof UR> }
         <div className="card">
           <div className="row between" style={{ marginBottom: 10 }}>
             <div><p className="eyebrow">B2 Rota · relatório de atividade</p><h2>{title}</h2></div>
-            <img src="/icons/icon-192.png" alt="" style={{ width: 44, height: 44, borderRadius: 12 }} />
+            <img src={icone()} alt="" style={{ width: 44, height: 44, borderRadius: 12 }} />
           </div>
           <h3 style={{ margin: '8px 0' }}>Receitas</h3>
           <div className="kv"><span>Receita bruta (entregas)</span><span>{brl(p.revenue)}</span></div>

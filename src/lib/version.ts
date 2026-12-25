@@ -10,10 +10,11 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
-  { id: '2026-12-25-conversa', date: '2026-12-25', title: 'Deu problema? Conta pro B2-Bot', items: [
-    { i: 'chat', t: 'Ele examina na hora', d: 'Em Perfil → Problemas e sugestões, diga o que houve. O B2-Bot confere internet, GPS, versão e endereços e tenta resolver com você.' },
-    { i: 'send', t: 'Não resolveu? Chega pronto', d: 'O exame vai junto para a equipe corrigir mais rápido, sem dados dos seus clientes. A resposta aparece aqui no app.' },
-    { i: 'camera', t: 'Etiqueta direto no mapa', d: 'Etiquetas com a cidade escrita “Três Lagoas - MS” ficavam sem ponto. Corrigido.' },
+  { id: '2026-12-25-novo', date: '2026-12-25', title: 'O B2 Rota está de cara nova', items: [
+    { i: 'sparkle', t: 'Telas novas', d: 'Início, rota, entregas e navegação ficaram mais fáceis de usar. Prefere o jeito antigo? Perfil → Visual do app.' },
+    { i: 'send', t: 'Avise o cliente antes de chegar', d: 'Na rota, toque em Avisar: o WhatsApp abre com a mensagem e o horário prontos. É só enviar.' },
+    { i: 'box', t: 'Ache o pacote na hora', d: 'Em Carregar, marque onde cada pacote ficou no carro. Na porta o app mostra o número e o lugar.' },
+    { i: 'chat', t: 'Deu problema? Conta pro B2-Bot', d: 'Perfil → Problemas e sugestões. Ele examina o app na hora e tenta resolver com você.' },
   ] },
   { id: '2026-12-25-gps', date: '2026-12-25', title: 'Navegação que aguenta GPS ruim', items: [
     { i: 'nav', t: 'Não fecha mais sozinha', d: 'Se o sinal falhar, a navegação continua aberta, mostra a última posição boa e avisa que o GPS está fraco.' },

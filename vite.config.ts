@@ -33,39 +33,18 @@ export default defineConfig({
     },
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['icons/*.png', 'media/mascote.webp', 'media/avatar-*.webp'],
-      manifest: {
-        name: 'B2 Rota',
-        short_name: 'B2 Rota',
-        description: 'Planeje, entregue e ganhe. Gestão de entregas para Bárbara e Beatriz.',
-        lang: 'pt-BR',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        orientation: 'any',
-        background_color: '#170a3a',
-        theme_color: '#4c1d95',
-        categories: ['business', 'productivity', 'navigation'],
-        icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icons/maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
-          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-        ],
-        shortcuts: [
-          { name: 'Nova entrega', url: '/#entregas/nova', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] },
-          { name: 'Rota de hoje', url: '/#rotas', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] }
-        ]
-      },
+      includeAssets: ['icons/base-*.png', 'media/mascote.webp', 'media/avatar-*.webp'],
+      manifest: false, // a ficha do app vem de /api/app, com o ícone da época
       workbox: {
         importScripts: ['/push-sw.js', '/' + SW_ID],
-        globIgnores: ['push-sw.js', 'sw-build-*.js'],
+        globIgnores: ['push-sw.js', 'sw-build-*.js', 'icons/!(base-*|selo).png'],
         globPatterns: ['**/*.{js,mjs,css,html,png,webp,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
+          { urlPattern: ({ url }) => url.pathname.startsWith('/icons/'), handler: 'StaleWhileRevalidate', options: { cacheName: 'b2-icones', expiration: { maxEntries: 12 }, cacheableResponse: { statuses: [200] } } },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/media/abertura/'),
             handler: 'CacheFirst',

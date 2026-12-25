@@ -1,5 +1,6 @@
 import { Entradas } from '../novo/Entradas';
 import { Carregar, NoCarro } from '../novo/Carregar';
+import { Avisar } from '../components/Avisar';
 import { resolveRouteStart, usableGps, RouteStartError, lastRouteStop } from '../lib/routeStart';
 import { liveWhy } from '../lib/live';
 import { arrive, failed, feed, metres, newTrack, offRoute, signal, SURE_ACC, type Fix, type Near, type Off, type Signal, type Track } from '../lib/gpsTrack';
@@ -83,6 +84,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const [rowAct, setRowAct] = useState<Delivery | null>(null);
   const [clear, setClear] = useState(false);
   const nAmanha = date === tomorrow() ? 0 : data.deliveries.filter(d => d.date === tomorrow()).length;
+  const [avisa, setAvisa] = useState(false);
   const nova = useNovo(), festa = useSeason(), folha = useRef<FolhaRef>(null), [tapa, setTapa] = useState(330), [aberta, setAberta] = useState('meia'), [sel, setSel] = useState<string | null>(null), [sim, setSim] = useState<Delivery | null>(null), [nao, setNao] = useState<Delivery | null>(null);
   const dayStops = data.routeStops.filter(x => x.date === date);
 
@@ -300,6 +302,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
             <div className="pr-lista">{linhas}{slots.filter(x => x.before >= ordered.length).map(x => <StopRow key={x.stop.id} s={x.stop} onEdit={() => setStopSheet({ edit: x.stop })} />)}</div>
             {ordered.length > 1 && <p className="rn-dica"><Icon name="check" size={15} /> Deslize para a direita: entregue. Para a esquerda: não deu.</p>}
             <div className="rn-mais">
+              <button disabled={!pending.length} onClick={() => setAvisa(true)}><WhatsIcon size={20} /> Avisar</button>
               <button disabled={!pending.length} onClick={() => go('rotas/carregar')}><Icon name="box" size={20} /> Carregar</button>
               <button disabled={!ordered.length} onClick={() => setStopSheet({ edit: null })}><Icon name="fuel" size={20} /> Pôr parada</button>
               {cache && !stale && <button onClick={() => setShare(true)}><Icon name="share" size={20} /> Compartilhar</button>}
@@ -316,6 +319,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
           </>}
         </Folha>
         {modais}
+        <Avisar open={avisa} onClose={() => setAvisa(false)} paradas={ordered.map(d => ({ d, min: isToday ? etaOf(d)?.min ?? live.get(d.id) ?? null : null }))} />
         <DeliverSheet d={sim} app={confirmApp(sim, data.suppliers)} pay={sim ? payFor(sim, data) : 0} open={!!sim} onClose={() => setSim(null)} onDone={() => setSel(null)} />
         <FailSheet d={nao} open={!!nao} onClose={() => setNao(null)} onDone={() => setSel(null)} />
       </div>
@@ -672,6 +676,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
   const info3d: Info3D | null = v3 && inApp && nav ? { trilho: nav, along: sim ? simAlong : onLine ? along : undefined, margem: track.current.pos?.acc, chegou: here, destino: next ? { lat: next.lat!, lng: next.lng! } : null, curva: step && step.type !== 'arrive' && step.modifier !== 'straight' ? { lng: step.loc[0], lat: step.loc[1], rumo: pointAt(nav, along + toStep + 14).bearing, m: toStep } : null } : null;
   const arrowFor = (s?: Step) => !s ? 'nav' : s.type === 'arrive' ? 'flag' : /left/.test(s.modifier) ? 'left' : /right/.test(s.modifier) ? 'right' : s.modifier === 'uturn' ? 'undo' : 'up';
 
+  const [avisa, setAvisa] = useState(false);
   const nova = useNovo(), folha = useRef<FolhaRef>(null), [tapa, setTapa] = useState(300);
   useEffect(() => { if (nova && inApp) folha.current?.vai('baixa'); }, [nova, inApp]);
   const folga = useMemo(() => folgaDe(130, tapa), [tapa]);
@@ -698,12 +703,13 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
         ) : <div className="nv-fim"><img src={mascot()} alt="" /><div><b className="rn-g">Rota concluída!</b><span>{done} {done === 1 ? 'entrega feita' : 'entregas feitas'}.</span></div></div>}>
           {next ? <>
             {next.notes && <p className="rn-nota" style={{ margin: '0 16px 10px' }}>{next.notes}</p>}
-            <div className="rn-esc-c" style={{ margin: '0 16px 6px' }}><a href={links!.waze} target="_blank" rel="noreferrer"><Icon name="nav" size={16} /> Waze</a><a href={links!.google} target="_blank" rel="noreferrer"><Icon name="pin" size={16} /> Maps</a>{next.phone && <a href={telLink(next.phone)}><Icon name="phone" size={16} /> Ligar</a>}{next.phone && <a href={`${waLink(next.phone)}?text=${encodeURIComponent(waMessage(next))}`} target="_blank" rel="noreferrer" aria-label="WhatsApp"><WhatsIcon size={18} /></a>}</div>
+            <div className="rn-esc-c" style={{ margin: '0 16px 6px' }}><a href={links!.waze} target="_blank" rel="noreferrer"><Icon name="nav" size={16} /> Waze</a><a href={links!.google} target="_blank" rel="noreferrer"><Icon name="pin" size={16} /> Maps</a>{next.phone && <a href={telLink(next.phone)}><Icon name="phone" size={16} /> Ligar</a>}<button aria-label="Avisar clientes no WhatsApp" onClick={() => setAvisa(true)}><WhatsIcon size={18} /> Avisar</button></div>
             {(() => { const ap = confirmApp(next, data.suppliers); return ap ? <a className="btn soft" style={{ margin: '0 16px 8px' }} href={ap.url}><Icon name="check" size={16} /> Abrir app {ap.name}</a> : null; })()}
             {nextStop && <><StopRow s={nextStop} onEdit={() => go('rotas')} />{nextStop.type !== 'livre' && <a className="btn soft sm" style={{ margin: '8px 16px' }} href={`https://www.google.com/maps/search/${encodeURIComponent(nextStop.type === 'abastecer' ? 'posto de combustível' : 'restaurante')}/@${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lat},${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lng},15z`} target="_blank" rel="noreferrer"><Icon name="search" size={16} /> {nextStop.type === 'abastecer' ? 'Postos perto' : 'Onde comer perto'}</a>}</>}
             <div className="pr-lista">{ordered.slice(1).map((d, i) => <a key={d.id} className="pr pr-toca" style={{ textDecoration: 'none' }} href={'#entregas/ver/' + d.id}><span className="pr-n">{stopNo.get(d.id) || i + 2}</span><span className="pr-t"><b>{addrLine(d)}</b><span>{[d.district, d.customer].filter(Boolean).join(' · ')}</span></span>{etaAt(d) && <b className="pr-h num">{etaAt(d)}</b>}</a>)}</div>
           </> : <div className="rn-vazio">{data.settings.base && <a className="btn lime" href={navLinks(data.settings.base).waze} target="_blank" rel="noreferrer"><Icon name="home" size={18} /> Voltar à base</a>}<button className="btn soft" onClick={() => go('inicio')}>Terminar o dia</button></div>}
         </Folha>
+        <Avisar open={avisa} onClose={() => setAvisa(false)} paradas={ordered.map((d, i) => { const m = live.get(d.id); return { d, min: m == null ? null : m + stopMinutesBefore(slots, i) }; })} />
         <DeliverSheet d={deliver} app={confirmApp(deliver, data.suppliers)} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
         <FailSheet d={fail} open={!!fail} onClose={() => setFail(null)} />
       </div>

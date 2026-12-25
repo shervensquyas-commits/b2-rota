@@ -8,6 +8,7 @@ import { askNotif, notifPermission } from '../lib/notify';
 import { applyUpdate, busy, useApplying, useUpdateReady, useUpdateStuck } from '../lib/version';
 import { toast, useOnline } from '../lib/store';
 import { syncNow, type SyncState } from '../lib/sync';
+import { somRecado } from '../lib/som';
 
 /** O mascote sobe no canto com o recado. Um de cada vez; espera se houver uma janela aberta. */
 export function BotNotice({ sync }: { sync?: SyncState }) {
@@ -22,7 +23,7 @@ export function BotNotice({ sync }: { sync?: SyncState }) {
       if (driving() && cur.sticky) { t = window.setTimeout(open, 3000); return; } // recado importante: espera a navegação acabar
       if (driving()) { toast(cur.title ? `${cur.title} — ${cur.text}` : cur.text, 'info', cur.action); dropNotice(cur.id); return; }
       if (document.querySelector('.sheet-back, .mfx, .noel')) { t = window.setTimeout(open, 900); return; }
-      setShow(true); navigator.vibrate?.(25);
+      setShow(true); navigator.vibrate?.(25); somRecado();
       if (!cur.sticky) t = window.setTimeout(() => close(), (cur.action ? 11000 : 5200) + cur.text.length * 35);
     };
     const close = () => { if (!live) return; setOut(true); t = window.setTimeout(() => dropNotice(cur.id), 260); };

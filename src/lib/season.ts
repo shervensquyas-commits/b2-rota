@@ -76,6 +76,7 @@ function apply() {
   cur = next; const r = document.documentElement;
   if (cur) { r.dataset.festa = cur.id; r.style.setProperty('--f1', cur.c[0]); r.style.setProperty('--f2', cur.c[1]); r.style.setProperty('--f3', cur.c[2]); }
   else { delete r.dataset.festa; ['--f1', '--f2', '--f3'].forEach(k => r.style.removeProperty(k)); }
+  document.querySelector('link[rel=icon]')?.setAttribute('href', icone('64')); document.querySelector('link[rel=apple-touch-icon]')?.setAttribute('href', icone('apple'));
   subs.forEach(f => f());
 }
 export function setSeasons(on: boolean) { try { localStorage.setItem(OFF, on ? '1' : '0'); } catch { /* */ } preview = null; apply(); }
@@ -85,6 +86,9 @@ export const season = () => cur;
 const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export const useSeason = () => useSyncExternalStore(sub, season, season);
 export const usePreview = () => useSyncExternalStore(sub, isPreview, isPreview);
+const ICONES: Record<string, string> = { natal: 'natal', anonovo: 'anonovo', treslagoas: 'aniversario', criancas: 'aniversario', carnaval: 'carnaval', junina: 'junina', halloween: 'halloween', pascoa: 'pascoa', namorados: 'coracao', maes: 'coracao', mulher: 'coracao', pais: 'coroa' };
+/** Ícone do app com o enfeite da época. */
+export const icone = (t: '192' | '512' | '64' | 'apple' = '192') => `/icons/${ICONES[cur?.id || ''] || 'base'}-${t}.png`;
 /** Imagem do mascote com a roupa da festa de hoje. */
 export const mascot = () => (cur ? `/media/festas/${cur.img}.webp` : '/media/mascote.webp');
 export function startSeasons() { apply(); setInterval(apply, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) apply(); }); }

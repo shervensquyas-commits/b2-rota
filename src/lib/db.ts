@@ -53,6 +53,7 @@ export interface Delivery extends Base {
   etaMin?: number;          // previsão: minutos desde o início da rota até esta entrega (com paradas)
   planStopMin?: number;     // previsão usada para o tempo na porta
   arrivedAt?: string;       // real: chegou à porta (GPS a menos de ~60 m)
+  avisadoEm?: string;       // cliente avisado no WhatsApp
   lugar?: string;           // onde o pacote está no carro
   etq?: number;             // número escrito no pacote ao carregar (não muda durante o dia)
   returnState?: 'devolver' | 'devolvido'; // devolução à base / transportadora

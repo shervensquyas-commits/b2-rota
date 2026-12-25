@@ -1,3 +1,4 @@
+import { icone } from './season';
 import { db, mine, type Plan } from './db';
 import { remindersFor } from './calc';
 import { addDays, today } from './format';
@@ -17,8 +18,8 @@ export async function notify(title: string, body: string, tag?: string) {
   if (notifPermission() !== 'granted') return;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) await reg.showNotification(title, { body, tag, icon: '/icons/icon-192.png', badge: '/icons/favicon-64.png' });
-    else new Notification(title, { body, tag, icon: '/icons/icon-192.png' });
+    if (reg) await reg.showNotification(title, { body, tag, icon: icone(), badge: '/icons/selo.png' });
+    else new Notification(title, { body, tag, icon: icone() });
   } catch { /* alguns navegadores não deixam */ }
 }
 
@@ -54,5 +55,5 @@ export async function alertNear(title: string, body: string, tag: string) {
     setTimeout(() => void ac.close(), 900);
   } catch { /* */ }
   if (notifPermission() !== 'granted') return;
-  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.showNotification(title, { body, tag, icon: '/icons/icon-192.png', badge: '/icons/favicon-64.png' }); } catch { /* */ }
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.showNotification(title, { body, tag, icon: icone(), badge: '/icons/selo.png' }); } catch { /* */ }
 }

@@ -33,7 +33,7 @@ export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<ty
   if (sub === 'metas') return <Wrap title="Metas"><MetasCfg data={data} /></Wrap>;
   if (sub === 'rota') return <Wrap title="Rota e ponto de partida"><RotaCfg data={data} /></Wrap>;
   if (sub === 'mapa') return <Wrap title="Mapa offline"><MapaCfg /></Wrap>;
-  if (sub === 'visual3d') return <Wrap title="Visual novo (teste)"><Suspense fallback={<div className="skeleton" style={{ height: 300 }} />}><Visual3D /></Suspense></Wrap>;
+  if (sub === 'visual3d') return <Wrap title="Visual do app"><Suspense fallback={<div className="skeleton" style={{ height: 300 }} />}><Visual3D /></Suspense></Wrap>;
   if (sub === 'ajuda') return <Wrap title="Problemas e sugestões"><Ajuda /></Wrap>;
   if (sub === 'dados') return <Wrap title="Dados e cópia de segurança"><Dados data={data} /></Wrap>;
   return <Overview data={data} sync={sync} />;
@@ -67,7 +67,8 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
     ['perfil/mapa', 'download', 'Mapa offline', 'Três Lagoas para usar sem internet'],
     ['carro', 'wrench', 'Checklist e danos do carro', ''],
     ['perfil/dados', 'layers', 'Dados e cópia de segurança', 'Exportar, importar, limpar'],
-    ...(isAdmin ? [['admin', 'bars', 'Painel de administrador', 'Contas, equipes e relatórios de rota'], ['perfil/visual3d', 'sparkle', 'Visual novo (teste)', 'Telas novas e 3D, só neste celular']] as [string, string, string, string][] : []),
+    ...(isAdmin ? [['admin', 'bars', 'Painel de administrador', 'Contas, equipes e relatórios de rota']] as [string, string, string, string][] : []),
+    ['perfil/visual3d', 'sparkle', 'Visual do app', 'Telas novas, carrinho 3D e aberturas'],
   ];
   return (
     <>

@@ -1,3 +1,4 @@
+import { textoAviso } from '../lib/recado';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { payRate } from '../lib/pay';
 import { Packs } from './Packs';
@@ -28,10 +29,7 @@ export function addrLine(d: Pick<Delivery, 'street' | 'number' | 'complement'>) 
   return [d.street, d.number].filter(Boolean).join(', ') + (d.complement ? ` · ${d.complement}` : '');
 }
 
-export function waMessage(d: Delivery) {
-  const me = getSession()?.name || '';
-  return `Olá${d.customer ? ` ${d.customer.split(' ')[0]}` : ''}! Aqui é a ${me}, da entrega B2 Rota. Estou a caminho com a sua encomenda${d.tracking ? ` (${d.tracking})` : ''}. Vai estar alguém para receber? 😊`;
-}
+export const waMessage = (d: Delivery) => textoAviso(d, 'caminho');
 
 export function ContactRow({ d, dark }: { d: Delivery; dark?: boolean }) {
   if (!d.phone) return null;

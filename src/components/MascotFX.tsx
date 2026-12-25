@@ -9,28 +9,13 @@ import { today } from '../lib/format';
 import { go } from '../lib/store';
 import { brl } from '../lib/format';
 import type { Data } from '../lib/store';
+import { somEntregue, somNaoDeu } from '../lib/som';
 import { Rua, ruaState } from './Rua';
 
 // Reações do mascote: feliz a jogar dinheiro quando entrega, triste a chorar quando não dá.
 type FX = { kind: 'happy' | 'sad'; amount?: number; text?: string; id: number };
 export function celebrate(amount: number) { window.dispatchEvent(new CustomEvent('b2-fx', { detail: { kind: 'happy', amount } })); }
 export function mourn(text?: string) { window.dispatchEvent(new CustomEvent('b2-fx', { detail: { kind: 'sad', text } })); }
-
-let ac: AudioContext | null = null;
-function tone(seq: [number, number, number][], type: OscillatorType = 'triangle') {
-  try {
-    ac = ac || new (window.AudioContext || (window as any).webkitAudioContext)();
-    const t0 = ac.currentTime;
-    for (const [f, at, len] of seq) {
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = type; o.frequency.setValueAtTime(f, t0 + at);
-      g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(0.18, t0 + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
-      o.connect(g).connect(ac.destination); o.start(t0 + at); o.stop(t0 + at + len + 0.05);
-    }
-  } catch { /* sem som */ }
-}
-const chaChing = () => tone([[988, 0, 0.12], [1319, 0.1, 0.35], [1568, 0.22, 0.4]], 'square');
-const womp = () => tone([[392, 0, 0.35], [349, 0.3, 0.35], [294, 0.6, 0.7]], 'sawtooth');
 
 export function MascotFX({ data }: { data: Data }) {
   const [fx, setFx] = useState<FX | null>(null), nova = useNovo();
@@ -42,7 +27,7 @@ export function MascotFX({ data }: { data: Data }) {
     const on = (e: Event) => {
       const d = (e as CustomEvent).detail; agora.current = Date.now(); const fim = Date.now() - zerou.current < 6000; if (fim) { zerou.current = 0; setFechou(true); return; }
       setFx({ ...d, id: Date.now() });
-      try { if (localStorage.getItem('b2-sons') !== '0') (d.kind === 'happy' ? chaChing : womp)(); } catch { /* */ }
+      (d.kind === 'happy' ? somEntregue : somNaoDeu)();
       navigator.vibrate?.(d.kind === 'happy' ? [40, 30, 40] : [200]);
       clearTimeout(t); t = window.setTimeout(() => setFx(null), d.kind === 'happy' ? (/^#rotas\/nav/.test(location.hash) ? 2600 : 3600) : 3000);
     };

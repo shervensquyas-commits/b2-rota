@@ -27,3 +27,21 @@ export function festaDe(day: string): Festa | null {
   if (day === sunday(y, 8, 2)) return F('pais', () => 'Feliz Dia dos Pais! 👑', 'Um abraço para todos os pais da estrada.');
   return fixed[day.slice(5)] || null;
 }
+
+/** Enfeite do ícone do app em cada dia: as mesmas datas do app (src/lib/season.ts). */
+export function enfeite(day: string): string {
+  const y = +day.slice(0, 4), md = day.slice(5), e = easter(y), d = (n: number) => iso(e + n * 864e5), entre = (a: string, b: string) => day >= a && day <= b;
+  if (md === '11-02' || day === d(-2)) return 'base';
+  if (md >= '12-27' || md <= '01-02') return 'anonovo';
+  if (md >= '12-01') return 'natal';
+  if (md === '06-15' || (md >= '10-10' && md <= '10-12')) return 'aniversario';
+  if ((md >= '06-10' && md <= '06-12') || md === '03-08') return 'coracao';
+  if (entre(d(-51), d(-47))) return 'carnaval';
+  if (entre(d(-7), d(0))) return 'pascoa';
+  const antes = (s: string, n: number) => iso(Date.parse(s + 'T00:00:00Z') - n * 864e5), m = sunday(y, 5, 2), p = sunday(y, 8, 2);
+  if (entre(antes(m, 3), m)) return 'coracao';
+  if (entre(antes(p, 3), p)) return 'coroa';
+  if (md >= '06-13' && md <= '06-30') return 'junina';
+  if (md >= '10-29' && md <= '10-31') return 'halloween';
+  return 'base';
+}

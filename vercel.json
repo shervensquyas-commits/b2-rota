@@ -5,7 +5,12 @@
   "headers": [
     {
       "source": "/version.json",
-      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     },
     {
       "source": "/sw.js",
@@ -36,6 +41,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/manifest.webmanifest",
+      "destination": "/api/app"
+    },
     {
       "source": "/((?!api/|assets/|icons/|media/|sw.js|version.json|workbox-|manifest).*)",
       "destination": "/index.html"

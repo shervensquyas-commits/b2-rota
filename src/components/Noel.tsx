@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 import { today } from '../lib/format';
 import { season, seasonsOn } from '../lib/season';
 import { newsPending } from '../lib/version';
+import { jingle } from '../lib/som';
 
 // Véspera e dia de Natal: o B2-Bot cruza a tela no trenó, joga presentes e deseja Feliz Natal.
 const DAYS = ['12-24', '12-25'];
@@ -19,19 +20,6 @@ function words(name: string) {
 }
 const MUDO = 'b2-noel-mudo';
 const mudo = () => { try { return localStorage.getItem(MUDO) === '1' || localStorage.getItem('b2-sons') === '0'; } catch { return false; } };
-/** Caixinha de música: Jingle Bells (domínio público, 1857) tocada aqui mesmo, com guizos a cada tempo. */
-const A = [[7, 1], [7, 1], [7, 2], [7, 1], [7, 1], [7, 2], [7, 1], [10, 1], [3, 1.5], [5, .5], [7, 4], [8, 1], [8, 1], [8, 1.5], [8, .5], [8, 1], [7, 1], [7, 1], [7, .5], [7, .5]];
-const NOTAS = [...A, [7, 1], [5, 1], [5, 1], [7, 1], [5, 2], [10, 2], ...A, [10, 1], [10, 1], [8, 1], [5, 1], [3, 4]];
-function musica() {
-  const ac = new (window.AudioContext || (window as any).webkitAudioContext)(), geral = ac.createGain(), T4 = .29; geral.gain.value = .5; geral.connect(ac.destination);
-  const nota = (f: number, t: number, v: number, d: number) => [1, 2, 4.02].forEach((h, k) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * h; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v / (1 + k * 2.6), t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + d / (1 + k)); o.connect(g).connect(geral); o.start(t); o.stop(t + d + .05); });
-  const buf = ac.createBuffer(1, ac.sampleRate * .09, ac.sampleRate), b = buf.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * Math.exp(-i / b.length * 5);
-  const guizo = (t: number, v: number) => { const s = ac.createBufferSource(), h = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; h.type = 'highpass'; h.frequency.value = 6500; g.gain.value = v; s.connect(h).connect(g).connect(geral); s.start(t); };
-  let t = ac.currentTime + .15; const t0 = t; for (const [n, d] of NOTAS) { nota(523.25 * 2 ** ((n - 3) / 12), t, .16, .55 + d * .22); t += d * T4; }
-  for (let k = 0; t0 + k * T4 < t; k++) { guizo(t0 + k * T4, k % 2 ? .1 : .2); if (k % 2 === 0) nota(130.81 * (k % 4 ? 1.5 : 1), t0 + k * T4, .07, .4); }
-  void ac.resume().catch(() => {}); return ac;
-}
-
 interface G { id: number; k: number }
 const N = 14, T = 4700;
 export function Noel({ name, hold }: { name: string; hold: boolean }) {
@@ -54,7 +42,7 @@ function Show({ name, onEnd }: { name: string; onEnd: () => void }) {
   const els = useRef<(HTMLButtonElement | null)[]>([]), som = useRef<AudioContext | null>(null), [calado, setCalado] = useState(mudo), [filme, setFilme] = useState('');
   const [card, setCard] = useState(calm); const [got, setGot] = useState<number[]>([]); const still = calm();
   const gifts = useRef<G[]>(Array.from({ length: still ? 0 : N }, (_, id) => ({ id, k: id % 4 }))).current; const w = words(name);
-  const liga = () => { if (som.current) void som.current.resume().catch(() => {}); else try { som.current = musica(); } catch { /* sem som */ } };
+  const liga = () => { if (som.current) void som.current.resume().catch(() => {}); else try { som.current = jingle().ac; } catch { /* sem som */ } };
   const para = () => { void som.current?.close().catch(() => {}); som.current = null; };
   const troca = () => { const q = !calado; setCalado(q); try { localStorage.setItem(MUDO, q ? '1' : '0'); } catch { /* */ } if (q) para(); else liga(); };
   useEffect(() => {

@@ -10,11 +10,12 @@ let carregando = 0; const subs = new Set<() => void>(); const avisa = () => subs
 /** A tela de carregamento normal avisa quando está à vista. */
 export function useCarregando() { useEffect(() => { carregando++; avisa(); return () => { carregando--; setTimeout(avisa, 0); }; }, []); }
 const useOcupado = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => carregando > 0, () => true);
-const FRASES: Record<string, string> = { natal: 'Carregando o trenó…', anonovo: 'Contando para a virada…', halloween: 'Juntando os doces…', junina: 'Acendendo a fogueira…', carnaval: 'Afinando a bateria…', pascoa: 'Escondendo os ovos…', namorados: 'Embrulhando com carinho…' };
+const FRASES: Record<string, string> = { natal: 'Carregando o trenó…', anonovo: 'Contando para a virada…', halloween: 'Juntando os doces…', junina: 'Acendendo a fogueira…', carnaval: 'Afinando a bateria…', pascoa: 'Escondendo os ovos…', namorados: 'Embrulhando com carinho…', chines: 'Acendendo as lanternas…', mulher: 'Colhendo as flores…', maes: 'Preparando o buquê…', patrick: 'Procurando um trevo…', treslagoas: 'Soprando as velinhas…', criancas: 'Enchendo os balões…', pais: 'Polindo a coroa…', brasil: 'Hasteando a bandeira…', diwali: 'Acendendo as lamparinas…' };
 
 // Filmes prontos (feitos no Blender): mais bonitos e mais leves para o celular do que desenhar o 3D na hora.
-const FILMES: Record<string, string> = { natal: 'natal', anonovo: 'anonovo' }, V = '1';
-const baixa = async (f: Season | null) => { const r = await fetch(`/media/abertura/${FILMES[f?.id || ''] || 'b2'}.mp4?v=${V}`); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
+const V = '2', filmeDe = (f: Season | null) => f?.img || 'b2'; // um filme por roupa do mascote
+const pega = async (n: string) => { const r = await fetch(`/media/abertura/${n}.mp4?v=${V}`); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
+const baixa = (f: Season | null) => pega(filmeDe(f)).catch(e => { if (!f || !navigator.onLine) throw e; return pega('b2'); });
 
 export function Abertura() { const f = useSeason(), [vai] = useState(() => (visual3d() || novo()) && !calmo() && !onRoute() && !/ver-rota|confirmado/.test(location.href) && !document.hidden); return vai ? <Video festa={f} /> : null; }
 /** Abertura em filme. Fica no último quadro enquanto o app ainda carrega. */

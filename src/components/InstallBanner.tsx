@@ -1,3 +1,4 @@
+import { icone } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 
@@ -53,7 +54,7 @@ export function InstallBanner() {
 
   return (
     <div className="install-banner" role="dialog" aria-label="Instalar o B2 Rota">
-      <img src="/icons/icon-192.png" alt="" />
+      <img src={icone()} alt="" />
       <div className="grow" style={{ minWidth: 0 }}>
         <b>Instale o B2 Rota</b>
         {iosHelp

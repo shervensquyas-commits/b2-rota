@@ -1,5 +1,5 @@
 import { useCarregando } from '../components/Abertura';
-import { mascot } from '../lib/season';
+import { mascot, icone } from '../lib/season';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { cancelUpgrade, resendConfirmation, cloudReady, cloudSession, createTeam, joinTeam, resetPassword, signIn, signOut, signUp } from '../lib/sync';
@@ -13,7 +13,7 @@ const PEOPLE = [
 export function Logo({ size = 1 }: { size?: number }) {
   return (
     <div className="row" style={{ gap: 12 * size, justifyContent: 'center' }}>
-      <img src="/icons/icon-192.png" alt="" style={{ width: 62 * size, height: 62 * size, borderRadius: 18 * size, boxShadow: '0 12px 30px -10px rgba(0,0,0,.5)' }} />
+      <img src={icone()} alt="" style={{ width: 62 * size, height: 62 * size, borderRadius: 18 * size, boxShadow: '0 12px 30px -10px rgba(0,0,0,.5)' }} />
       <div className="wordmark" style={{ fontSize: `${2.1 * size}rem`, color: 'var(--brand-700)' }}>
         <span style={{ color: 'inherit' }}>B2</span><br /><i>Rota</i>
       </div>
@@ -25,7 +25,7 @@ export function Splash({ text = 'Carregando o seu centro de entregas…' }: { te
   useCarregando();
   return (
     <div className="splash">
-      <img className="logo" src="/icons/icon-512.png" alt="B2 Rota" />
+      <img className="logo" src={icone('512')} alt="B2 Rota" />
       <div className="wordmark" style={{ fontSize: '2.4rem', textAlign: 'center' }}><b>B2 </b><i>Rota</i></div>
       <p style={{ color: '#d9ccff', fontWeight: 600, letterSpacing: '.04em' }}>Planeje · Entregue · Ganhe</p>
       <div style={{ width: 180 }} className="bar"><i style={{ width: '70%', animation: 'sk 1.2s infinite' }} /></div>
@@ -103,7 +103,7 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
     <div className="auth">
       <div className="col" style={{ width: '100%', maxWidth: 440, gap: 18, alignItems: 'center' }}>
         <div className="row" style={{ gap: 14 }}>
-          <img src="/icons/icon-192.png" alt="" style={{ width: 64, height: 64, borderRadius: 18, boxShadow: '0 16px 36px -12px rgba(0,0,0,.6)' }} />
+          <img src={icone()} alt="" style={{ width: 64, height: 64, borderRadius: 18, boxShadow: '0 16px 36px -12px rgba(0,0,0,.6)' }} />
           <div className="wordmark" style={{ fontSize: '2.2rem' }}><b>B2</b><br /><i>Rota</i></div>
         </div>
         <p style={{ color: '#d9ccff', fontWeight: 600, marginTop: -6 }}>Menos quilômetros. Mais resultados.</p>

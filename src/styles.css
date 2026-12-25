@@ -815,3 +815,11 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .fb-etapas { display: flex; gap: 4px; margin: 8px 0 4px; } .fb-etapas i { flex: 1; height: 5px; border-radius: 3px; background: var(--brand-100); } .fb-etapas i.on { background: var(--lime-600); }
 @keyframes conv-entra { from { opacity: 0; transform: translateY(6px); } } @keyframes conv-gira { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .conv-exame li, .indo > .conv-ic { animation: none; } }
+.jingle { position: fixed; z-index: 60; right: 14px; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 7px; height: 44px; min-width: 44px; padding: 0 13px; justify-content: center; border: 0; border-radius: 22px; background: rgba(25, 6, 80, .8); color: #fff; cursor: pointer; }
+.jingle.no-ini { position: absolute; z-index: 4; right: 16px; bottom: auto; top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 84px); }
+.jingle i { display: flex; align-items: flex-end; gap: 3px; height: 16px; } .jingle i b { width: 3px; height: 100%; border-radius: 2px; background: var(--lime); transform-origin: bottom; animation: jing .58s ease-in-out infinite alternate; } .jingle i b:nth-child(2) { animation-delay: -.3s; } .jingle i b:nth-child(3) { animation-delay: -.15s; }
+@keyframes jing { from { transform: scaleY(.25); } }
+@media (prefers-reduced-motion: reduce) { .jingle i b { animation: none; } }
+/* avisar clientes */
+.zap-previa { padding: 12px; border-radius: 16px; background: #e5ddd5; } .zap-previa p { margin: 0 0 0 auto; max-width: 92%; padding: 9px 12px; border-radius: 12px 3px 12px 12px; background: #dcf8c6; color: #10251a; font-size: .9rem; line-height: 1.4; }
+.zap { background: #25d366; color: #05391a; min-height: 46px; flex: none; } .zap-li.vez { background: var(--brand-50); border-radius: 14px; } .zap-ok { display: inline-flex; align-items: center; gap: 4px; font-size: .8rem; font-weight: 600; color: var(--good); }

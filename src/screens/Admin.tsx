@@ -1,5 +1,6 @@
 import { BUILD } from '../lib/version';
 import { lerPacote, linhas } from '../lib/diag';
+import { useNovo } from '../novo/novo';
 import { useEffect, useState } from 'react';
 import { Recados } from './Recados';
 import { AoVivo } from './AoVivo';
@@ -156,19 +157,35 @@ function AdminPanel() {
     ['resumo', 'bars', 'Resumo'], ['vivo', 'locate', 'Ao vivo'], ['pessoas', 'users', 'Pessoas', o?.users.length], ['equipes', 'box', 'Equipes', o?.teams.length], ['recados', 'send', 'Recados'],
     ['feedback', 'chat', 'Problemas', o?.totals.feedback_open], ['erros', 'alert', 'Erros', o?.totals.errors_7d], ['rotas', 'route', 'Rotas', o?.reports.length], ['exportar', 'download', 'Exportar'],
   ];
-  const maxDay = Math.max(1, ...(o?.days || []).map(d => d.n));
+  const maxDay = Math.max(1, ...(o?.days || []).map(d => d.n)), nova = useNovo(), [diaSel, setDiaSel] = useState<string | null>(null);
+  const abre = (k: Tab) => { setTab(k); setQ(''); scrollTo({ top: 0 }); };
+  const hojeIso = new Date().toLocaleDateString('en-CA'), dia = o?.days.find(d => d.d === (diaSel || hojeIso)), velhas = o?.users.filter(u => u.build && u.build !== BUILD && u.last_sync && Date.now() - +new Date(u.last_sync) < 7 * 864e5).length || 0;
+  const pede = o ? ([[o.totals.feedback_open, 'feedback', 'chat', o.totals.feedback_open === 1 ? 'pessoa esperando resposta' : 'pessoas esperando resposta'], [o.totals.errors_7d, 'erros', 'alert', o.totals.errors_7d === 1 ? 'erro nos últimos 7 dias' : 'erros nos últimos 7 dias'], [velhas, 'pessoas', 'refresh', velhas === 1 ? 'pessoa com versão antiga' : 'pessoas com versão antiga']] as [number, Tab, string, string][]).filter(x => x[0] > 0) : [];
 
   return (
     <>
       <TopBar title="Administrador" right={<button className="iconbtn" aria-label="Atualizar" onClick={load}><Icon name="refresh" /></button>} />
       <div className="page adm" style={{ maxWidth: 1100 }}>
-        <div className="adm-tabs hscroll noscroll">
+        {nova && tab !== 'resumo' && <button className="adn-volta" onClick={() => abre('resumo')}><Icon name="left" size={20} /><b>{tabs.find(t => t[0] === tab)?.[2]}</b></button>}
+        {!nova && <div className="adm-tabs hscroll noscroll">
           {tabs.map(([k, ic, l, n]) => <button key={k} className={'adm-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}><Icon name={ic as any} size={16} /> {l}{n ? <span className="cnt">{n}</span> : null}</button>)}
-        </div>
+        </div>}
         {err && <div className="callout warn"><Icon name="alert" /><p>{err}</p></div>}
         {!o && !err && <div className="skeleton" style={{ height: 240 }} />}
 
-        {o && tab === 'resumo' && (
+        {o && tab === 'resumo' && nova && (
+          <>
+            <section className="fin adn rise">
+              <span className="fin-r">{diaSel ? `Entregas de ${diaSel.slice(8)}/${diaSel.slice(5, 7)}` : 'Entregas de hoje, todas as equipes'}</span>
+              <b className="fin-v num" key={diaSel || 'hoje'}>{dia?.ok || 0}<small> de {dia?.n || 0}</small></b>
+              <span className="fin-s">{o.totals.delivered} feitas desde o começo · {o.users.filter(u => u.last_sync && Date.now() - +new Date(u.last_sync) < 864e5).length} de {o.users.length} pessoas ativas hoje</span>
+              {o.days.length > 0 && <div className="adn-g">{o.days.slice(-21).map(d => <button key={d.d} aria-pressed={d.d === diaSel} aria-label={`${d.d.slice(8)}/${d.d.slice(5, 7)}: ${d.ok} de ${d.n}`} onClick={() => setDiaSel(d.d === diaSel ? null : d.d)}><i style={{ height: `${Math.max(4, d.n / maxDay * 100)}%` }}><em style={{ height: `${d.n ? d.ok / d.n * 100 : 0}%` }} /></i></button>)}</div>}
+            </section>
+            {pede.length > 0 ? <div className="ini-avisos">{pede.map(([n, k, ic, t]) => <button key={k + ic} className={k === 'feedback' ? 'warn' : 'info'} onClick={() => abre(k)}><Icon name={ic} size={20} /><span className="grow"><b className="num">{n}</b> {t}</span><Icon name="right" size={16} /></button>)}</div> : <p className="adn-ok"><Icon name="check" size={18} /> Tudo em dia. Ninguém esperando você.</p>}
+            <div className="adn-grade">{tabs.filter(t => t[0] !== 'resumo').map(([k, ic, l, n], i) => <button key={k} className="rise" style={{ ['--i' as any]: i }} onClick={() => abre(k)}><Icon name={ic} size={26} /><b>{l}</b>{n ? <span className="num">{n}</span> : null}</button>)}</div>
+          </>
+        )}
+        {o && tab === 'resumo' && !nova && (
           <>
             <div className="adm-kpis">
               {([['Pessoas', o.users.length, `${o.users.filter(u => u.last_sync && Date.now() - +new Date(u.last_sync) < 7 * 864e5).length} ativas na semana`, 'users'],

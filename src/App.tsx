@@ -1,4 +1,5 @@
 import { quebrou } from './lib/diag';
+import { MusicaNatal } from './components/MusicaNatal';
 import { GarageVisualProvider, DailyGoalBar } from './components/DailyGoalBar';
 import { LiveBar } from './components/LiveBar';
 import type React from 'react';
@@ -21,7 +22,7 @@ import { Assistant } from './components/Assistant';
 import { Noel } from './components/Noel';
 import { BotNotice, MaintBar, Messages, UpdatingScreen } from './components/BotNotice';
 import { PreviewBar } from './components/Festa';
-import { startSeasons, useSeason } from './lib/season';
+import { startSeasons, useSeason, icone } from './lib/season';
 import { NewsAuto, UpdateBar } from './components/News';
 import { markNewsSeen, reportVersion } from './lib/version';
 import { InstallBanner } from './components/InstallBanner';
@@ -213,7 +214,7 @@ function Main() {
   return (
     <GarageVisualProvider key={visualScope} scope={visualScope} data={data}><div className="shell">
       <nav className="sidenav" aria-label="Menu">
-        <div className="brand-row"><img src="/icons/icon-192.png" alt="" /><div className="wordmark"><b>B2 </b><i>Rota</i></div></div>
+        <div className="brand-row"><img src={icone()} alt="" /><div className="wordmark"><b>B2 </b><i>Rota</i></div></div>
         {NAV.map(n => <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''}><Icon name={n.i} size={20} /> {n.l}</a>)}
         <div className="sep" />
         {SIDE_EXTRA.map(n => <a key={n.k} href={'#' + n.k} className={active === n.k ? 'on' : ''}><Icon name={n.i} size={20} /> <span>{n.l}</span></a>)}
@@ -241,6 +242,7 @@ function Main() {
       <MascotFX data={data} />
       <BotNotice sync={sync} /><Messages />
       <Noel name={session.name} hold={route.path === 'rotas/nav' || screen === 'admin'} /><UpdatingScreen />
+      <MusicaNatal tela={route.path || 'inicio'} />
       <LiveRoute data={data} nav={route.path === 'rotas/nav'} />
       <Replies hold={route.path === 'rotas/nav' || screen === 'admin'} />
       <NewsAuto hold={route.path === 'rotas/nav' || screen === 'admin'} />
