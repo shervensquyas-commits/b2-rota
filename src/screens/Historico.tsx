@@ -40,7 +40,7 @@ export function Historico({ data }: { data: Data; route: ReturnType<typeof UR> }
             {rows.length === 0 && <p className="muted small" style={{ padding: 16 }}>Ainda sem histórico neste período.</p>}
             {rows.map(({ d, p: pp }) => (
               <button key={d} className="li" onClick={() => setOpen(d)}>
-                <span className="col grow" style={{ gap: 0 }}><span className="t">{weekdayCap(d)}</span><span className="s">{shortDate(d)}{pp.failed ? ` · ${pp.failed} não entregues` : ''}</span></span>
+                <span className="col grow" style={{ gap: 0 }}><span className="t">{weekdayCap(d)}</span><span className="s">{shortDate(d)}{pp.failed ? ` · ${pp.failed} ${pp.failed === 1 ? 'não entregue' : 'não entregues'}` : ''}</span></span>
                 <span className="small muted">{pp.delivered} {pp.delivered === 1 ? 'entrega' : 'entregas'}</span>
                 <b className="num" style={{ color: 'var(--good)', minWidth: 84, textAlign: 'right' }}>{brl(pp.profit)}</b>
                 <Icon name="right" size={18} />

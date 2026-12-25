@@ -235,7 +235,7 @@ function Main() {
           </a>
         ))}
       </nav>}
-      {!(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista' || (nova && route.path.startsWith('entregas/ver')) || (nova && screen === 'rotas')) && <Assistant />}
+      {(nova ? route.path !== 'rotas/nav' : !(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista')) && <Assistant />}
       <InstallBanner />
       <MascotFX data={data} />
       <BotNotice sync={sync} /><Messages />

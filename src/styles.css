@@ -698,6 +698,8 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .festa-gar .wire { position: absolute; left: -16px; right: -16px; top: 0; width: calc(100% + 32px); height: 20px; pointer-events: none; }
 .festa-gar button { position: relative; flex: 1; min-width: 0; height: 42px; padding: 8px 0 0; border: 0; background: none; display: grid; justify-items: center; align-items: start; transform-origin: 50% 8px; animation: gsway 3.6s ease-in-out infinite; animation-delay: calc(var(--gi) * -.45s); -webkit-tap-highlight-color: transparent; }
 .festa-gar button svg { opacity: .78; filter: saturate(.85) brightness(.82); transition: filter .2s, opacity .2s, scale .25s cubic-bezier(.3,1.8,.5,1); }
+.festa-gar button:not(.on) svg { animation: garPisca 1.8s linear infinite; animation-delay: calc(var(--gi) * -.45s); } @keyframes garPisca { 0%, 40%, 100% { opacity: 1; filter: brightness(1.15) drop-shadow(0 0 6px var(--gc)) drop-shadow(0 0 12px var(--gc)); } 52%, 88% { opacity: .55; filter: saturate(.8) brightness(.7); } }
+@media (prefers-reduced-motion: reduce) { .festa-gar button svg { animation: none !important; } }
 .festa-gar button.on svg { opacity: 1; scale: 1.18; filter: brightness(1.12) drop-shadow(0 0 7px var(--gc)) drop-shadow(0 0 14px var(--gc)); }
 @keyframes gsway { 0%, 100% { rotate: -5deg; } 50% { rotate: 5deg; } }
 .festa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }

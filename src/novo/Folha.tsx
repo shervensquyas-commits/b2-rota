@@ -24,7 +24,7 @@ export const Folha = forwardRef<FolhaRef, { cabeca: ReactNode; children: ReactNo
   const solta = (e: React.PointerEvent) => { const s = g.current; g.current = null; if (!s?.vai) return; const v = s.t0 + e.clientY - s.y0, prev = v + s.v * 180; let m = alt, q = 1e9; for (const a of ORDEM) { const k = Math.abs(y(a) - prev); if (k < q) { q = k; m = a; } } if (m !== alt) vibra(); muda(m); const para = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', para, { capture: true, once: true }); setTimeout(() => removeEventListener('click', para, true), 60); };
   return (
     <div ref={el} className={'folha ' + alt} onPointerUp={solta} onPointerCancel={solta} onPointerMove={e => mexe(e, g.current?.vai || !(e.target as HTMLElement).closest('.folha-corpo'))}>
-      {festa && <span className="barra-fio folha-fio" aria-hidden="true">{Array.from({ length: 15 }, (_, i) => <i key={i} style={{ background: festa.tint[i % festa.tint.length], animationDelay: `${(i % 4) * .35}s` }} />)}</span>}
+      {festa && <span className="barra-fio folha-fio" aria-hidden="true">{Array.from({ length: 15 }, (_, i) => <i key={i} style={{ color: festa.tint[i % festa.tint.length], animationDelay: `${(i % 4) * -.4}s` }} />)}</span>}
       <div className="folha-topo" onPointerDown={desce}>
         <button className="folha-puxa" aria-label={alt === 'cheia' ? 'Baixar a lista e ver o mapa' : 'Abrir a lista toda'} aria-expanded={alt === 'cheia'} onClick={() => muda(alt === 'cheia' ? 'baixa' : ORDEM[ORDEM.indexOf(alt) + 1])}><i /><Icon name={alt === 'cheia' ? 'down' : 'up'} size={16} /></button>
         {cabeca}

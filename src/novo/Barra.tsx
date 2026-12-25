@@ -25,7 +25,7 @@ export function Barra({ itens, ativo, data }: { itens: { k: string; l: string; i
       onPointerMove={e => { const s = ini.current; if (!s || s.id !== e.pointerId) return; if (!s.mexeu && Math.abs(e.clientX - s.x) > 12) { s.mexeu = true; nav.current!.setPointerCapture(e.pointerId); } if (s.mexeu) { const i = em(e.clientX); if (i !== ultimo.current) { ultimo.current = i; vibra(5); setDedo(i); } } }}
       onPointerUp={() => { const s = ini.current; ini.current = null; ultimo.current = -1; if (s?.mexeu && dedo != null) { go(itens[dedo].k); setTimeout(() => setDedo(null), 60); } }}
       onPointerCancel={() => { ini.current = null; ultimo.current = -1; setDedo(null); }}>
-      {festa && <span className="barra-fio" aria-hidden="true">{Array.from({ length: 13 }, (_, i) => <i key={i} style={{ background: festa.tint[i % festa.tint.length], animationDelay: `${(i % 4) * .35}s` }} />)}</span>}
+      {festa && <span className="barra-fio" aria-hidden="true">{Array.from({ length: 13 }, (_, i) => <i key={i} style={{ color: festa.tint[i % festa.tint.length], animationDelay: `${(i % 4) * -.4}s` }} />)}</span>}
       <span ref={pil} className="barra-pil" aria-hidden="true"><b /><span key={alvo} className="barra-fa">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ ['--a' as any]: `${-90 + (i - 3) * 27}deg`, background: festa ? festa.tint[i % festa.tint.length] : i % 2 ? 'var(--lime)' : '#b98aff' }} />)}</span></span>
       <span className="barra-fundo" aria-hidden="true" />
       {itens.map((n, i) => (

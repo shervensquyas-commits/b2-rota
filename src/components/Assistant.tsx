@@ -67,18 +67,17 @@ export function Assistant() {
   useSeason(); const rt = useRoute();
   const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
 
-  const nv = useNovo(), [some, setSome] = useState(false);
-  useEffect(() => { if (!nv) return; let y0 = scrollY; const f = () => { const y = scrollY; if (Math.abs(y - y0) < 10) return; setSome(y > y0 && y > 80); y0 = y; }; addEventListener('scroll', f, { passive: true }); setSome(false); return () => removeEventListener('scroll', f); }, [nv, rt.path]);
+  const nv = useNovo();
   return (
     <>
-      <button className={'fab' + (nv ? ' inteiro' + (some ? ' some' : '') : rt.screen === 'inicio' ? '' : ' canto')} aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
+      {!nv && <button className={'fab' + (rt.screen === 'inicio' ? '' : ' canto')} aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
         <Bot head live />
-      </button>
+      </button>}
       <Sheet open={open} onClose={() => setOpen(false)} title="B2-Bot · ajuda">
         <div className="bot-chat"><Bot live act={busy ? 'pensa' : talk ? 'fala' : undefined} play={{ act: 'aceno', n: open ? 1 : 0 }} /></div>
         <div className="chat">
           <div className="bubble bot">
-            Olá{name ? `, ${name}` : ''}! Sou o B2-Bot 💜 Pergunte-me qualquer coisa sobre o app.
+            Olá{name ? `, ${name}` : ''}! Sou o B2-Bot 💜 Pode me perguntar qualquer coisa sobre o app.
             {!online && <><br /><span className="small muted">Sem internet agora: respondo com o guia salvo no celular.</span></>}
           </div>
           {msgs.map((m, i) => (

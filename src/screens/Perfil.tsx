@@ -71,7 +71,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   ];
   return (
     <>
-      {nova ? <div className="pf-topo"><div><h1>{s.name}</h1><p>{s.teamName ? `Equipe ${s.teamName}` : 'B2 Rota'}</p></div><img src={festa ? mascot() : '/media/novo/bot.webp'} alt="" className={festa ? 'festa' : ''} /></div> : <TopBar title="Perfil" noBack />}
+      {nova ? <div className="pf-topo"><div><h1>{s.name}</h1><p>{s.teamName ? `Equipe ${s.teamName}` : 'B2 Rota'}</p></div><img src={festa ? mascot() : '/media/novo/bot.webp'} alt="" className={festa ? 'festa' : ''} /><button className="pf-bot" onClick={() => dispatchEvent(new Event('b2-ask'))}><Icon name="chat" size={16} /> Me pergunte algo</button></div> : <TopBar title="Perfil" noBack />}
       <div className="page" style={{ maxWidth: 760 }}>
         <div className="card">
           <div className="row">
@@ -370,7 +370,7 @@ function MapaCfg() {
       <div className="card col">
         <div className="row"><span className="badge-ic"><Icon name="layers" /></span><div className="grow"><h3>Três Lagoas e arredores</h3><p className="small muted">Ruas, nomes e números de toda a cidade. Uns poucos MB.</p></div></div>
         {st ? <div className="callout good"><Icon name="checkCircle" /><p>Baixado em {shortDate(st.at.slice(0, 10))} · {st.tiles} partes{st.bytes ? ` · ${num(st.bytes / 1048576)} MB` : ''}. O mapa já abre sem internet.</p></div>
-          : <div className="callout warn"><Icon name="wifiOff" /><p>Ainda não baixado. Sem internet o mapa fica em branco (a lista e a rota continuam a funcionar).</p></div>}
+          : <div className="callout warn"><Icon name="wifiOff" /><p>Ainda não baixado. Sem internet o mapa fica em branco (a lista e a rota continuam funcionando).</p></div>}
         {prog ? (
           <>
             <div className="bar"><i style={{ width: `${(prog[0] / prog[1]) * 100}%` }} /></div>

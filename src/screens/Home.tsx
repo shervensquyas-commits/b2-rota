@@ -1,3 +1,4 @@
+import { BotTopo } from '../novo/BotTopo';
 import { playNoel } from '../components/Noel';
 import { BotStage } from '../components/BotStage';
 import { FestaGarland, FestaScene } from '../components/Festa';
@@ -96,12 +97,12 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           <Planeta src={`/media/novo/${cena}.webp`} />
           <FestaScene /><FestaGarland />{cena === 'natal' && <button className="ini-treno" aria-label="Ver o trenó de Natal" onClick={playNoel}><i /></button>}
           <div className="ini-topo"><div className="grow"><h1>{greeting()}, {me.name}</h1><p>{festa ? festa.hi : weekday(t)[0].toUpperCase() + weekday(t).slice(1)}{shiftState === 'active' ? ` · jornada ${dur(shiftMinutes(shift!))}` : ''}</p></div>
-            <button className="ini-sino" aria-label={alerts.length ? `${alerts.length} avisos` : 'Plano e lembretes'} onClick={() => alerts.length ? document.getElementById('avisos')?.scrollIntoView({ behavior: calma() ? 'auto' : 'smooth', block: 'center' }) : go('plano')}><Icon name="bell" size={22} />{alerts.length > 0 && <b>{alerts.length}</b>}</button></div>
+            <BotTopo className="no-ceu" /><button className="ini-sino" aria-label={alerts.length ? `${alerts.length} avisos` : 'Plano e lembretes'} onClick={() => alerts.length ? document.getElementById('avisos')?.scrollIntoView({ behavior: calma() ? 'auto' : 'smooth', block: 'center' }) : go('plano')}><Icon name="bell" size={22} />{alerts.length > 0 && <b>{alerts.length}</b>}</button></div>
         </section>
         <div className="page ini-pag">
           <section className="ini-hoje rise">
             <div className="ini-n"><b className="num">{nDone} <i>de {nAll}</i></b><span>{nAll === 0 ? 'nada marcado para hoje' : nLeft ? `pacotes · faltam ${nLeft}${p.failed ? ` · ${p.failed} não deu` : ''}` : 'tudo entregue!'}</span></div>
-            <div className="ini-pista" role="img" aria-label={`${Math.round(pct * 100)}% do dia`}><i style={{ width: `${pct * 100}%` }} /><img src={`/media/garage/${garage?.selected || 'car'}-mini.webp`} alt="" style={{ left: `calc(${pct} * (100% - 30px) + 26px)` }} /></div>
+            <div className="ini-pista" role="img" aria-label={`${Math.round(pct * 100)}% do dia`}><i style={{ width: `${pct * 100}%` }} /><img src={`/media/garage/${garage?.selected || 'car'}-dir.webp`} alt="" style={{ left: `calc(${pct} * (100% - 30px) + 26px)` }} /></div>
             {next && <button className="ini-prox" onClick={() => go('entregas/ver/' + next.id)}><span className="badge-ic"><Icon name="pin" /></span><span className="grow"><span>Próxima parada</span><b>{next.street}{next.number ? `, ${next.number}` : ''}</b></span><Icon name="right" size={18} /></button>}
             {nAll === 0 ? <button className="btn lime lg block" onClick={() => go('entregas/lista')}><Icon name="list" size={20} /> Ler a lista do dia</button>
               : pending.length ? <button className="btn lime lg block brilha" onClick={() => go('rotas')}><Icon name="nav" size={20} /> {done.length && next?.seq != null ? 'Continuar rota' : 'Abrir a rota'}</button>

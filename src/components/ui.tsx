@@ -1,3 +1,5 @@
+import { BotTopo } from '../novo/BotTopo';
+import { useNovo } from '../novo/novo';
 import { mascot } from '../lib/season';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
@@ -5,6 +7,7 @@ import { back, photoFor, useToasts } from '../lib/store';
 import { getSession } from '../lib/db';
 
 export function TopBar({ title, backTo, right, noBack }: { title: string; backTo?: string; right?: ReactNode; noBack?: boolean }) {
+  const nova = useNovo();
   return (
     <header className="topbar">
       {!noBack && (
@@ -13,7 +16,7 @@ export function TopBar({ title, backTo, right, noBack }: { title: string; backTo
         </button>
       )}
       <h1>{title}</h1>
-      {right}
+      {right}{nova && <BotTopo />}
     </header>
   );
 }

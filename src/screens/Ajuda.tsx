@@ -75,8 +75,8 @@ export function Ajuda() {
       </div>
 
       <div className="card col" style={{ gap: 8 }}>
-        <h3>Os meus envios</h3>
-        {!mine.length && <p className="small muted">Ainda não enviou nada. Quando enviar, vê aqui o estado e a nossa resposta.</p>}
+        <h3>Meus envios</h3>
+        {!mine.length && <p className="small muted">Ainda não enviou nada. Quando enviar, você acompanha por aqui e vê a nossa resposta.</p>}
         {mine.map(f => (
           <div key={f.id} className="fb-row">
             <div className="row between" style={{ gap: 8 }}>
