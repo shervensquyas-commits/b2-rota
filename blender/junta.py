@@ -81,4 +81,4 @@ def quadro(f):
     return np.clip(im,0,255).astype(np.uint8)
 if len(sys.argv)>2:cv2.imwrite(f'/tmp/jt_{F}.png',np.hstack([quadro(int(q)) for q in sys.argv[2].split(',')]));sys.exit()
 os.makedirs(f'{D}j_{F}',exist_ok=True)
-for f in range(N):cv2.imwrite(f'{D}j_{F}/{f:03d}.png',quadro(f))
+for f in ([60] if os.environ.get("SO60") else range(N)):cv2.imwrite(f'{D}j_{F}/{f:03d}.png',quadro(f))

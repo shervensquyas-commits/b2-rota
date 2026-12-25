@@ -13,7 +13,7 @@ const useOcupado = () => useSyncExternalStore(f => { subs.add(f); return () => {
 const FRASES: Record<string, string> = { natal: 'Carregando o trenó…', anonovo: 'Contando para a virada…', halloween: 'Juntando os doces…', junina: 'Acendendo a fogueira…', carnaval: 'Afinando a bateria…', pascoa: 'Escondendo os ovos…', namorados: 'Embrulhando com carinho…', chines: 'Acendendo as lanternas…', mulher: 'Colhendo as flores…', maes: 'Preparando o buquê…', patrick: 'Procurando um trevo…', treslagoas: 'Soprando as velinhas…', criancas: 'Enchendo os balões…', pais: 'Polindo a coroa…', brasil: 'Hasteando a bandeira…', diwali: 'Acendendo as lamparinas…' };
 
 // Filmes prontos (feitos no Blender): mais bonitos e mais leves para o celular do que desenhar o 3D na hora.
-const V = '2', filmeDe = (f: Season | null) => f?.img || 'b2'; // um filme por roupa do mascote
+const V = '3', filmeDe = (f: Season | null) => f?.img || 'b2'; // um filme por roupa do mascote
 const pega = async (n: string) => { const r = await fetch(`/media/abertura/${n}.mp4?v=${V}`); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
 const baixa = (f: Season | null) => pega(filmeDe(f)).catch(e => { if (!f || !navigator.onLine) throw e; return pega('b2'); });
 
