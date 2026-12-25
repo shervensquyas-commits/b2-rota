@@ -231,11 +231,11 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
   if (!d) return null;
   const ok = async () => {
     const rev = sessionRev();
-    let pos: LatLng | null = null;
-    try { pos = await new Promise<LatLng | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude }), () => r(null), { timeout: 3000, maximumAge: 60000 }) : r(null)); } catch { /* */ }
+    type Proof = LatLng & { acc: number }; let pos = null as Proof | null;
+    try { pos = await new Promise<Proof | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }), () => r(null), { enableHighAccuracy: true, timeout: 3000, maximumAge: 15000 }) : r(null)); } catch { /* */ }
     if (rev !== sessionRev()) return toast('A conta mudou. A entrega não foi marcada.', 'err');
     const proofId = photo ? await addProof(d, photo) : undefined;
-    await patch<Delivery>(d.id, { status: 'entregue', packages: packs, doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng } as any : {}) });
+    await patch<Delivery>(d.id, { status: 'entregue', packages: packs, doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng, proofAcc: pos.acc } as any : {}) });
     scheduleSync(300);
     window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos } }));
     celebrate(((payValue ?? 0) / Math.max(1, d.packages || 1)) * packs);

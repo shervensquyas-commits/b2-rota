@@ -62,14 +62,14 @@ export function LiveRoute({ data, nav }: { data: Data; nav: boolean }) {
   useEffect(() => {
     if (!on || !ok || !navigator.geolocation) return;
     const id = navigator.geolocation.watchPosition(p => {
-      if ((p.coords.accuracy || 999) > 120) return;
+      const acc = p.coords.accuracy ?? 999; if (acc > 100 || Date.now() - p.timestamp > 15000) return; // sinal ruim: melhor calar do que avisar no lugar errado
       const me = { lat: p.coords.latitude, lng: p.coords.longitude };
       const list = ref.current.deliveries.filter(d => d.date === today() && d.status === 'pendente' && okPt(d)).sort(byOrder);
       const m = (d: Delivery) => haversine(me, { lat: d.lat!, lng: d.lng! }) * 1000;
       setNear(n => { if (!n) return n; const d = list.find(x => x.id === n.id); if (!d) return null; const k = m(d); return k > 600 ? null : { ...n, m: k }; });
       const next = list[0]; if (!next) return;
       const limit = next.geo === 'cep' || next.geo === 'rua' ? APPROX_M : NEXT_M;
-      const hit = m(next) <= limit ? next : list.slice(1).find(d => !said.current.has(d.id) && d.geo !== 'cep' && d.geo !== 'rua' && m(d) <= OTHER_M);
+      const hit = m(next) <= limit ? next : acc > 40 ? undefined : list.slice(1).find(d => !said.current.has(d.id) && d.geo !== 'cep' && d.geo !== 'rua' && m(d) <= OTHER_M);
       if (!hit || said.current.has(hit.id)) return;
       const same = list.filter(d => haversine({ lat: d.lat!, lng: d.lng! }, { lat: hit.lat!, lng: hit.lng! }) < 0.015);
       same.forEach(d => said.current.add(d.id));

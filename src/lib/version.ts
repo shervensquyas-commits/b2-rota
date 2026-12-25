@@ -10,6 +10,11 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2026-12-25-gps', date: '2026-12-25', title: 'Navegação que aguenta GPS ruim', items: [
+    { i: 'nav', t: 'Não fecha mais sozinha', d: 'Se o sinal falhar, a navegação continua aberta, mostra a última posição boa e avisa que o GPS está fraco.' },
+    { i: 'route', t: 'Saiu do caminho? Sem susto', d: 'O app só procura outro caminho quando você saiu mesmo da rua, e o atual fica na tela até o novo chegar.' },
+    { i: 'pin', t: '"Chegou" na hora certa', d: 'O aviso só aparece com o GPS exato. Se o ponto do endereço for aproximado, ele diz para procurar o número.' },
+  ] },
   { id: '2026-12-24-vivo', date: '2026-12-24', title: 'Rota firme, rua nova e ajuda ao vivo', items: [
     { i: 'route', t: 'Sua rota fica como está', d: 'Antes o app mudava a ordem a cada entrega e isso bagunçou rotas. Agora a ordem só muda quando você toca em refazer.' },
     { i: 'edit', t: 'A sua ordem vale', d: 'Mudou a ordem à mão? Ela é mantida ao iniciar a rota. Entregas novas vão para o fim da lista.' },

@@ -6,6 +6,7 @@ import { CARS, kmPerLFor } from '../lib/cars';
 import { fixedId, save, getSession, type Settings, type Supplier, type Vehicle, type Place } from '../lib/db';
 import { saveSettings, toast, type Data } from '../lib/store';
 import { brl } from '../lib/format';
+import { fixNow } from '../lib/device';
 
 const SUP_PRESETS = [
   { name: 'Shopee', color: '#ee4d2d' }, { name: 'Mercado Livre', color: '#ffd400' }, { name: 'Amazon', color: '#ff9900' },
@@ -125,7 +126,7 @@ export function Onboarding({ data }: { data: Data }) {
         {step === 3 && (
           <div className="col">
             <AddressSearch onPick={h => Number.isFinite(h.lat) && setBase({ lat: h.lat, lng: h.lng, label: [h.label, h.district].filter(Boolean).join(' · ') })} placeholder="Morada ou CEP" />
-            <button className="btn soft" onClick={() => navigator.geolocation?.getCurrentPosition(p => setBase({ lat: p.coords.latitude, lng: p.coords.longitude, label: 'A minha localização atual' }), () => toast('Não foi possível obter a localização. Use a busca.', 'err'))}><Icon name="locate" size={18} /> Usar onde estou agora</button>
+            <button className="btn soft" onClick={async () => { const p = await fixNow(12000, 10000); if (!p) return toast('Não foi possível obter a localização. Use a busca.', 'err'); if (p.acc > 60) return toast(`O GPS está com margem de ${Math.round(p.acc)} m. Tente ao ar livre ou use a busca.`, 'err'); setBase({ lat: p.lat, lng: p.lng, label: 'A minha localização atual' }); }}><Icon name="locate" size={18} /> Usar onde estou agora</button>
             {base && <div className="callout good"><Icon name="checkCircle" /><p><b>Base:</b> {base.label}</p></div>}
             {base && <div className="row between"><span>Terminar o dia de volta aqui</span><Toggle checked={ret} onChange={setRet} /></div>}
           </div>

@@ -12,9 +12,10 @@ const CAR_SVG = `<svg width="34" height="52" viewBox="0 0 34 52" xmlns="http://w
 
 export interface CarPos extends LatLng { bearing: number }
 
-export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode, car, followCar, animateAlong }: {
+export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow, children, pickMode, car, carDim, followCar, animateAlong }: {
   car?: CarPos | null;
   followCar?: boolean;
+  carDim?: boolean; // sinal fraco: carro esbatido
   animateAlong?: [number, number][] | null;
   pins: Pin[];
   lines?: { coords: [number, number][]; color?: string; dashed?: boolean }[];
@@ -138,14 +139,14 @@ export function MapView({ pins, lines, onPin, onPick, fitKey, className, follow,
     const m = map.current; if (!m) return;
     if (!car) { if (!animateAlong) { carMk.current?.remove(); carMk.current = null; } if (m.getPitch() > 0) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.easeTo({ pitch: 0, bearing: 0, duration: 500 }); } return; }
     const mk = carMarker(m);
-    mk.setLngLat([car.lng, car.lat]).setRotation(car.bearing);
+    mk.setLngLat([car.lng, car.lat]).setRotation(car.bearing); mk.getElement().style.opacity = carDim ? '.45' : '1';
     if (followCar) {
       const now = performance.now();
       if (now - lastFollow.current > 900) { m.setPadding({ top: 180, bottom: 0, left: 0, right: 0 }); m.easeTo({ center: [car.lng, car.lat], bearing: car.bearing, pitch: 50, zoom: Math.max(m.getZoom(), 16.4), duration: 800 }); }
       else m.jumpTo({ center: [car.lng, car.lat], bearing: m.getBearing() + (((car.bearing - m.getBearing() + 540) % 360) - 180) * 0.12 });
       lastFollow.current = now;
     } else if (m.getPitch() > 0) { m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); m.easeTo({ pitch: 0, bearing: 0, duration: 500 }); }
-  }, [car?.lat, car?.lng, car?.bearing, followCar]);
+  }, [car?.lat, car?.lng, car?.bearing, followCar, carDim]);
 
   // animação: o carrinho percorre a rota otimizada em loop
   useEffect(() => {

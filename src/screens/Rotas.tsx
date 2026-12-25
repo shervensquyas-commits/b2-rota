@@ -1,5 +1,6 @@
 import { resolveRouteStart, usableGps, RouteStartError, lastRouteStop } from '../lib/routeStart';
 import { liveWhy } from '../lib/live';
+import { arrive, failed, feed, metres, newTrack, offRoute, signal, SURE_ACC, type Fix, type Near, type Off, type Signal, type Track } from '../lib/gpsTrack';
 import {recordDiagnostic} from '../lib/diagnostic';
 import { mascot } from '../lib/season';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -416,7 +417,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
   const etaAt = (d: Delivery) => { const i = ordered.findIndex(x => x.id === d.id); const m = live.get(d.id); return m == null ? null : clock(m + stopMinutesBefore(slots, i)); };
   const nextStop = slots.find(x => x.before === 0)?.stop || null;
   const summarized = useRef(false);
-  const [me, setMe] = useState<LatLng | null>(null);
+  const [me, setMe] = useState<LatLng | null>(null); const [fixT, setFixT] = useState(0);
   const [heading, setHeading] = useState(0);
   const [deliver, setDeliver] = useState<Delivery | null>(null);
   const [fail, setFail] = useState<Delivery | null>(null);
@@ -430,7 +431,9 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
   const lastReroute = useRef(0);
   const next = ordered[0];
   const navEpoch = useRef(0), targetRef = useRef<string | null>(null);
-  const gpsRevision = useRef(0), lastFixAt = useRef(0);
+  // GPS: só entram leituras de confiança; com sinal fraco a navegação continua, com a última posição boa e um aviso
+  const track = useRef<Track>(newTrack()); const [sig, setSig] = useState<Signal>('sem'); const [sigAge, setSigAge] = useState(0); const [gpsErr, setGpsErr] = useState('');
+  const nearRef = useRef<Near | null>(null), offRef = useRef<Off | null>(null), rerouting = useRef(false); const [arrivedId, setArrivedId] = useState('');
   targetRef.current = next?.id || null;
   useEffect(() => () => { navEpoch.current++; speechSynthesis?.cancel?.(); }, []);
   const all = data.deliveries.filter(d => d.date === date);
@@ -438,25 +441,26 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
 
   useEffect(() => {
     if (!navigator.geolocation) return;
-    let expire: ReturnType<typeof setTimeout>;
+    const tell = () => { const n = Date.now(); setSig(signal(track.current, n)); setSigAge(track.current.pos ? n - track.current.pos.t : 0); setGpsErr(track.current.err); };
     const id = navigator.geolocation.watchPosition(p => {
-      const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
-      if (!Number.isFinite(p.timestamp) || Date.now() - p.timestamp > 10000 || p.timestamp - Date.now() > 1000 || !usableGps(pos, insideCity, 500)) { gpsRevision.current++; lastFixAt.current = 0; setMe(null); return; }
-      lastFixAt.current = p.timestamp;
-      clearTimeout(expire); expire = setTimeout(() => { gpsRevision.current++; lastFixAt.current = 0; setMe(null); }, 12000);
-      setMe({ lat: pos.lat, lng: pos.lng });
-      if (p.coords.heading != null && !Number.isNaN(p.coords.heading) && (p.coords.speed || 0) > 1) setHeading(p.coords.heading);
-    }, () => { clearTimeout(expire); gpsRevision.current++; lastFixAt.current = 0; setMe(null); }, { enableHighAccuracy: true, maximumAge: 3000 });
+      const c = p.coords, f: Fix = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, t: p.timestamp, speed: c.speed, heading: c.heading };
+      const r = feed(track.current, f, Date.now(), insideCity); track.current = r.track; tell(); if (r.why !== 'ok') return;
+      setMe({ lat: f.lat, lng: f.lng }); setFixT(f.t);
+      if (c.heading != null && !Number.isNaN(c.heading) && (c.speed || 0) > 1) setHeading(c.heading);
+    }, e => { track.current = failed(track.current, e.code === 1 ? 'negado' : 'erro', Date.now()); tell(); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    const beat = setInterval(tell, 2000);
     let lock: any = null;
     (navigator as any).wakeLock?.request('screen').then((l: any) => { lock = l; }).catch(() => {});
-    return () => { clearTimeout(expire); navigator.geolocation.clearWatch(id); lock?.release?.(); speechSynthesis?.cancel?.(); };
+    return () => { clearInterval(beat); navigator.geolocation.clearWatch(id); lock?.release?.(); speechSynthesis?.cancel?.(); };
   }, []);
 
   // chegou à porta: guarda a hora (separa o tempo de carro do tempo na porta, para aprender)
+  const vague = next?.geo === 'cep' || next?.geo === 'rua'; // ponto aproximado: estar lá não é estar à porta
   useEffect(() => {
-    if (!me || !next || next.lat == null || next.arrivedAt) return;
-    if (haversine(me, { lat: next.lat, lng: next.lng! }) < 0.06) void patch<Delivery>(next.id, { arrivedAt: new Date().toISOString() });
-  }, [me?.lat, me?.lng, next?.id]);
+    const f = track.current.pos; if (!f || !next || next.lat == null) return;
+    const n = arrive(nearRef.current, next.id, metres(f, { lat: next.lat, lng: next.lng! }), f); nearRef.current = n; setArrivedId(n.ok ? next.id : '');
+    if (n.ok && !vague && !next.arrivedAt) void patch<Delivery>(next.id, { arrivedAt: new Date(f.t).toISOString() });
+  }, [fixT, next?.id]);
 
   // paragem a seguir (abastecer, comer…): avisa por voz uma vez
   const stopSaid = useRef('');
@@ -472,29 +476,35 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
     return data.settings.base || me;
   };
 
-  const startInApp = async (simulate = false) => {
+  const startInApp = async (simulate = false, auto = false) => {
     if (!next || next.lat == null) { stopInApp(); return; }
-    const job = ++navEpoch.current, target = next.id;
-    setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.();
+    const job = ++navEpoch.current, target = next.id, still = () => job === navEpoch.current && targetRef.current === target;
+    setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.(); offRef.current = null; setArrivedId('');
     setBusy(true);
-    const fix = simulate ? null : await fixNow(9000, 10000);
-    if (!simulate && !usableGps(fix, insideCity)) { if (job === navEpoch.current) { stopInApp(); toast('GPS atual indisponível ou impreciso. Ative a localização para navegar. A ordem da rota não mudou.', 'err'); } return; }
-    const o = simulate ? (data.settings.base || origin()) : {lat:fix!.lat,lng:fix!.lng};
-    if (!o) { setBusy(false); toast('Sem origem para simular.', 'info'); return; }
-    if (!simulate) setMe(o);
-    const revision = gpsRevision.current; lastFixAt.current = Date.now();
+    const last = track.current.pos, fresh = last && last.acc <= SURE_ACC && Date.now() - last.t < 8000 ? last : null;
+    const fix = simulate ? null : fresh || await fixNow(9000, 10000);
+    let o: LatLng | null = simulate ? (data.settings.base || origin()) : usableGps(fix, insideCity) ? { lat: fix!.lat, lng: fix!.lng } : null;
+    // acabou de entregar e o GPS falhou (dentro de casa, por exemplo): sai da porta onde estava; o caminho acerta-se quando o sinal voltar
+    if (!o && auto) { const d = all.filter(x => x.status !== 'pendente' && x.lat != null && x.doneAt && x.geo !== 'cep' && x.geo !== 'rua').sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))[0]; if (d && Date.now() - +new Date(d.doneAt!) < 5 * 60e3) o = { lat: d.lat!, lng: d.lng! }; else if (last && Date.now() - last.t < 3 * 60e3) o = { lat: last.lat, lng: last.lng }; }
+    if (!still()) { if (job === navEpoch.current) setBusy(false); return; }
+    if (!o) { stopInApp(); toast(simulate ? 'Sem origem para simular.' : 'GPS atual indisponível ou impreciso. Vá para um lugar aberto e tente de novo. A ordem da rota não mudou.', simulate ? 'info' : 'err'); return; }
+    if (!simulate && !me) setMe(o);
     const r = await navRoute(o, { lat: next.lat, lng: next.lng! });
-    if (job !== navEpoch.current || targetRef.current !== target) { if (job === navEpoch.current) setBusy(false); return; }
-    if (!simulate && (revision !== gpsRevision.current || Date.now() - lastFixAt.current > 12000)) { stopInApp(); toast('GPS perdeu o sinal. Tente navegar de novo quando voltar.', 'info'); return; }
+    if (!still()) { if (job === navEpoch.current) setBusy(false); return; }
     setBusy(false);
     spoken.current = new Set(); setNav(r); setInApp(true); setSim(simulate); setSimAlong(0);
-    const last = ordered[ordered.length - 1];
-    const intro = !summarized.current && last ? `Faltam ${ordered.length} entregas, fim previsto às ${etaAt(last) || ''}. ` : '';
+    const end = ordered[ordered.length - 1];
+    const intro = !summarized.current && end ? `Faltam ${ordered.length} entregas, fim previsto às ${etaAt(end) || ''}. ` : '';
     summarized.current = true;
     speak(intro + r.steps[0]?.text + (r.steps[1] ? `. Depois, ${r.steps[1].text.toLowerCase()}` : ''));
   };
+  /** Saiu do caminho: calcula outro sem fechar a navegação. Se não der (sem internet), fica o que já tinha. */
+  const reroute = async (from: LatLng) => {
+    if (rerouting.current || !next || next.lat == null) return; rerouting.current = true; const job = navEpoch.current, target = next.id;
+    try { const r = await navRoute(from, { lat: next.lat, lng: next.lng! }); if (job !== navEpoch.current || targetRef.current !== target || !r.online) return; spoken.current = new Set(); offRef.current = null; setNav(r); speak('Novo caminho. ' + (r.steps[1]?.text || r.steps[0]?.text || '')); }
+    finally { rerouting.current = false; }
+  };
   const stopInApp = () => { navEpoch.current++; setBusy(false); setInApp(false); setNav(null); setSim(false); speechSynthesis?.cancel?.(); };
-  useEffect(() => { if (inApp && !sim && !me) stopInApp(); }, [inApp, sim, me]);
 
   // simulação: anda pela rota a ~45 km/h (acelerado ×4)
   useEffect(() => {
@@ -523,7 +533,8 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
     if (stepIdx < 0) stepIdx = nav.steps.length - 1;
     toStep = Math.max(0, alongs[stepIdx] - along);
   }
-  const step = nav?.steps[stepIdx];
+  const step = nav?.steps[stepIdx]; const here = sim ? !!nav && remain < 35 : !!next && arrivedId === next.id;
+  const weak = !sim && sig !== 'bom';
 
   // voz, chegada e recalcular rota
   useEffect(() => {
@@ -531,17 +542,18 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
     const key = stepIdx + ':' + step.text;
     if (toStep < 220 && toStep > 60 && !spoken.current.has(key + 'far')) { spoken.current.add(key + 'far'); speak(`Em ${fmtDist(toStep)}, ${step.text.toLowerCase()}`); }
     if (toStep <= 45 && !spoken.current.has(key + 'near')) { spoken.current.add(key + 'near'); speak(step.text); }
-    if (remain < 35 && !spoken.current.has('arrive')) { spoken.current.add('arrive'); speak('Chegou à entrega. Toque em entregue quando terminar.'); }
-    if (!sim && me && nav.online) {
-      const off = project(nav, me).off;
-      if (off > 70 && Date.now() - lastReroute.current > 15000) { lastReroute.current = Date.now(); toast('A recalcular a rota…', 'info'); void startInApp(false); }
+    if (here && !spoken.current.has('arrive')) { spoken.current.add('arrive'); speak(vague ? `Você está na região. Procure o número ${next?.number || 'na etiqueta'}.` : 'Você chegou à entrega. Toque em entregue quando terminar.'); }
+    const f = track.current.pos;
+    if (!sim && f && !here) {
+      offRef.current = offRoute(offRef.current, project(nav, f).off, f);
+      if (offRef.current.go && navigator.onLine && Date.now() - lastReroute.current > 15000) { lastReroute.current = Date.now(); toast('Você saiu do caminho. Procurando outro…', 'info'); void reroute(f); }
     }
-  }, [simAlong, me?.lat, me?.lng, inApp]);
+  }, [simAlong, fixT, inApp, arrivedId]);
 
   // quando a entrega muda (marcada), recalcula para a próxima
-  useEffect(() => { if (inApp && next) void startInApp(sim); else if (inApp && !next) stopInApp(); }, [next?.id]);
+  useEffect(() => { if (inApp && next) void startInApp(sim, true); else if (inApp && !next) stopInApp(); }, [next?.id]);
 
-  const distNext = me && next ? haversine(me, { lat: next.lat!, lng: next.lng! }) : null;
+  const distNext = me && sig !== 'sem' && next ? haversine(me, { lat: next.lat!, lng: next.lng! }) : null;
   const links = next ? navLinks({ lat: next.lat!, lng: next.lng! }, undefined, next) : null;
   const navLines = inApp && nav ? [{ coords: nav.coords, color: '#1d9bf0' }] : lines;
   const arrowFor = (s?: Step) => !s ? 'nav' : s.type === 'arrive' ? 'flag' : /left/.test(s.modifier) ? 'left' : /right/.test(s.modifier) ? 'right' : s.modifier === 'uturn' ? 'undo' : 'up';
@@ -552,14 +564,15 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
       <div className="page wide" style={{ maxWidth: 1400 }}>
         <Bar pct={all.length ? done / all.length : 0} />
         <div className="two-col">
-          <MapView className={inApp ? 'navfull' : 'navmap'} pins={pins} lines={navLines} follow={inApp ? null : me} car={car} followCar={inApp}
+          <MapView className={inApp ? 'navfull' : 'navmap'} pins={pins} lines={navLines} follow={inApp ? null : me} car={car} carDim={weak} followCar={inApp}
             fitKey={'nav:' + (next?.id || 'fim') + ':' + inApp} onPin={id => id !== 'base' && id !== 'start' && go('entregas/ver/' + id)}>
             {inApp && step && (
               <div className="navbar" role="status" aria-live="polite">
                 <span className="arrow"><Icon name={arrowFor(step)} size={28} stroke={2.6} /></span>
-                <div style={{ minWidth: 0 }}><b>{remain < 35 ? 'Chegou!' : fmtDist(toStep)}</b><span>{remain < 35 ? addrLine(next!) : step.type === 'arrive' ? `Destino: ${addrLine(next!)}` : step.text}</span></div>
+                <div style={{ minWidth: 0 }}><b>{here ? (vague ? 'Você está na região' : 'Chegou!') : (weak ? '≈ ' : '') + fmtDist(toStep)}</b><span>{here ? addrLine(next!) : step.type === 'arrive' ? `Destino: ${addrLine(next!)}` : step.text}</span></div>
               </div>
             )}
+            {inApp && weak && <div className="navweak" role="status"><Icon name="locate" size={16} /><span>{gpsErr === 'negado' ? 'Localização desligada. Ative nas configurações do celular.' : sig === 'sem' ? `Sem GPS${sigAge > 60000 ? ` há ${Math.round(sigAge / 60000)} min` : ''}. Siga pelo endereço; volto a guiar quando o sinal voltar.` : 'GPS fraco. O carro está na última posição boa.'}</span></div>}
             {inApp && nav && (
               <div className="navbottom">
                 <div className="grow" style={{ minWidth: 0 }}>
@@ -571,7 +584,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
             )}
           </MapView>
           <div className="col">
-            <p className="small muted" role="status" style={{ margin: 0 }}>B = base · números = paradas · {sim ? 'veículo simulado (não é GPS real)' : me ? (inApp && car ? 'veículo = sua posição atual (GPS)' : 'ponto azul = sua posição atual (GPS)') : 'GPS atual indisponível — sem marcador de posição atual'}</p>
+            <p className="small muted" role="status" style={{ margin: 0 }}>B = base · números = paradas · {sim ? 'veículo simulado (não é GPS real)' : me ? (weak ? 'GPS fraco: mostrando a última posição boa' : inApp && car ? 'veículo = sua posição atual (GPS)' : 'ponto azul = sua posição atual (GPS)') : 'À espera do GPS'}</p>
             {nextStop && (
               <div className="card col" style={{ borderColor: 'var(--lime-600)', background: 'var(--lime-50)' }}>
                 <div className="row"><span style={{ fontSize: 30 }}>{STOP_TYPES[nextStop.type].emoji}</span>
