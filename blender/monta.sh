@@ -1,0 +1,2 @@
+# uso: monta.sh pasta nome
+ffmpeg -y -loglevel error -framerate 24 -i $1/%03d.png -vf "hqdn3d=1:1:2:2,scale=648:1404:flags=lanczos,unsharp=5:5:.45,format=yuv420p" -c:v libx264 -preset slow -crf 26 -profile:v high -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart -an /home/claude/b2-rota/public/media/abertura/$2.mp4; ls -la /home/claude/b2-rota/public/media/abertura/$2.mp4

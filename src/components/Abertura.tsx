@@ -13,7 +13,7 @@ const veic = () => { try { for (let i = 0; i < localStorage.length; i++) { const
 const FRASES: Record<string, string> = { natal: 'Carregando o trenó…', anonovo: 'Contando para a virada…', halloween: 'Juntando os doces…', junina: 'Acendendo a fogueira…', carnaval: 'Afinando a bateria…', pascoa: 'Escondendo os ovos…', namorados: 'Embrulhando com carinho…' };
 
 // Filmes prontos (feitos no Blender): mais bonitos e mais leves para o celular do que desenhar o 3D na hora.
-const FILMES: Record<string, string> = {}, V = '1';
+const FILMES: Record<string, string> = { natal: 'natal' }, V = '1';
 const temFilme = (f: Season | null) => (f?.id || '') in FILMES;
 const baixa = async (f: Season | null) => { const r = await fetch(`/media/abertura/${FILMES[f?.id || ''] || 'b2'}.mp4?v=${V}`); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
 

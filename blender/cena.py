@@ -2,9 +2,9 @@ import bpy,sys,json,math,random,os
 import numpy as np
 from mathutils import Vector,Matrix,Quaternion,Euler
 A=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else sys.argv[1:]
-FESTA,QUADROS,W,H,SPP=A[0],A[1],int(A[2]),int(A[3]),int(A[4]);NAT=FESTA=='natal';ANO=FESTA=='anonovo';D=os.path.dirname(os.path.abspath(__file__));R=5.2;random.seed(7);np.random.seed(7)
+FESTA,VEIC=(A[0].split(':')+[''])[:2];ARQ=FESTA+('_'+VEIC if VEIC else '');QUADROS,W,H,SPP=A[1],int(A[2]),int(A[3]),int(A[4]);NAT=FESTA=='natal';ANO=FESTA=='anonovo';D=os.path.dirname(os.path.abspath(__file__));R=5.2;random.seed(7);np.random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True);S=bpy.context.scene;col=S.collection
-bpy.ops.import_scene.gltf(filepath=f'{D}/{FESTA}.glb');BOT=list(bpy.data.objects);vels=json.load(open(f'{D}/{FESTA}.json'));N=len(vels)
+bpy.ops.import_scene.gltf(filepath=f'{D}/{ARQ}.glb');BOT=list(bpy.data.objects);vels=json.load(open(f'{D}/{ARQ}.json'));N=len(vels)
 def lin(h):
     h=h.lstrip('#');c=[int(h[i:i+2],16)/255 for i in(0,2,4)];return tuple((x/12.92 if x<=.04045 else((x+.055)/1.055)**2.4) for x in c)+(1,)
 # ---------- materiais ----------
@@ -42,6 +42,8 @@ def aplica():
     for m in bpy.data.materials:
         p=next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None);cores[m.name]=tuple(p.inputs['Base Color'].default_value) if p else (1,1,1,1)
     for m in list(bpy.data.materials):
+        if m.name.startswith('veic_'):
+            p=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED');p.inputs['Coat Weight'].default_value=.8;p.inputs['Coat Roughness'].default_value=.06;continue
         b=m.name.split('.')[0];c=cores[m.name];im=ims.get(m.name);x=No(m);x.set(Base_Color=c)
         if b=='visor':
             t=x.n('TexImage');t.image=im;t.name='CARA';u=x.n('UVMap');x.l(u.outputs[0],t.inputs[0]);x.l(t.outputs[0],x.p.inputs['Emission Color']);x.set(Base_Color=(.004,.003,.01,1),Roughness=.12,Emission_Strength=2.6,Coat_Weight=1,Coat_Roughness=.03)
@@ -78,7 +80,7 @@ def pai(o,ns):
         o=o.parent
     return False
 for o in list(BOT):
-    if o.type=='MESH' and (FESTA=='b2' or not pai(o,('CHAP','PAN'))):
+    if o.type=='MESH' and pai(o,('RAIZ',)) and (FESTA=='b2' or not pai(o,('CHAP','PAN'))):
         BOT.remove(o)
         if o.children:o.data=o.data.copy();o.data.clear_geometry()
         else:bpy.data.objects.remove(o)
@@ -87,7 +89,10 @@ for o in list(BOT):
     if o.type=='MESH' and FESTA=='natal' and o.data.materials[0].name.startswith('pelo') and pai(o,('PAN',)):
         p=ci@(o.matrix_world@(sum((Vector(q) for q in o.bound_box),Vector())/8))
         if abs(p.x)<.2 and p.y<-.15 and p.z>.09:BOT.remove(o);bpy.data.objects.remove(o)
-HM=heroi.materiais(**(dict(jaqueta='#470d80',jaq2='#2d0858') if FESTA=='b2' else dict(jaqueta=c1,jaq2=c2)));heroi.monta(J,HM,bone=FESTA=='b2')
+HM=heroi.materiais(**(dict(jaqueta='#470d80',jaq2='#2d0858') if FESTA=='b2' else dict(jaqueta=c1,jaq2=c2)));NO=heroi.monta(J,HM,bone=FESTA=='b2')
+if VEIC in('car','van'):
+    for o in NO:
+        if any(o.name.startswith('H_'+k) for k in('COXA','JOE','PE_','QUADRIL')):bpy.data.objects.remove(o)
 # pelo de verdade no gorro e na barra
 if NAT:
     mp=mat('fio','#ffffff',.7,Sheen_Weight=.4).m
@@ -208,10 +213,10 @@ def poste(B,lado):
     if NAT:prim('esfera',nv,B@T(0,0,1.52,.1,.1,.05),d=3)
 for s in(-1,1):
     for i in range(11):
-        lo=(i+(.5 if s>0 else 0))/11*2*math.pi;la=s*.375
+        lo=(i+(.5 if s>0 else 0))/11*2*math.pi;la=.41 if s>0 else -.375
         if i%3==2:
             pinheiro(base(la,lo),.98) if NAT else arvore(base(la,lo),1.15,FA if i%2 else FV)
-        else:casa(base(la,lo),1.25,1.35,1.95 if (i*7+s)%4==1 else 1.12,(i*2+(s>0))%6,(i+(s>0)*2)%4,s)
+        else:casa(base(la,lo),1.25,1.35,1.95 if s<0 and (i*7+s)%4==1 else 1.12 if s<0 else .95,(i*2+(s>0))%6,(i+(s>0)*2)%4,s)
         B=base(s*.245,lo+.285)
         if i%2:poste(B,s)
         elif NAT:presente(B,.95,['#e02b36','#1f9d57','#7a35e0','#f0a818'][i%4],['#fff4d6','#ffd23f','#b6ef2b','#e02b36'][i%4]);presente(B@T(.05,.42,0),.6,['#7a35e0','#e02b36','#f0a818','#1f9d57'][i%4],'#ffffff')
@@ -257,7 +262,7 @@ luz((-6,-8.5,14),al,2100*q,'#ffe3bd',3.2);luz((7,4,10.5),al,1900,'#a06bff',3);lu
 cam=bpy.data.cameras.new('c');co=bpy.data.objects.new('c',cam);col.objects.link(co);S.camera=co;cam.lens=62;cam.sensor_fit='VERTICAL';cam.sensor_height=36;cam.dof.use_dof=True;fo=bpy.data.objects.new('fo',None);col.objects.link(fo);fo.location=(0,-.45,R+2.4);cam.dof.focus_object=fo;cam.dof.aperture_fstop=.7
 ez=lambda x:(lambda t:t*t*(3-2*t))(max(0,min(1,x)))
 for f in range(N):
-    t=f/24;k=ez((t-.2)/2.9);a=.46-.66*k;d=24-7.6*k;co.location=(math.sin(a)*d,-math.cos(a)*d,R+3.9-1.9*k);v=Vector((0,0,R+.3+1.35*k))-co.location;co.rotation_euler=v.to_track_quat('-Z','Y').to_euler();co.keyframe_insert('location',frame=f);co.keyframe_insert('rotation_euler',frame=f)
+    t=f/24;k=ez((t-.2)/2.9);a=.10+(.50 if VEIC else -.2)*k;d=24-7.6*k;co.location=(math.sin(a)*d,-math.cos(a)*d,R+3.9-.9*k);v=Vector((0,0,R+.3+1.35*k))-co.location;co.rotation_euler=v.to_track_quat('-Z','Y').to_euler();co.keyframe_insert('location',frame=f);co.keyframe_insert('rotation_euler',frame=f)
 # ---------- render ----------
 S.render.engine='CYCLES';c=S.cycles;c.device='CPU';c.samples=SPP;c.use_adaptive_sampling=True;c.adaptive_threshold=.06;c.use_denoising=True;c.denoiser='OPENIMAGEDENOISE';c.denoising_prefilter='FAST';c.max_bounces=5;c.diffuse_bounces=2;c.glossy_bounces=3;c.transmission_bounces=4;c.transparent_max_bounces=6;c.caustics_reflective=c.caustics_refractive=False;c.sample_clamp_indirect=4
 S.render.use_persistent_data=True;S.render.resolution_x=W;S.render.resolution_y=H;S.render.resolution_percentage=100;S.render.use_motion_blur=True;S.render.motion_blur_shutter=.35;S.view_settings.view_transform='Khronos PBR Neutral'
@@ -270,9 +275,9 @@ if os.environ.get('SALVA'):
     bpy.ops.file.pack_all();p=f'/mnt/user-data/outputs/{FESTA}.blend';bpy.ops.wm.save_as_mainfile(filepath=p,compress=True);print('BLEND',os.path.getsize(p)/1e6);sys.exit()
 import time
 fs=range(*[int(x) for x in QUADROS.split(':')]) if ':' in QUADROS else [int(x) for x in QUADROS.split(',')]
-os.makedirs(f'{D}/q_{FESTA}',exist_ok=True)
+os.makedirs(f'{D}/q_{ARQ}',exist_ok=True)
 for f in fs:
-    p=f'{D}/q_{FESTA}/{f:03d}.png'
+    p=f'{D}/q_{ARQ}/{f:03d}.png'
     if os.path.exists(p) and ':' in QUADROS:continue
     t=time.time();S.frame_set(f)
     for m in vm:m.node_tree.nodes['CARA'].image=cara[expr(f)]
