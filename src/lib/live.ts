@@ -63,6 +63,7 @@ async function push() {
   if (!on() || !front() || sending) return; if (!navigator.onLine) { set({ ok: false }); return; }
   if (st.expires && +new Date(st.expires) < Date.now()) { halt(); set({ status: 'parada' }); return; }
   const c = lastPos?.coords, fresh = !!lastPos && Date.now() - lastPos.timestamp < 60000;
+  if (!fresh && !gpsErr && Date.now() - volta < 12000) return; // acabou de voltar: espera o GPS para não apagar a última posição
   const key = c ? c.latitude.toFixed(4) + c.longitude.toFixed(4) : '', now = Date.now(), r = route ? JSON.stringify(route) : '';
   if (now - lastSent < (key !== lastKey ? 7000 : 20000) && r === routeSent && !queue.length) return; // parada: um sinal a cada 20 s
   sending = true; const out = queue; queue = [];
@@ -80,12 +81,21 @@ export function liveData(list: LRow[], out: number) {
   const d = diffOrder(prev, next); if (d) liveEvent('ordem', { ...d, why: whyOf(why, Date.now()) });
   for (const s of next) if (s.st !== 'pendente') { const o = prev.find(x => x.id === s.id); if (o?.st === 'pendente') liveEvent(s.st === 'entregue' ? 'entregue' : 'falhou', { a: s.a, era: prev.filter(x => x.st === 'pendente').findIndex(x => x.id === s.id) + 1 }); }
 }
+const APPS: [RegExp, string][] = [[/waze\.com/, 'Waze'], [/google\.com\/maps/, 'Google Maps'], [/wa\.me/, 'WhatsApp']];
+let volta = 0; // hora em que voltou de outro app
+let saiu: { at: number; para: string } | null = null;
 export function startLive(user: string) {
+  // com outro app na frente o celular corta o GPS: anota para onde foi e avisa na hora, antes de a tela sumir
+  const foi = (e: Event) => { const h = (e.target as HTMLElement).closest?.('a')?.href || '', x = APPS.find(k => k[0].test(h)); if (!on() || !x) return;
+    let q = ''; if (x[1] !== 'WhatsApp') try { const u = new URL(h).searchParams; q = (u.get('q') || u.get('destination') || '').replace(/, [^,]* - [A-Z]{2}$/, ''); if (!/[a-z]/i.test(q)) q = ''; } catch { /* */ }
+    saiu = { at: Date.now(), para: x[1] }; liveEvent('saiu', { para: x[1], a: q.slice(0, 70) }); void push(); };
+  const troca = () => { if (!front()) saiu = saiu || { at: Date.now(), para: 'outro app' }; else if (saiu) { const s = Date.now() - saiu.at; if (s > 5000) { liveEvent('voltou', { de: saiu.para, s: Math.round(s / 1000) }); lastSent = 0; volta = Date.now(); } saiu = null; } };
+  document.addEventListener('click', foi, true); document.addEventListener('visibilitychange', troca);
   uid = user; const vis = () => { if (front()) { if (owed()) void stopLive(); else void refresh(); if (on()) gps(true); } else gps(false); };
   const net = () => { if (navigator.onLine && owed()) void stopLive(); else if (navigator.onLine) void refresh(); liveEvent('internet', { on: navigator.onLine }); };
   let was = nav(); const hash = () => { if (nav() !== was) { was = nav(); liveEvent('navegar', { on: was }); } };
   const err = (e: Event) => { const t = (e as CustomEvent).detail; liveEvent('aviso', { t: String(t).slice(0, 160) }); };
   document.addEventListener('visibilitychange', vis); addEventListener('online', net); addEventListener('offline', net); addEventListener('hashchange', hash); addEventListener('b2-aviso', err);
   poll = window.setInterval(() => void refresh(), 60000); vis();
-  return () => { document.removeEventListener('visibilitychange', vis); removeEventListener('online', net); removeEventListener('offline', net); removeEventListener('hashchange', hash); removeEventListener('b2-aviso', err); clearInterval(poll); halt(); set({ status: null, busy: false }); };
+  return () => { document.removeEventListener('click', foi, true); document.removeEventListener('visibilitychange', troca); document.removeEventListener('visibilitychange', vis); removeEventListener('online', net); removeEventListener('offline', net); removeEventListener('hashchange', hash); removeEventListener('b2-aviso', err); clearInterval(poll); halt(); set({ status: null, busy: false }); };
 }

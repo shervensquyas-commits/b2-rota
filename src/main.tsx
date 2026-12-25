@@ -4,6 +4,10 @@ import App from './App';
 import VerRota from './screens/VerRota';
 import Confirmado from './screens/Confirmado';
 import './styles.css';
+import './leve.css';
+import { vigia } from './lib/leve';
+import { toast } from './lib/store';
+import { liveEvent } from './lib/live';
 import { startUpdates } from './lib/version';
 import { startDiag } from './lib/diag';
 import { listenInstall } from './components/InstallBanner';
@@ -34,6 +38,8 @@ startUpdates();
 
 // acesso para diagnóstico na consola (suporte)
 import('./lib/db').then(async m => { (window as any).__b2 = { db: m.db, save: m.save, setSession: m.setSession, botSay: (await import('./lib/botSay')).botSay }; });
+
+vigia(() => { liveEvent('leve'); toast('Seu celular estava travando. Liguei o modo leve para ficar mais rápido.', 'info'); });
 
 // peças pesadas: só depois de o app estar na tela
 setTimeout(() => { void import('./components/MapView').then(m => m.adiantaMapa()); void import('./components/Abertura').then(m => m.guardaFilme()); }, 4000);

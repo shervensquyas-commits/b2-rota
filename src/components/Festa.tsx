@@ -3,8 +3,9 @@ import { Sheet } from './ui';
 import { shortDate, today } from '../lib/format';
 import { previewSeason, upcoming, usePreview, useSeason, type Fall, type Garland } from '../lib/season';
 import { go } from '../lib/store';
+import { leve, useLeve } from '../lib/leve';
 
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = () => leve() || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- cena animada (um só canvas, leve: para quando não está à vista) --------
 interface P { x: number; y: number; vx: number; vy: number; r: number; c: string; a: number; w: number; life: number; k: string }
@@ -25,7 +26,7 @@ function drawP(g: CanvasRenderingContext2D, p: P) {
 
 /** Fundo do Início: neve, fogos, confete… Um toque no fundo solta mais. */
 export function FestaScene() {
-  const s = useSeason(); const ref = useRef<HTMLCanvasElement>(null);
+  const s = useSeason(), lv = useLeve(); const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current, host = cv?.parentElement; if (!s || !cv || !host) return;
     const g = cv.getContext('2d')!; const still = calm(); const R = Math.random; const pick = <T,>(a: T[]) => a[Math.floor(R() * a.length)];
@@ -51,7 +52,7 @@ export function FestaScene() {
     const ro = new ResizeObserver(size); ro.observe(host); const io = new IntersectionObserver(e => { seen = e[0].isIntersecting; start(); }); io.observe(host);
     host.addEventListener('click', tap); document.addEventListener('visibilitychange', start); addEventListener('b2-festa-boom', all);
     return () => { cancelAnimationFrame(raf); raf = 0; seen = false; ro.disconnect(); io.disconnect(); host.removeEventListener('click', tap); document.removeEventListener('visibilitychange', start); removeEventListener('b2-festa-boom', all); };
-  }, [s]);
+  }, [s, lv]);
   return s ? <canvas ref={ref} className="festa-cv" aria-hidden="true" /> : null;
 }
 

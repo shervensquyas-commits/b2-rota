@@ -25,6 +25,9 @@ function text(e: Ev): { i: string; t: string; d?: string; bad?: boolean } {
     case 'internet': return { i: x.on ? 'cloud' : 'wifiOff', t: x.on ? 'Internet voltou' : 'Ficou sem internet', bad: !x.on };
     case 'navegar': return { i: 'nav', t: x.on ? 'Abriu a navegação' : 'Saiu da navegação' };
     case 'aviso': return { i: 'alert', t: 'O app avisou: ' + x.t, bad: true };
+    case 'saiu': return { i: 'nav', t: `Foi para o ${x.para}` + (x.a ? ': ' + x.a : '') };
+    case 'voltou': return { i: 'phone', t: `Voltou ao app (${ago((x.s || 0) * 1000)} em ${x.de})` };
+    case 'leve': return { i: 'alert', t: 'O celular travou: modo leve ligado sozinho', bad: true };
     case 'app': return { i: 'phone', t: 'Abriu o app', d: `Versão ${x.v}` };
     case 'aceitou': return { i: 'check', t: 'Aceitou compartilhar' };
     case 'recusou': return { i: 'x', t: 'Não quis compartilhar' };
@@ -53,6 +56,7 @@ export function AoVivo({ users }: { users: U[] }) {
   const r = rows?.find(x => x.id === sel), p = r?.pos, nm = (id: string) => { const u = users.find(x => x.id === id); return u?.name || u?.email || 'Pessoa'; };
   const silent = r?.seen ? Date.now() - skew - +new Date(r.seen) : 0, lost = r?.status === 'ativa' && (!r.seen || silent > 45000);
   const stops = r?.route?.stops || [], left = stops.filter(s => s.st === 'pendente'), shown = ev.filter(e => !only || text(e).bad);
+  const ida = ev.find(e => ['saiu', 'voltou', 'app'].includes(e.kind)), fora = lost && ida?.kind === 'saiu' ? ida : null;
   const flips = ev.filter(e => e.kind === 'ordem' && e.info?.moved).length;
   return (
     <>
@@ -68,8 +72,9 @@ export function AoVivo({ users }: { users: U[] }) {
       </div>
       {r?.status === 'ativa' && (
         <div className="card col">
-          <div className="row between wrap"><h3>{nm(r.id)}</h3><span className={'chip ' + (lost ? 'warn' : 'good')}>{!r.seen ? 'à espera do primeiro sinal' : lost ? `sem sinal há ${ago(silent)}` : `sinal há ${ago(silent)}`}</span></div>
-          {lost && r.seen && <p className="small muted" style={{ margin: 0 }}>O app dela está fechado, em segundo plano (Waze, por exemplo) ou sem internet. O mapa mostra a última posição.</p>}
+          <div className="row between wrap"><h3>{nm(r.id)}</h3><span className={'chip ' + (lost ? 'warn' : 'good')}>{fora ? `no ${fora.info.para} há ${ago(silent)}` : !r.seen ? 'à espera do primeiro sinal' : lost ? `sem sinal há ${ago(silent)}` : `sinal há ${ago(silent)}`}</span></div>
+          {fora && <div className="callout"><Icon name="nav" /><p>{fora.info.a ? `Indo para ${fora.info.a}. ` : ''}O celular corta o GPS do B2 Rota enquanto ela usa outro app. O mapa atualiza quando ela voltar.</p></div>}
+          {lost && !fora && r.seen && <p className="small muted" style={{ margin: 0 }}>O app dela está fechado, em segundo plano (Waze, por exemplo) ou sem internet. O mapa mostra a última posição.</p>}
           <div className="live-kpis">
             <div><span>GPS</span><b className={p?.erro || (p?.acc ?? 0) > 120 ? 'bad' : ''}>{p?.erro || (p?.acc != null ? `${p.acc} m` : '—')}</b></div>
             <div><span>Velocidade</span><b>{p?.v != null ? `${p.v} km/h` : '—'}</b></div>
