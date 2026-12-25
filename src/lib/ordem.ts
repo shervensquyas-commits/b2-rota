@@ -1,5 +1,5 @@
 // Ordem das paradas. Índice 0 é o ponto de partida (fixo); `m` pode ser assimétrica (mão única).
-// Até 12 paradas: conta exata. Acima: busca local com variações em O(1) + "pontapés" locais (ILS).
+// Até 15 paradas: conta exata. Acima: busca local com variações em O(1) + "pontapés" locais (ILS).
 // Medido em 25/12/2026 com tempos reais de rua de Três Lagoas: ver qa/ordem.test.mjs.
 
 /** Programação dinâmica (Held-Karp): a melhor ordem possível, sem margem. */
@@ -17,7 +17,7 @@ function exata(m: number[][], fim: number[]): number[] {
 
 export function solveOrder(m: number[][], closed: boolean, budgetMs = 900): number[] {
   const n = m.length; if (n <= 2) return Array.from({ length: n }, (_, i) => i);
-  const fim = m.map(r => (closed ? r[0] : 0)); if (n <= 13) return exata(m, fim);
+  const fim = m.map(r => (closed ? r[0] : 0)); if (n <= 16) return exata(m, fim);
   // nó n = chegada (volta ao início, ou livre). Matriz plana para ser rápida no celular.
   const L = n + 1, w = new Float64Array(L * L).fill(1e9); for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) w[i * L + j] = m[i][j]; w[i * L + n] = fim[i]; }
   const c = (a: number, b: number) => w[a * L + b];
@@ -62,18 +62,24 @@ export function solveOrder(m: number[][], closed: boolean, budgetMs = 900): numb
   const ins = () => { const o = [0, n], falta = new Set(Array.from({ length: n - 1 }, (_, i) => i + 1)); while (falta.size) { let bj = 0, bi = 0, bd = Infinity; for (const j of falta) for (let i = 1; i < o.length; i++) { const d = c(o[i - 1], j) + c(j, o[i]) - c(o[i - 1], o[i]); if (d < bd) { bd = d; bj = j; bi = i; } } o.splice(bi, 0, bj); falta.delete(bj); } return o; };
   const t0 = Date.now(); let bestP = new Int32Array(L), bestC = Infinity, curC = Infinity; const cur = new Int32Array(L);
   for (const f of [viz, ins]) { p.set(f()); conta(); for (let i = 0; i <= n; i++) suja(i); const q = local(); if (q < bestC) { bestC = q; bestP.set(p); } }
-  cur.set(bestP); curC = bestC;
   // semente fixa e nº fixo de tentativas: o mesmo pedido dá sempre a mesma rota (o relógio é só um travão)
-  let s = 12345; const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); const TOT = 250 * n, M = Math.min(30, Math.floor(n / 3));
-  for (let it = 1; it <= TOT; it++) {
-    if ((it & 31) === 0 && Date.now() - t0 > budgetMs) break;
-    // troca dois trechos vizinhos curtos (double-bridge local)
-    const l1 = 1 + Math.floor(rnd() * M), l2 = 1 + Math.floor(rnd() * M); if (l1 + l2 > n - 1) continue; const a = 1 + Math.floor(rnd() * (n - l1 - l2)), k = a + l1 + l2 - 1;
-    p.set(cur); inverte(a, k); inverte(a, a + l2 - 1); inverte(a + l2, k); conta(); suja(a - 1); suja(a); suja(a + l2 - 1); suja(a + l2); suja(k); suja(k + 1);
-    const q = local();
-    if (q < curC + bestC * .0025 * (1 - it / TOT)) { cur.set(p); curC = q; }
-    if (q < bestC - EPS) { bestC = q; bestP.set(p); }
-    else if (it % (25 * n) === 0) { cur.set(bestP); curC = bestC; }
+  let s = 12345; const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); const M = Math.min(30, Math.floor(n / 3)), acabou = () => Date.now() - t0 > budgetMs;
+  // Várias rodadas: a 1ª parte da melhor ordem; as outras, de ordens baralhadas, para não ficar presa numa "quase boa".
+  const RODADAS = n <= 30 ? 10 : 6, TOT = (n <= 45 ? 90 : 140) * n;
+  for (let ro = 0; ro < RODADAS && !acabou(); ro++) {
+    if (ro % 3 === 0) p.set(bestP); else { p.set(bestP); for (let i = n - 1; i > 1; i--) { const k = ro % 3 === 1 ? 1 + Math.floor(rnd() * i) : Math.max(1, i - Math.floor(rnd() * 6)), x = p[i]; p[i] = p[k]; p[k] = x; } }
+    conta(); for (let i = 0; i <= n; i++) suja(i); curC = local(); cur.set(p); let rP = new Int32Array(cur), rC = curC;
+    const T0 = ro % 3 === 0 ? .004 : .009;
+    for (let it = 1; it <= TOT; it++) {
+      if ((it & 31) === 0 && acabou()) break;
+      // troca dois trechos vizinhos (double-bridge); de vez em quando, trechos longos
+      const lim = it % 7 ? M : Math.floor(n / 2), l1 = 1 + Math.floor(rnd() * lim), l2 = 1 + Math.floor(rnd() * lim); if (l1 + l2 > n - 1) continue; const a = 1 + Math.floor(rnd() * (n - l1 - l2)), k = a + l1 + l2 - 1;
+      p.set(cur); inverte(a, k); inverte(a, a + l2 - 1); inverte(a + l2, k); conta(); suja(a - 1); suja(a); suja(a + l2 - 1); suja(a + l2); suja(k); suja(k + 1);
+      const q = local();
+      if (q < curC + rC * T0 * (1 - it / TOT)) { cur.set(p); curC = q; }
+      if (q < rC - EPS) { rC = q; rP.set(p); } else if (it % (25 * n) === 0) { cur.set(rP); curC = rC; }
+    }
+    if (rC < bestC - EPS) { bestC = rC; bestP.set(rP); }
   }
   return Array.from(bestP.subarray(0, n));
 }

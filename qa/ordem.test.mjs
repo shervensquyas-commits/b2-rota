@@ -11,14 +11,14 @@ const T = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('./dados/ruas-tl.js
 const { solveOrder, osrmMatrix } = await lib('geo'), N = await lib('nav');
 const c = (a, b) => T.d[a][b] / 600 + T.k[a][b] * .00015;
 
-test('a ordem fica a menos de 1% da melhor possível (na média) e nunca passa de 4%', () => {
+test('a ordem fica a menos de 0,2% da melhor possível (na média)', () => {
   let soma = 0, exatas = 0;
   for (const r of T.rotas) {
     const o = solveOrder(r.ids.map(a => r.ids.map(b => c(a, b))), r.closed, 250); assert.equal(o[0], 0); assert.equal(new Set(o).size, r.ids.length);
     let s = 0; for (let i = 0; i < o.length - 1; i++) s += c(r.ids[o[i]], r.ids[o[i + 1]]); if (r.closed) s += c(r.ids[o.at(-1)], 0);
     const perda = s / r.otimo - 1; soma += perda; if (perda < .0005) exatas++; assert.ok(perda < .04, `${r.ids.length} paradas: ${(perda * 100).toFixed(2)}%`); if (r.ids.length <= 13) assert.ok(perda < .0005, 'rota curta tem de ser exata');
   }
-  assert.ok(soma / T.rotas.length < .01); assert.ok(exatas / T.rotas.length > .6);
+  assert.ok(soma / T.rotas.length < .002); assert.ok(exatas / T.rotas.length > .85);
 });
 test('o mesmo pedido dá sempre a mesma ordem', () => {
   const r = T.rotas.find(x => x.ids.length === 13), m = r.ids.map(a => r.ids.map(b => c(a, b))); assert.deepEqual(solveOrder(m, true), solveOrder(m, true));
