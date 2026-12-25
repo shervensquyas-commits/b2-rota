@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { calmo, visual3d } from '../lib/visual3d';
 import { useSeason, type Season } from '../lib/season';
 import { onRoute } from '../lib/version';
+import { novo } from '../novo/novo';
 import './Tresd.css';
 
 // Abertura em filme 3D. Nunca segura o app à toa: a meio da rota não aparece, um toque pula, e se o 3D demorar a carregar desiste.
@@ -15,7 +16,7 @@ const FRASES: Record<string, string> = { natal: 'Carregando o trenó…', anonov
 const FILMES: Record<string, string> = { natal: 'natal', anonovo: 'anonovo' }, V = '1';
 const baixa = async (f: Season | null) => { const r = await fetch(`/media/abertura/${FILMES[f?.id || ''] || 'b2'}.mp4?v=${V}`); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
 
-export function Abertura() { const f = useSeason(), [vai] = useState(() => visual3d() && !calmo() && !onRoute() && !/ver-rota|confirmado/.test(location.href) && !document.hidden); return vai ? <Video festa={f} /> : null; }
+export function Abertura() { const f = useSeason(), [vai] = useState(() => (visual3d() || novo()) && !calmo() && !onRoute() && !/ver-rota|confirmado/.test(location.href) && !document.hidden); return vai ? <Video festa={f} /> : null; }
 /** Abertura em filme. Fica no último quadro enquanto o app ainda carrega. */
 export function Video({ festa: f, ver, fim }: { festa: Season | null; ver?: boolean; fim?: () => void }) {
   const ocupado = useOcupado(), v = useRef<HTMLVideoElement>(null), [src, setSrc] = useState(''), [viu, setViu] = useState(false), [acabou, setAcabou] = useState(false), [sai, setSai] = useState(false), [on, setOn] = useState(true);

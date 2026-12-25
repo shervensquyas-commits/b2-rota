@@ -1,4 +1,4 @@
-import { novo } from '../novo/novo';
+import { useNovo } from '../novo/novo';
 import { useSeason } from '../lib/season';
 import { Bot } from './Bot';
 import { payRate } from '../lib/pay';
@@ -67,9 +67,11 @@ export function Assistant() {
   useSeason(); const rt = useRoute();
   const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
 
+  const nv = useNovo(), [some, setSome] = useState(false);
+  useEffect(() => { if (!nv) return; let y0 = scrollY; const f = () => { const y = scrollY; if (Math.abs(y - y0) < 10) return; setSome(y > y0 && y > 80); y0 = y; }; addEventListener('scroll', f, { passive: true }); setSome(false); return () => removeEventListener('scroll', f); }, [nv, rt.path]);
   return (
     <>
-      <button className={'fab' + (rt.screen === 'inicio' && !novo() ? '' : ' canto')} aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
+      <button className={'fab' + (nv ? ' inteiro' + (some ? ' some' : '') : rt.screen === 'inicio' ? '' : ' canto')} aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
         <Bot head live />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="B2-Bot · ajuda">

@@ -68,6 +68,7 @@ const SIDE_EXTRA = [
   { k: 'relatorio', l: 'Relatório', i: 'file' },
 ];
 
+startSeasons(); // antes de desenhar: a abertura precisa saber a época
 export default function App() { return <><Miolo /><Abertura /></>; }
 function Miolo() {
   const [boot, setBoot] = useState(true);
@@ -75,7 +76,7 @@ function Miolo() {
   const [welcome, setWelcome] = useState(false);
 
   useEffect(() => {
-    applyTheme(); startSeasons();
+    applyTheme();
     initSync();
     (async () => {
       let s = await loadSession();

@@ -9,14 +9,15 @@ export type Altura = 'baixa' | 'meia' | 'cheia';
 export interface FolhaRef { vai(a: Altura): void; topo(): void }
 const ORDEM: Altura[] = ['baixa', 'meia', 'cheia'];
 /** Folha arrastável por cima do mapa, com três paragens. A lista só rola quando a folha está cheia. */
-export const Folha = forwardRef<FolhaRef, { cabeca: ReactNode; children: ReactNode; baixa: number; aoMudar?: (a: Altura, px: number) => void }>(function Folha({ cabeca, children, baixa, aoMudar }, ref) {
-  const festa = useSeason(), el = useRef<HTMLDivElement>(null), corpo = useRef<HTMLDivElement>(null), [alt, setAlt] = useState<Altura>('meia');
+export const Folha = forwardRef<FolhaRef, { cabeca: ReactNode; children: ReactNode; baixa: number; vazia?: boolean; aoMudar?: (a: Altura, px: number) => void }>(function Folha({ cabeca, children, baixa, vazia, aoMudar }, ref) {
+  const festa = useSeason(), el = useRef<HTMLDivElement>(null), corpo = useRef<HTMLDivElement>(null), [alt, setAlt] = useState<Altura>(vazia ? 'baixa' : 'meia'), era = useRef(vazia);
   const px = (a: Altura) => { const h = innerHeight; return a === 'baixa' ? Math.min(baixa, h * .6) : a === 'meia' ? Math.max(baixa + 70, Math.round(h * .6)) : h - 74; };
   const total = () => innerHeight - 74, y = (a: Altura) => total() - px(a), g = useRef<{ y0: number; t0: number; id: number; vai: boolean; ult: number; ut: number; v: number } | null>(null);
   const poe = (v: number, anima: boolean) => { const e = el.current; if (!e) return; e.style.transition = anima ? '' : 'none'; e.style.transform = `translate3d(0,${v}px,0)`; };
   const muda = (a: Altura) => { setAlt(a); poe(y(a), true); aoMudar?.(a, px(a)); };
   useImperativeHandle(ref, () => ({ vai: muda, topo: () => corpo.current?.scrollTo({ top: 0 }) }));
   useLayoutEffect(() => { poe(y(alt), false); aoMudar?.(alt, px(alt)); const f = () => { poe(y(alt), false); aoMudar?.(alt, px(alt)); }; addEventListener('resize', f); return () => removeEventListener('resize', f); }, [baixa, alt]);
+  useEffect(() => { if (era.current !== vazia) { era.current = vazia; muda(vazia ? 'baixa' : 'meia'); } }, [vazia]);
   useEffect(() => { if (alt !== 'cheia') corpo.current?.scrollTo({ top: 0 }); }, [alt]);
   const desce = (e: React.PointerEvent) => { if (e.button > 0 || (e.target as HTMLElement).closest('input,select')) return; g.current = { y0: e.clientY, t0: y(alt), id: e.pointerId, vai: false, ult: e.clientY, ut: e.timeStamp, v: 0 }; };
   const mexe = (e: React.PointerEvent, topo: boolean) => { const s = g.current; if (!s || s.id !== e.pointerId) return; const d = e.clientY - s.y0; if (!s.vai) { if (Math.abs(d) < 8) return; if (!topo && alt === 'cheia') { g.current = null; return; } s.vai = true; try { el.current!.setPointerCapture(e.pointerId); } catch { /* */ } } const dt = e.timeStamp - s.ut; if (dt > 0) { s.v = s.v * .6 + (e.clientY - s.ult) / dt * .4; s.ult = e.clientY; s.ut = e.timeStamp; } let v = s.t0 + d; const lim = y('baixa'); if (v < 0) v *= .25; if (v > lim) v = lim + (v - lim) * .25; poe(v, false); };

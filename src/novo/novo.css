@@ -2,20 +2,35 @@
 :root[data-novo]{--mola:cubic-bezier(.3,1.35,.45,1);--barra-h:66px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* ---- barra ---- */
-.barra{position:fixed;z-index:46;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(430px,calc(100% - 20px));height:var(--barra-h);transform:translateX(-50%);display:flex;padding:6px;box-sizing:border-box;border-radius:25px;background:color-mix(in srgb,var(--surface) 90%,transparent);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--line);box-shadow:0 18px 40px -16px rgba(46,12,120,.55);touch-action:none;user-select:none;-webkit-user-select:none;transition:height .3s var(--mola),bottom .3s}
+/* ---- barra: a aba escolhida sobe numa bolha e a barra abre espaço para ela ---- */
+@property --x{syntax:"<length>";inherits:true;initial-value:0px}
+.barra{position:fixed;z-index:46;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(430px,calc(100% - 20px));height:var(--barra-h);transform:translateX(-50%);display:flex;padding:6px;box-sizing:border-box;filter:drop-shadow(0 12px 18px rgba(30,8,84,.34));touch-action:none;user-select:none;-webkit-user-select:none;transition:height .3s var(--mola),--x .46s var(--mola)}
+.barra-fundo{position:absolute;z-index:-1;inset:0;border-radius:25px;background:var(--surface);--corte:radial-gradient(circle 33px at var(--x) 6px,#0000 97%,#000);-webkit-mask:var(--corte);mask:var(--corte)}
 .barra a{position:relative;z-index:1;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:19px;color:var(--muted);text-decoration:none;font:600 .7rem/1.2 var(--font);transition:color .2s;-webkit-user-drag:none}
-.barra a.on{color:#fff}.barra a:focus-visible{outline:3px solid var(--lime);outline-offset:1px}
-.barra-pil{position:absolute;z-index:0;left:0;top:6px;bottom:6px;border-radius:19px;background:linear-gradient(160deg,var(--brand),var(--brand-700));box-shadow:0 8px 18px -8px var(--brand);transition:transform .42s var(--mola),width .42s var(--mola)}
-.barra-ic{position:relative;display:grid;place-items:center;width:30px;height:28px;transition:transform .4s var(--mola)}.barra a.on .barra-ic{transform:translateY(-1px) scale(1.12)}.barra a:active .barra-ic{transform:scale(.86)}
-.barra a.on .barra-ic svg:last-of-type{animation:barra-oi .5s var(--mola)}.barra a.b-entregas.on .barra-ic>svg{animation-name:barra-cai}.barra a.b-rotas.on .barra-ic>svg:last-of-type{animation-name:barra-pino}
-@keyframes barra-oi{0%{transform:rotate(-14deg)}45%{transform:rotate(9deg)}}@keyframes barra-cai{0%{transform:translateY(-9px) rotate(-10deg)}60%{transform:translateY(2px)}}@keyframes barra-pino{0%{transform:translateY(-10px) scaleY(1.15)}60%{transform:translateY(1px) scaleY(.86)}}
-.barra-l{max-height:16px;opacity:1;transition:max-height .25s,opacity .2s}.barra.baixa:not(.pega){height:52px}.barra.baixa:not(.pega) .barra-l{max-height:0;opacity:0}
-.barra.pega .barra-pil{box-shadow:0 10px 26px -6px var(--brand)}
+:root[data-theme="dark"] .barra a.on .barra-l{color:#c9b0ff}.barra a.on{color:var(--brand);font-weight:750}.barra a:focus-visible{outline:3px solid var(--lime);outline-offset:1px}
+.barra-pil{position:absolute;z-index:0;left:0;top:-21px;width:54px;height:54px;margin-left:-27px;transform:translateX(var(--x))}
+.barra-pil>b{position:absolute;inset:0;border-radius:50%;background:linear-gradient(160deg,color-mix(in srgb,var(--brand) 78%,#fff),var(--brand) 45%,var(--brand-700));box-shadow:0 8px 18px -6px var(--brand),inset 0 2px 3px rgba(255,255,255,.35)}
+.barra-pil>b::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--lime);animation:barra-onda 2.6s ease-out infinite}
+@keyframes barra-onda{0%{transform:scale(.96);opacity:.9}70%,to{transform:scale(1.3);opacity:0}}
+.barra-fa{position:absolute;left:50%;top:50%}.barra-fa i{position:absolute;width:6px;height:6px;margin:-3px;border-radius:50%;opacity:0;animation:barra-faisca .62s .16s ease-out}
+@keyframes barra-faisca{0%{opacity:1;transform:rotate(var(--a)) translateX(20px) scale(1)}to{opacity:0;transform:rotate(var(--a)) translateX(50px) scale(.3)}}
+.barra-ic{position:relative;display:grid;place-items:center;width:30px;height:28px;transition:transform .46s var(--mola),color .2s}.barra a.on .barra-ic{transform:translateY(-20px) scale(1.16);color:#fff}.barra a:active .barra-ic{transform:scale(.86)}.barra a.on:active .barra-ic{transform:translateY(-20px) scale(1)}
+/* desenha o ícone ao escolher e depois mexe de leve enquanto a aba está aberta */
+.barra a.on .barra-ic>svg:last-of-type :is(path,circle,rect,line,polyline,polygon){stroke-dasharray:90;animation:barra-traco .7s ease-out both}
+@keyframes barra-traco{0%{stroke-dashoffset:90}to{stroke-dashoffset:0}}
+.barra a.on .barra-ic>svg:last-of-type{animation:barra-oi .5s var(--mola),barra-vivo 3.2s .8s ease-in-out infinite;transform-origin:50% 90%}
+.barra a.b-rotas.on .barra-ic>svg:last-of-type{animation:barra-pino .5s var(--mola),barra-pula 2.4s .8s ease-in-out infinite}
+.barra a.b-entregas.on .barra-ic>svg:last-of-type{animation:barra-cai .5s var(--mola),barra-caixa 2.8s .8s ease-in-out infinite}
+.barra a.b-financeiro.on .barra-ic>svg:last-of-type{animation:barra-oi .5s var(--mola),barra-moeda 3.4s .8s ease-in-out infinite;transform-origin:50% 50%}
+@keyframes barra-oi{0%{transform:rotate(-14deg)}45%{transform:rotate(9deg)}}@keyframes barra-cai{0%{transform:translateY(-12px) rotate(-10deg)}60%{transform:translateY(2px)}}@keyframes barra-pino{0%{transform:translateY(-13px) scaleY(1.15)}60%{transform:translateY(1px) scaleY(.86)}}
+@keyframes barra-vivo{0%,60%,to{transform:none}70%{transform:rotate(-8deg)}80%{transform:rotate(7deg)}90%{transform:rotate(-3deg)}}@keyframes barra-pula{0%,55%,to{transform:none}70%{transform:translateY(-5px)}82%{transform:translateY(0) scaleY(.88)}}@keyframes barra-caixa{0%,55%,to{transform:none}68%{transform:translateY(-4px) rotate(-7deg)}80%{transform:translateY(0) rotate(4deg) scaleY(.92)}}@keyframes barra-moeda{0%,60%,to{transform:none}80%{transform:rotateY(180deg)}}
+.barra-l{max-height:16px;opacity:1;transition:max-height .25s,opacity .2s,transform .46s var(--mola)}.barra a.on .barra-l{transform:translateY(-3px)}.barra.baixa:not(.pega){height:52px}.barra.baixa:not(.pega) .barra-l{max-height:0;opacity:0}.barra.baixa:not(.pega) a.on .barra-ic{transform:translateY(-19px) scale(1.1)}
+.barra.pega .barra-pil>b{box-shadow:0 12px 26px -4px var(--brand)}
+@media(prefers-reduced-motion:reduce){.barra,.barra *,.barra *::after{animation:none!important;transition:none!important}}
 .barra-num{position:absolute;top:-5px;right:-9px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:var(--lime);color:var(--lime-ink);font:800 10.5px/17px var(--font);text-align:center;font-variant-numeric:tabular-nums}.barra-num.ponto{min-width:10px;width:10px;height:10px;padding:0;right:-3px;top:-1px;background:var(--bad)}
 .barra-anel{position:absolute;inset:-3px -2px;width:34px;height:34px;transform:rotate(-90deg);overflow:visible}.barra-anel circle{fill:none;stroke:color-mix(in srgb,currentColor 22%,transparent);stroke-width:2.4}.barra-anel .v{stroke:var(--lime-600);stroke-linecap:round;transition:stroke-dasharray .6s}.barra a.on .barra-anel .v{stroke:var(--lime)}
 .barra .barra-anel+svg{width:18px;height:18px}
-.barra-fio{position:absolute;left:20px;right:20px;top:-4px;display:flex;justify-content:space-between;pointer-events:none}.barra-fio i{width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--surface);animation:barra-luz 1.4s ease-in-out infinite alternate}@keyframes barra-luz{to{filter:brightness(1.7);transform:scale(1.35)}}
+.barra-fio{position:absolute;left:0;right:0;padding:0 22px;top:-4px;display:flex;justify-content:space-between;pointer-events:none}.barra-fio i{width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 1.5px var(--surface);animation:barra-luz 1.4s ease-in-out infinite alternate}@keyframes barra-luz{to{filter:brightness(1.7);transform:scale(1.35)}}
 :root[data-novo] .main{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
 @media(max-width:899px){:root[data-novo] .fab{bottom:calc(92px + env(safe-area-inset-bottom,0px))}:root[data-novo] .toasts{bottom:calc(92px + env(safe-area-inset-bottom,0px))}}
 @media(min-width:900px),(orientation:landscape) and (max-height:540px) and (min-width:640px){.barra{display:none}:root[data-novo] .main{padding-bottom:24px}}
@@ -95,8 +110,17 @@
 
 :root[data-novo] .garage-results{display:none}:root[data-novo] .garage-showroom{border-radius:26px}
 .pf-topo img.festa{top:0;right:0;width:200px;height:100%;object-fit:cover;object-position:50% 25%;animation:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%);mask-image:linear-gradient(90deg,transparent,#000 45%)}
-.folha-fio{left:26px;right:26px;top:-4px;z-index:2}.folha-fio i{width:7px;height:7px}
+.folha-fio{left:26px;right:26px;padding:0;top:-4px;z-index:2}.barra>.barra-fio{padding-block:4px;top:-8px;--corte:radial-gradient(circle 38px at var(--x) 14px,#0000 97%,#000);-webkit-mask:var(--corte);mask:var(--corte)}.folha-fio i{width:7px;height:7px}
 :root[data-novo] .btn svg{flex:none}:root[data-novo] .btn{max-width:100%}:root[data-novo] .btn.ghost.sm{white-space:normal;text-align:left;height:auto;min-height:44px}:root[data-novo] .dl-filter{overflow-x:auto;scrollbar-width:none;max-width:100%}
 .pf-g .grow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:359px){.barra a{font-size:.62rem}.rn-cta .btn,.eprox-b .btn,.rn-esc-b .btn{font-size:.94rem;padding-inline:10px}.rn-g{font-size:1.2rem}.rn-chips button{padding:0 10px}.ini-atalhos button{font-size:.74rem}.rn-esc-c a{font-size:.78rem}}
 @media(min-width:900px){.ini-cena{height:470px}.ini-planeta{height:135%;object-position:50% 38%}}
+
+/* assistente inteiro, sem corte; sai da frente enquanto a página desce */
+@media(max-width:899px){:root[data-novo] .fab.inteiro{right:max(12px,env(safe-area-inset-right,0px));width:52px;height:52px;border-radius:50%;transition:transform .35s var(--mola),opacity .25s}:root[data-novo] .fab.inteiro.some{transform:translateX(90px);opacity:0;pointer-events:none}}
+/* trenó passando no céu do Início */
+.ini-treno{position:absolute;z-index:1!important;left:0;top:19%;width:138px;height:80px;padding:0;border:0;background:none;cursor:pointer;animation:treno-passa 17s linear infinite;-webkit-tap-highlight-color:transparent}
+.ini-treno i{display:block;width:100%;height:100%;background:url(/media/noel/treninho.webp) 0 0/2200% 100%;animation:treno-galope .92s steps(22) infinite}
+@keyframes treno-galope{to{background-position:104.7619% 0}}
+@keyframes treno-passa{0%{transform:translate(105vw,34px) rotate(4deg)}22%{transform:translate(48vw,-6px) rotate(0)}45%,to{transform:translate(-160px,-46px) rotate(5deg)}}
+@media(prefers-reduced-motion:reduce){.ini-treno{animation:none;left:56%}.ini-treno i{animation:none}}

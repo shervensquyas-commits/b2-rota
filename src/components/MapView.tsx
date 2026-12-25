@@ -121,7 +121,7 @@ export function MapView({ folga, foco, sel, info3d, pins, lines, onPin, onPick, 
     m.resize();
     const pts: [number, number][] = pins.map(p => [p.lng, p.lat]);
     (lines || []).forEach(l => pts.push(...l.coords));
-    if (!pts.length) return;
+    if (!pts.length) { const f = folgaRef.current; if (f) m.easeTo({ center: [TRES_LAGOAS.lng, TRES_LAGOAS.lat], zoom: 12.6, offset: [(f.left - f.right) / 2, (f.top - f.bottom) / 2], duration: 0 }); return; }
     if (pts.length === 1) { m.easeTo({ center: pts[0], zoom: 15, duration: 600 }); return; }
     const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
     pts.forEach(p => b.extend(p));

@@ -268,7 +268,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
             {mapMode === 'zona' && zone.mode === 'circulo' && <input type="range" min={0.3} max={5} step={0.1} value={zone.km} onChange={e => setZone({ ...zone, km: +e.target.value })} aria-label="Raio da zona em km" />}
             <button className="btn lime sm" onClick={() => setMapMode(null)}>Pronto</button></div>}
         </div>
-        <Folha ref={folha} baixa={all.length ? 262 : 250} aoMudar={(a, px) => { setAberta(a); if (a !== 'cheia') setTapa(px); }}
+        <Folha ref={folha} vazia={!all.length} baixa={all.length ? 262 : 250} aoMudar={(a, px) => { setAberta(a); if (a !== 'cheia') setTapa(px); }}
           cabeca={all.length === 0 ? <div className="rn-res"><div><b className="rn-g">Sem entregas {dayLabel(date).toLowerCase()}</b><span>Leia a lista e o app monta a rota.</span></div></div> : esc ? (
             <div className="rn-esc" key={esc.id}>
               <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(esc.id)}</span><div className="grow"><b className="rn-m">{addrLine(esc)}</b><span>{[esc.district, esc.customer, etaOf(esc)?.at && 'chega ' + etaOf(esc)!.at].filter(Boolean).join(' · ')}</span></div><button className="iconbtn ghost" aria-label="Fechar esta parada" onClick={() => escolhe(null)}><Icon name="x" size={20} /></button></div>

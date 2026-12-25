@@ -3,17 +3,17 @@ import { Icon } from '../components/Icon';
 import { go, type Data } from '../lib/store';
 import { today, daysBetween } from '../lib/format';
 import { useSeason } from '../lib/season';
-import { vibra } from './novo';
+import { calma, vibra } from './novo';
 
 /** Barra de baixo: a pastilha corre até à aba tocada; também dá para arrastar o dedo por cima e largar na aba. */
 export function Barra({ itens, ativo, data }: { itens: { k: string; l: string; i: string }[]; ativo: string; data: Data }) {
-  const nav = useRef<HTMLElement>(null), pil = useRef<HTMLSpanElement>(null), festa = useSeason();
+  const nav = useRef<HTMLElement>(null), pil = useRef<HTMLSpanElement>(null), festa = useSeason(), ant = useRef<number | null>(null);
   const [dedo, setDedo] = useState<number | null>(null), [baixa, setBaixa] = useState(false);
   const idx = itens.findIndex(n => n.k === ativo), alvo = dedo ?? idx;
   const t = today(), hoje = data.deliveries.filter(d => d.date === t), feitas = hoje.filter(d => d.status !== 'pendente').length, faltam = hoje.length - feitas;
   const atras = data.bills.some(b => !b.paidAt && daysBetween(t, b.due) < 0);
   const ini = useRef<{ x: number; id: number; mexeu: boolean } | null>(null), ultimo = useRef(-1);
-  const poe = (i: number) => { const n = nav.current, p = pil.current, a = n?.querySelectorAll<HTMLElement>('a')[i]; if (!n || !p) return; if (!a) { p.style.opacity = '0'; return; } p.style.opacity = '1'; p.style.width = a.offsetWidth + 'px'; p.style.transform = `translateX(${a.offsetLeft}px)`; };
+  const poe = (i: number) => { const n = nav.current, p = pil.current, a = n?.querySelectorAll<HTMLElement>('a')[i]; if (!n || !p) return; if (!a) { p.style.opacity = '0'; return; } p.style.opacity = '1'; const x = a.offsetLeft + a.offsetWidth / 2; n.style.setProperty('--x', x + 'px'); const de = ant.current; ant.current = x; if (de != null && Math.abs(de - x) > 4 && !calma()) p.firstElementChild?.animate([{ transform: 'scale(1)' }, { transform: `scale(${1 + Math.min(.55, Math.abs(de - x) / 300)}, .72)`, offset: .4 }, { transform: 'scale(.9, 1.12)', offset: .75 }, { transform: 'scale(1)' }], { duration: 460, easing: 'ease-out' }); };
   useLayoutEffect(() => { poe(alvo); }, [alvo, baixa]);
   useEffect(() => { const r = new ResizeObserver(() => poe(alvo)); if (nav.current) r.observe(nav.current); return () => r.disconnect(); }, [alvo]);
   // a descer a página, encolhe para mostrar mais; a subir, volta
@@ -26,7 +26,8 @@ export function Barra({ itens, ativo, data }: { itens: { k: string; l: string; i
       onPointerUp={() => { const s = ini.current; ini.current = null; ultimo.current = -1; if (s?.mexeu && dedo != null) { go(itens[dedo].k); setTimeout(() => setDedo(null), 60); } }}
       onPointerCancel={() => { ini.current = null; ultimo.current = -1; setDedo(null); }}>
       {festa && <span className="barra-fio" aria-hidden="true">{Array.from({ length: 13 }, (_, i) => <i key={i} style={{ background: festa.tint[i % festa.tint.length], animationDelay: `${(i % 4) * .35}s` }} />)}</span>}
-      <span ref={pil} className="barra-pil" aria-hidden="true" />
+      <span ref={pil} className="barra-pil" aria-hidden="true"><b /><span key={alvo} className="barra-fa">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ ['--a' as any]: `${-90 + (i - 3) * 27}deg`, background: festa ? festa.tint[i % festa.tint.length] : i % 2 ? 'var(--lime)' : '#b98aff' }} />)}</span></span>
+      <span className="barra-fundo" aria-hidden="true" />
       {itens.map((n, i) => (
         <a key={n.k} href={'#' + n.k} draggable={false} className={(alvo === i ? 'on ' : '') + 'b-' + n.k} aria-current={idx === i ? 'page' : undefined}
           onClick={e => { vibra(); if (idx === i) { e.preventDefault(); go(n.k); scrollTo({ top: 0, behavior: 'smooth' }); } }}>
