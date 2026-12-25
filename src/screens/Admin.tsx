@@ -1,4 +1,5 @@
 import { BUILD } from '../lib/version';
+import { lerPacote, linhas } from '../lib/diag';
 import { useEffect, useState } from 'react';
 import { Recados } from './Recados';
 import { AoVivo } from './AoVivo';
@@ -11,9 +12,14 @@ import { supabase } from '../lib/sync';
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
 
-type Fb = { id: number; created_at: string; kind: string; area: string; message: string; name: string; email: string; team: string; device: string; app_version: string; image: string | null; status: string; admin_note: string | null };
+type Fb = { id: number; created_at: string; kind: string; area: string; message: string; name: string; email: string; team: string; device: string; app_version: string; image: string | null; screen?: string | null; status: string; admin_note: string | null };
 const KIND_LABEL: Record<string, string> = { problema: 'Problema', sugestao: 'Sugestão', duvida: 'Dúvida' };
 const ST = [['novo', 'Novo'], ['analise', 'Em análise'], ['resolvido', 'Resolvido'], ['arquivado', 'Arquivado']] as const;
+
+/** Tudo o que é preciso para corrigir, num texto só, sem nome nem e-mail da pessoa. */
+const paraCorrigir = (f: Fb) => { const p = lerPacote(f.screen); return [`Problema no B2 Rota (envio nº ${f.id}, ${when(f.created_at)})`, `Área: ${f.area} · ${f.device} · versão ${p?.build || f.app_version}`, `Relato: ${f.message}`, p && `Tela: ${p.tela} · rede ${p.rede} · memória ${p.memoria}`, p && 'Exame:\n' + p.exame.map(e => `- [${e.nivel}] ${e.k}: ${e.txt}`).join('\n'), p && 'Últimos passos:\n' + linhas(p.trilha), f.image && '(tem print no painel)', 'Descubra a causa, corrija, teste e publique. Depois escreva a resposta para a pessoa.'].filter(Boolean).join('\n\n'); };
+const copiar = async (t: string) => { try { await navigator.clipboard.writeText(t); toast('Copiado. Cole na conversa com o Claude.', 'ok'); } catch { toast('Não consegui copiar.', 'err'); } };
+const Diagnostico = ({ f }: { f: Fb }) => { const p = lerPacote(f.screen); if (!p) return null; const r = p.exame.filter(e => e.nivel !== 'ok'); return <details style={{ margin: '6px 0' }}><summary className="small" style={{ cursor: 'pointer', padding: '6px 0' }}>Diagnóstico: {r.length ? r.map(e => e.k).join(', ') : 'nada fora do normal'} · {p.build}</summary><pre className="conv-pre">{p.exame.map(e => `[${e.nivel}] ${e.k}: ${e.txt}`).join('\n')}{'\n\n'}{linhas(p.trilha)}</pre></details>; };
 
 function FeedbackAdmin() {
   const [list, setList] = useState<Fb[] | null>(null);
@@ -47,6 +53,7 @@ function FeedbackAdmin() {
             <span className="tiny muted">{when(f.created_at)} · {f.device} · v{f.app_version} · {ST.find(x => x[0] === f.status)?.[1]}</span>
           </div>
           <p className="small" style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>{f.message}</p>
+          <Diagnostico f={f} />
           {f.image && <a href={f.image} target="_blank" rel="noreferrer"><img src={f.image} alt="Print enviado" style={{ maxHeight: 160, borderRadius: 8, border: '1px solid var(--line)' }} /></a>}
           {f.admin_note && <p className="small fb-reply"><Icon name="bot" size={14} /> {f.admin_note}</p>}
           {open === f.id ? (
@@ -54,7 +61,7 @@ function FeedbackAdmin() {
               <textarea className="input" rows={2} placeholder="Resposta para a pessoa (aparece no app dela)" value={note} onChange={e => setNote(e.target.value)} />
               <div className="row wrap" style={{ gap: 6 }}>{ST.map(([k, l]) => <button key={k} className={'btn sm ' + (k === 'resolvido' ? 'lime' : 'soft')} onClick={() => set(f, k)}>{l}</button>)}<button className="btn ghost sm" onClick={() => setOpen(null)}>Cancelar</button></div>
             </div>
-          ) : <button className="btn ghost sm" onClick={() => { setOpen(f.id); setNote(f.admin_note || ''); }}>Responder / mudar estado</button>}
+          ) : <div className="row wrap" style={{ gap: 6 }}><button className="btn soft sm" onClick={() => copiar(paraCorrigir(f))}><Icon name="copy" size={16} /> Copiar para corrigir</button><button className="btn ghost sm" onClick={() => { setOpen(f.id); setNote(f.admin_note || ''); }}>Responder</button>{f.status !== 'resolvido' && f.kind === 'problema' && <button className="btn ghost sm" onClick={() => { setOpen(f.id); setNote('Corrigimos! Atualize o app e tente de novo. Obrigado por avisar 💜'); }}>Já corrigi</button>}</div>}
         </div>
       ))}
     </div>
@@ -67,15 +74,20 @@ function ErrorsAdmin() {
   const [list, setList] = useState<ErrRow[] | null>(null);
   useEffect(() => { supabase!.rpc('admin_errors').then(({ data }) => setList((data as ErrRow[]) || []), () => setList([])); }, []);
   if (!list) return null;
+  // o mesmo erro em vários celulares conta uma vez só: primeiro os que atingem mais gente
+  const g = new Map<string, ErrRow[]>(); list.forEach(e => { const k = e.where_ + ' · ' + e.message.replace(/\d+/g, '#').slice(0, 120); g.set(k, [...(g.get(k) || []), e]); });
+  const gr = [...g].map(([k, l]) => ({ k, l, p: new Set(l.map(e => e.email || e.name)).size })).sort((a, b) => b.p - a.p || +new Date(b.l[0].created_at) - +new Date(a.l[0].created_at));
   return (
     <div className="card">
-      <h3>Erros nos celulares <span className="chip gray">{list.length}</span></h3>
-      <p className="small muted">Erros de sincronização e de fotos que o app encontrou, com quem e quando.</p>
-      {!list.length && <p className="small muted">Nenhum erro registrado.</p>}
-      {list.slice(0, 30).map(e => (
-        <div key={e.id} className="fb-row">
-          <div className="row between wrap" style={{ gap: 6 }}><b className="small">{e.where_} · {e.name || '—'} ({e.email || 'sem e-mail'})</b><span className="tiny muted">{when(e.created_at)}</span></div>
-          <p className="small" style={{ margin: '4px 0 0', fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>{e.message}{e.detail ? ` — ${e.detail}` : ''}</p>
+      <h3>Erros nos celulares <span className="chip gray">{gr.length}</span></h3>
+      <p className="small muted">O app avisa sozinho quando algo quebra, mesmo se a pessoa não reclamar.</p>
+      {!gr.length && <p className="small muted">Nenhum erro registrado.</p>}
+      {gr.slice(0, 30).map(({ k, l, p }) => (
+        <div key={k} className="fb-row">
+          <div className="row between wrap" style={{ gap: 6 }}><b className="small">{l[0].where_} · {l.length}× em {p} {p === 1 ? 'pessoa' : 'pessoas'}</b><span className="tiny muted">último {when(l[0].created_at)}</span></div>
+          <p className="small" style={{ margin: '4px 0', fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>{l[0].message}</p>
+          {l[0].detail && <details><summary className="small" style={{ cursor: 'pointer', padding: '6px 0' }}>Passos até o erro</summary><pre className="conv-pre">{l[0].detail}</pre></details>}
+          <div className="row wrap" style={{ gap: 6 }}><span className="tiny muted grow">{[...new Set(l.map(e => e.name || '—'))].join(', ')}</span><button className="btn soft sm" onClick={() => copiar(`Erro no B2 Rota: ${l[0].where_}\n${l[0].message}\nAconteceu ${l.length} vezes com ${p} pessoa(s). Aparelho: ${l[0].ua}\n\n${l[0].detail || ''}\n\nDescubra a causa, corrija, teste e publique.`)}><Icon name="copy" size={16} /> Copiar para corrigir</button></div>
         </div>
       ))}
     </div>

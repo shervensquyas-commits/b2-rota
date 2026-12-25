@@ -5,8 +5,10 @@ import VerRota from './screens/VerRota';
 import Confirmado from './screens/Confirmado';
 import './styles.css';
 import { startUpdates } from './lib/version';
+import { startDiag } from './lib/diag';
 import { listenInstall } from './components/InstallBanner';
 listenInstall();
+startDiag();
 
 // volta do e-mail de confirmação: ?confirmado=1 (o Supabase junta #access_token=… ou #error=…)
 const confirmView = (() => {

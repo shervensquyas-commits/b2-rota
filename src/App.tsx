@@ -1,3 +1,4 @@
+import { quebrou } from './lib/diag';
 import { GarageVisualProvider, DailyGoalBar } from './components/DailyGoalBar';
 import { LiveBar } from './components/LiveBar';
 import type React from 'react';
@@ -262,14 +263,15 @@ export function syncLabel(s?: SyncState) {
 class ScreenGuard extends Component<{ children: ReactNode }, { err: boolean }> {
   state = { err: false };
   static getDerivedStateFromError() { return { err: true }; }
-  componentDidCatch(e: unknown) { console.error('Ecrã falhou', e); }
+  componentDidCatch(e: unknown) { console.error('Ecrã falhou', e); quebrou('tela', e); }
   render() {
     if (!this.state.err) return this.props.children;
     return (
       <div className="page"><div className="card col" style={{ alignItems: 'center', textAlign: 'center' }}>
         <h3>Esta parte não abriu</h3>
         <p className="small muted">Pode ser uma versão nova do app a chegar. Toque para recarregar.</p>
-        <button className="btn lime" onClick={() => location.reload()}>Recarregar</button>
+        <button className="btn lime block" onClick={() => location.reload()}>Recarregar</button>
+        <button className="btn ghost block" onClick={() => { try { sessionStorage.setItem('b2-conta', 'trava'); } catch { /* */ } location.hash = 'perfil/ajuda'; location.reload(); }}>Aconteceu de novo? Me conta</button>
       </div></div>
     );
   }

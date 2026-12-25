@@ -10,6 +10,11 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2026-12-25-conversa', date: '2026-12-25', title: 'Deu problema? Conta pro B2-Bot', items: [
+    { i: 'chat', t: 'Ele examina na hora', d: 'Em Perfil → Problemas e sugestões, diga o que houve. O B2-Bot confere internet, GPS, versão e endereços e tenta resolver com você.' },
+    { i: 'send', t: 'Não resolveu? Chega pronto', d: 'O exame vai junto para a equipe corrigir mais rápido, sem dados dos seus clientes. A resposta aparece aqui no app.' },
+    { i: 'camera', t: 'Etiqueta direto no mapa', d: 'Etiquetas com a cidade escrita “Três Lagoas - MS” ficavam sem ponto. Corrigido.' },
+  ] },
   { id: '2026-12-25-gps', date: '2026-12-25', title: 'Navegação que aguenta GPS ruim', items: [
     { i: 'nav', t: 'Não fecha mais sozinha', d: 'Se o sinal falhar, a navegação continua aberta, mostra a última posição boa e avisa que o GPS está fraco.' },
     { i: 'route', t: 'Saiu do caminho? Sem susto', d: 'O app só procura outro caminho quando você saiu mesmo da rua, e o atual fica na tela até o novo chegar.' },

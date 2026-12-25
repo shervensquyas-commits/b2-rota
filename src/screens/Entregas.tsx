@@ -17,6 +17,7 @@ import { proofUrl } from '../lib/sync';
 import { useNovo } from '../novo/novo';
 import { Desliza } from '../novo/Desliza';
 import { Entradas, TrocaModo } from '../novo/Entradas';
+import { NoCarro } from '../novo/Carregar';
 
 export function Entregas({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
   if (route.sub === 'lista') return <ListaRota data={data} />;
@@ -62,7 +63,7 @@ function ListaNova({ list, data, day, q, sim, nao }: { list: Delivery[]; data: D
     <>
       {prox && <Desliza className="eprox" sim={() => sim(prox)} nao={() => nao(prox)}><section aria-label="Próxima entrega">
         <button className="eprox-l" onClick={() => go('entregas/ver/' + prox.id)}><span className="pr-n g">{nos.get(prox.id) || 1}</span><span className="pr-t"><b>{addrLine(prox) || 'Sem endereço'}</b><span>{[sub(prox), nome(prox.supplierId)].filter(Boolean).join(' · ')}</span></span><b className="num eprox-v">{brl(payFor(prox, data))}</b></button>
-        {prox.notes && <p className="eprox-n">{prox.notes}</p>}
+        <NoCarro d={prox} />{prox.notes && <p className="eprox-n">{prox.notes}</p>}
         <div className="eprox-b"><button className="btn vidro" onClick={() => nao(prox)}><Icon name="x" size={18} /> Não deu</button><button className="btn lime grow" onClick={() => sim(prox)}><Icon name="check" size={20} /> Entregue</button></div>
       </section></Desliza>}
       {resto.length > 0 && <div className="pr-lista cartao">{resto.map((d, i) => <Desliza key={d.id} sim={() => sim(d)} nao={() => nao(d)}><div className="pr"><button className="pr-toca" onClick={() => go('entregas/ver/' + d.id)}><span className="pr-n">{nos.get(d.id) || i + 1}</span><span className="pr-t"><b>{addrLine(d) || 'Sem endereço'}</b><span>{sub(d)}</span></span>{d.lat == null || d.geo === 'rua' || d.geo === 'cep' ? <span className="pr-av">{d.lat == null ? 'sem mapa' : 'confirmar'}</span> : <b className="pr-h num">{brl(payFor(d, data))}</b>}</button></div></Desliza>)}</div>}

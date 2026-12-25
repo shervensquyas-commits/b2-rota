@@ -65,6 +65,7 @@ export function Assistant() {
   };
 
   useSeason(); const rt = useRoute();
+  const socorro = () => { setOpen(false); go('perfil/ajuda'); };
   const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
 
   const nv = useNovo();
@@ -91,6 +92,7 @@ export function Assistant() {
           {busy && <div className="bubble bot muted">A pensar…</div>}
           <div ref={end} />
         </div>
+        {(!msgs.length || /n[aã]o (funciona|abre|l[eê]|carrega|vai|deu|aparece)|erro|trav|bug|sumiu|errad|problema|quebr/i.test(msgs[msgs.length - 2]?.content || '')) && <button className="btn soft block" style={{ marginTop: 12 }} onClick={socorro}><Icon name="alert" size={18} /> Algo não está funcionando</button>}
         {!msgs.length && (
           <div className="row wrap" style={{ marginTop: 12 }}>
             {sugest.map(s => <button key={s} className="chip purple" style={{ border: 0, padding: '8px 12px' }} onClick={() => ask(s)}>{s}</button>)}

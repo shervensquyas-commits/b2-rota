@@ -228,12 +228,12 @@ async function openRun(s: Session, alive: () => void): Promise<Run> {
 }
 
 // Guarda o erro no servidor (no máximo 1 vez por hora por tipo) para o administrador ver e corrigir
-export async function reportError(where: string, e: unknown) {
+export async function reportError(where: string, e: unknown, extra = '') {
   try {
     const s = getSession(), alive = aliveSince(sessionRev());
     const any = e as any;
     const msg = String(any?.message || any?.error_description || e).slice(0, 500);
-    const detail = [any?.code, any?.details, any?.hint].filter(Boolean).join(' | ').slice(0, 500);
+    const detail = [any?.code, any?.details, any?.hint].filter(Boolean).join(' | ').slice(0, 500) + extra.slice(0, 2500);
     const key = 'err:' + where + ':' + msg.slice(0, 60);
     const last = (await db.meta.get(key))?.value || 0;
     if (Date.now() - last < 3600_000 || !supabase) return;
