@@ -57,8 +57,8 @@ export function InstallBanner() {
       <div className="grow" style={{ minWidth: 0 }}>
         <b>Instale o B2 Rota</b>
         {iosHelp
-          ? <p>Toque em <span className="ios-share"><Icon name="upload" size={14} /></span> <b>Partilhar</b> e depois em <b>“Adicionar ao ecrã principal”</b>.</p>
-          : <p>Fica com ícone no celular, abre em ecrã inteiro e funciona sem internet.</p>}
+          ? <p>Toque em <span className="ios-share"><Icon name="upload" size={14} /></span> <b>Compartilhar</b> e depois em <b>“Adicionar à Tela de Início”</b>.</p>
+          : <p>Fica com ícone no celular, abre em tela cheia e funciona sem internet.</p>}
       </div>
       <div className="col" style={{ gap: 6, flex: 'none' }}>
         {!iosHelp && <button className="btn lime sm" onClick={install}><Icon name="download" size={16} /> Instalar</button>}

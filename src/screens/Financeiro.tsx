@@ -67,7 +67,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
             </div>
 
             <div className="card">
-              <h3 style={{ marginBottom: 8 }}>Como chegámos ao lucro</h3>
+              <h3 style={{ marginBottom: 8 }}>Como chegamos ao lucro</h3>
               <div className="kv"><span>Ganhos das entregas</span><span style={{ color: 'var(--good)' }}>{brl(per.revenue)}</span></div>
               <div className="kv"><span>Combustível ({num(per.km, 0)} km)</span><span>− {brl(per.fuel)}</span></div>
               <div className="kv"><span>Reserva de manutenção ({brl(data.settings.maintPerKm)}/km)</span><span>− {brl(per.maintProvision)}</span></div>
@@ -85,7 +85,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
               <GoalRow label="Lucro" have={brl(per.profit)} target={brl(goalProfit)} pct={goalProfit ? per.profit / goalProfit : 0} />
               <GoalRow label="Entregas" have={String(per.delivered)} target={String(goalDel)} pct={goalDel ? per.delivered / goalDel : 0} />
               <GoalRow label="Teto de gastos" have={brl(per.spending)} target={brl(ceiling)} pct={ceiling ? per.spending / ceiling : 0} tone={per.spending > ceiling ? 'bad' : per.spending > ceiling * 0.85 ? 'warn' : 'purple'} />
-              {p !== 'dia' && fc.missing > 0 && Number.isFinite(fc.delNeeded) && <p className="small">Para bater a meta faltam <b>{brl(fc.missing)}</b> ≈ <b>{fc.delNeeded} entregas</b> ({Math.ceil(fc.perDay)}/dia nos {fc.left} dias de trabalho restantes).</p>}
+              {p !== 'dia' && fc.missing > 0 && Number.isFinite(fc.delNeeded) && <p className="small">Para bater a meta faltam <b>{brl(fc.missing)}</b> ≈ <b>{fc.delNeeded} entregas</b> ({Math.ceil(fc.perDay)}/dia nos {num(fc.left, fc.left % 1 ? 1 : 0)} dias de trabalho restantes).</p>}
               {p !== 'dia' && fc.missing <= 0 && goalProfit > 0 && <p className="small" style={{ color: 'var(--good)' }}><b>Meta batida! 🎉</b></p>}
               <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => go('perfil/metas')}>Mudar metas</button>
             </div>
@@ -125,7 +125,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
 
             <div className="card pad0" id="contas">
               <div className="card-h" style={{ padding: '14px 16px 0' }}><h3>Contas a pagar</h3><button className="btn ghost sm" onClick={() => setBill('new')}><Icon name="plus" size={16} /> Conta</button></div>
-              {openBills.length === 0 ? <p className="muted small" style={{ padding: '4px 16px 16px' }}>Sem contas pendentes. Registe parcelas do carro, seguro, internet do celular…</p> : (
+              {openBills.length === 0 ? <p className="muted small" style={{ padding: '4px 16px 16px' }}>Sem contas pendentes. Registre parcelas do carro, seguro, internet do celular…</p> : (
                 <div className="list">
                   {openBills.map(x => {
                     const dd = daysBetween(today(), x.due);
@@ -134,7 +134,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
                         <span className="badge-ic" style={dd < 0 ? { background: 'var(--bad-50)', color: 'var(--bad)' } : dd <= 3 ? { background: 'var(--warn-50)', color: 'var(--warn)' } : undefined}><Icon name="receipt" size={18} /></span>
                         <button className="col grow" style={{ gap: 0, background: 'none', border: 0, textAlign: 'left', padding: 0, minWidth: 0 }} onClick={() => setBill(x)}>
                           <span className="t">{x.name}</span>
-                          <span className="s">{dd < 0 ? `venceu há ${-dd} dia(s)` : dd === 0 ? 'vence hoje' : `vence ${shortDate(x.due)} (em ${dd} dias)`}{x.monthly ? ' · mensal' : ''}</span>
+                          <span className="s">{dd < 0 ? dd === -1 ? 'venceu ontem' : `venceu há ${-dd} dias` : dd === 0 ? 'vence hoje' : `vence ${shortDate(x.due)} (em ${dd} dias)`}{x.monthly ? ' · mensal' : ''}</span>
                         </button>
                         <b className="num">{brl(x.amount)}</b>
                         <button className="btn lime sm" onClick={() => payBill(x)}>Pagar</button>
@@ -230,7 +230,7 @@ export function ExpenseSheet({ open, onClose, data, preset }: { open: boolean; o
           <Field className="s3" label="Descrição"><input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder={cat === 'combustivel' ? 'Posto…' : cat === 'manutencao' ? 'Troca de óleo…' : ''} /></Field>
         </div>
         {cat === 'manutencao' && <p className="hint">Gastos de manutenção saem primeiro da reserva por km; só o excedente reduz o lucro.</p>}
-        <button className="btn lime lg block" onClick={ok}>Guardar despesa</button>
+        <button className="btn lime lg block" onClick={ok}>Salvar despesa</button>
       </div>
     </Sheet>
   );
@@ -246,7 +246,7 @@ function BillSheet({ bill, onClose }: { bill: Bill | 'new' | null; onClose: () =
   const ok = async () => {
     if (!name.trim() || !amount) return toast('Preencha nome e valor.', 'err');
     await save<Bill>({ ...(bill !== 'new' && bill ? bill : {}), kind: 'bill', name: name.trim(), amount, due, monthly } as any);
-    toast('Conta guardada'); onClose();
+    toast('Conta salva'); onClose();
   };
   return (
     <Sheet open={!!bill} onClose={onClose} title={bill === 'new' ? 'Nova conta a pagar' : 'Editar conta'}>
@@ -257,7 +257,7 @@ function BillSheet({ bill, onClose }: { bill: Bill | 'new' | null; onClose: () =
           <Field className="s3" label="Vencimento"><input className="input" type="date" value={due} onChange={e => setDue(e.target.value)} /></Field>
         </div>
         <label className="row between"><span>Repete todo mês</span><Toggle checked={monthly} onChange={setMonthly} /></label>
-        <button className="btn lime lg block" onClick={ok}>Guardar</button>
+        <button className="btn lime lg block" onClick={ok}>Salvar</button>
         {bill !== 'new' && bill && <button className="btn danger" onClick={() => setDel(true)}>Apagar conta</button>}
       </div>
       <Confirm open={del} onClose={() => setDel(false)} title="Apagar esta conta?" text="Ela sai da lista das duas." ok="Apagar" danger onOk={async () => { if (bill && bill !== 'new') await remove(bill.id); onClose(); }} />

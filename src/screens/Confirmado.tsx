@@ -23,7 +23,7 @@ export default function Confirmado({ error }: { error?: string }) {
         ) : (
           <>
             <h1 style={{ fontSize: '1.4rem' }}>E-mail confirmado!</h1>
-            <p className="muted">A sua conta está pronta. A entrar no app…</p>
+            <p className="muted">A sua conta está pronta. Entrando no app…</p>
           </>
         )}
         <button className="btn lime lg block" onClick={open}>{expired ? 'Abrir o B2 Rota' : 'Entrar agora'} <Icon name="right" size={18} /></button>

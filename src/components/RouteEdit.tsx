@@ -12,7 +12,7 @@ import { addDays, dayLabel, today } from '../lib/format';
 export const STOP_TYPES: Record<StopType, { label: string; icon: string; min: number; emoji: string }> = {
   abastecer: { label: 'Abastecer', icon: 'fuel', min: 15, emoji: '⛽' },
   comer: { label: 'Comer', icon: 'food', min: 30, emoji: '🍽️' },
-  livre: { label: 'Paragem livre', icon: 'pause', min: 10, emoji: '⏸️' },
+  livre: { label: 'Parada livre', icon: 'pause', min: 10, emoji: '⏸️' },
 };
 
 /** Posição de cada paragem na lista de entregas pendentes (índice da entrega antes da qual fica). */
@@ -41,10 +41,10 @@ export function StopSheet({ open, onClose, date, ordered, editing }: { open: boo
   const ok = async () => {
     const rec = { kind: 'routestop' as const, date, type, afterId, durMin: Math.max(1, Math.round(dur || STOP_TYPES[type].min)), note: note.trim() };
     if (editing) await patch<RouteStop>(editing.id, rec); else await save<RouteStop>(rec as any);
-    toast(editing ? 'Paragem alterada' : `${STOP_TYPES[type].label} adicionado à rota`, 'ok'); onClose();
+    toast(editing ? 'Parada alterada' : `${STOP_TYPES[type].label} adicionado à rota`, 'ok'); onClose();
   };
   return (
-    <Sheet open={open} onClose={onClose} title={editing ? 'Editar paragem' : 'Adicionar paragem'}>
+    <Sheet open={open} onClose={onClose} title={editing ? 'Editar parada' : 'Adicionar parada'}>
       <div className="col">
         <div className="row" style={{ gap: 8 }}>
           {(Object.keys(STOP_TYPES) as StopType[]).map(k => (
@@ -61,8 +61,8 @@ export function StopSheet({ open, onClose, date, ordered, editing }: { open: boo
           </select>
         </Field>
         <Field label="Nota (opcional)"><input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder={type === 'abastecer' ? 'Posto…' : type === 'comer' ? 'Onde…' : ''} /></Field>
-        <button className="btn lime lg block" onClick={ok}><Icon name="check" /> {editing ? 'Guardar' : 'Adicionar à rota'}</button>
-        {editing && <button className="btn danger block" onClick={async () => { await remove(editing.id); toast('Paragem removida'); onClose(); }}><Icon name="trash" size={18} /> Tirar da rota</button>}
+        <button className="btn lime lg block" onClick={ok}><Icon name="check" /> {editing ? 'Salvar' : 'Adicionar à rota'}</button>
+        {editing && <button className="btn danger block" onClick={async () => { await remove(editing.id); toast('Parada removida'); onClose(); }}><Icon name="trash" size={18} /> Tirar da rota</button>}
       </div>
     </Sheet>
   );
@@ -71,8 +71,8 @@ export function StopSheet({ open, onClose, date, ordered, editing }: { open: boo
 // ---- concluir paragem ------------------------------------------------------
 export async function finishStop(s: RouteStop) {
   await patch<RouteStop>(s.id, { doneAt: new Date().toISOString(), doneBy: getSession()?.name });
-  if (s.type === 'abastecer') { toast('Paragem feita. Lance o abastecimento para o consumo ficar certo.', 'info', { label: 'Lançar', run: () => go('financeiro/despesa') }); }
-  else toast('Paragem feita', 'ok');
+  if (s.type === 'abastecer') { toast('Parada feita. Lance o abastecimento para o consumo ficar certo.', 'info', { label: 'Lançar', run: () => go('financeiro/despesa') }); }
+  else toast('Parada feita', 'ok');
 }
 
 const DOOR_GPS_M = 50; // o ponto fica gravado como certo para a equipe: só com GPS bom
@@ -98,9 +98,9 @@ export function RowActions({ d, onClose }: { d: Delivery | null; onClose: () => 
           if (!here || !insideCity(here)) return toast('Não consegui o GPS. Tente ao ar livre.', 'err');
           if (here.acc > DOOR_GPS_M) return toast(`O GPS está com margem de ${Math.round(here.acc)} m: não dá para acertar a porta. Tente ao ar livre.`, 'err');
           await patch<Delivery>(d.id, { lat: here.lat, lng: here.lng, geo: 'manual' });
-          toast('Local acertado. Da próxima vez esta morada já fica no sítio certo.', 'ok'); onClose();
-        }}><span className="badge-ic"><Icon name="pin" size={18} /></span><span className="t grow">{gps ? 'A ler o GPS…' : 'Estou na porta: acertar o local'}</span></button>
-        <button className="li" onClick={() => { onClose(); go('entregas/editar/' + d.id); }}><span className="badge-ic"><Icon name="pen" size={18} /></span><span className="t grow">Editar morada ou dados</span></button>
+          toast('Local acertado. Da próxima vez este endereço já fica no lugar certo.', 'ok'); onClose();
+        }}><span className="badge-ic"><Icon name="pin" size={18} /></span><span className="t grow">{gps ? 'Lendo o GPS…' : 'Estou na porta: acertar o local'}</span></button>
+        <button className="li" onClick={() => { onClose(); go('entregas/editar/' + d.id); }}><span className="badge-ic"><Icon name="pen" size={18} /></span><span className="t grow">Editar endereço ou dados</span></button>
         <button className="li" onClick={async () => { if (!sure) return setSure(true); await remove(d.id); toast('Entrega apagada'); onClose(); }} style={{ color: 'var(--bad)' }}>
           <span className="badge-ic" style={{ background: 'var(--bad-50)', color: 'var(--bad)' }}><Icon name="trash" size={18} /></span><span className="t grow">{sure ? 'Toque de novo para apagar de vez' : 'Apagar esta entrega'}</span></button>
       </div>
@@ -129,7 +129,7 @@ export function ClearRouteSheet({ open, onClose, date, deliveries, stops, cacheK
     <Sheet open={open} onClose={onClose} title={`Rota de ${dayLabel(date).toLowerCase()}`}>
       <div className="col">
         <button className="pick" onClick={undo}><span className="badge-ic"><Icon name="undo" size={18} /></span><span className="grow" style={{ textAlign: 'left' }}><b>Desfazer a rota</b><br /><span className="small muted">Tira a ordem e os horários. As {pend.length} entregas ficam para otimizar de novo.</span></span></button>
-        <button className="pick" style={sure ? { borderColor: 'var(--bad)' } : undefined} onClick={wipe}><span className="badge-ic" style={{ background: 'var(--bad-50)', color: 'var(--bad)' }}><Icon name="trash" size={18} /></span><span className="grow" style={{ textAlign: 'left' }}><b style={{ color: 'var(--bad)' }}>{sure ? 'Toque de novo para confirmar' : 'Apagar a rota inteira'}</b><br /><span className="small muted">Apaga as {pend.length} entregas pendentes e as paragens deste dia. As já entregues ficam no histórico.</span></span></button>
+        <button className="pick" style={sure ? { borderColor: 'var(--bad)' } : undefined} onClick={wipe}><span className="badge-ic" style={{ background: 'var(--bad-50)', color: 'var(--bad)' }}><Icon name="trash" size={18} /></span><span className="grow" style={{ textAlign: 'left' }}><b style={{ color: 'var(--bad)' }}>{sure ? 'Toque de novo para confirmar' : 'Apagar a rota inteira'}</b><br /><span className="small muted">Apaga as {pend.length} entregas pendentes e as paradas deste dia. As já entregues ficam no histórico.</span></span></button>
       </div>
     </Sheet>
   );

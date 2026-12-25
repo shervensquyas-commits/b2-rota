@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon';
 import { Bar, Empty, Field, NumInput, Ring, Sheet, avatarFor } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast, useOnline } from '../lib/store';
 import { save, patch, getSession, type Shift } from '../lib/db';
-import { brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween, dayLabel, shortDate } from '../lib/format';
+import { num, brl, dur, greeting, today, addDays, hhmm, weekday, daysBetween, dayLabel, shortDate } from '../lib/format';
 import { nextHoliday, payRate } from '../lib/pay';
 import { goalForecast, hasHistory, payFor, periodMonth, periodToday, periodWeek, shiftMinutes, unitsOf } from '../lib/calc';
 import { cloudReady, startUpgrade, syncNow, type SyncState } from '../lib/sync';
@@ -42,11 +42,11 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
   const alerts = useMemo(() => {
     const out: { tone: 'warn' | 'bad' | 'info'; icon: string; text: string; go: string }[] = [];
     const soon = data.bills.filter(b => !b.paidAt && daysBetween(t, b.due) <= 3);
-    if (soon.length) out.push({ tone: soon.some(b => b.due < t) ? 'bad' : 'warn', icon: 'receipt', text: `${soon.length} conta(s) a vencer: ${soon.slice(0, 2).map(b => b.name).join(', ')}`, go: 'financeiro/contas' });
+    if (soon.length) out.push({ tone: soon.some(b => b.due < t) ? 'bad' : 'warn', icon: 'receipt', text: `${(n => n === soon.length ? (n === 1 ? 'Conta atrasada' : `${n} contas atrasadas`) : n ? `${soon.length} contas (${n} atrasada${n > 1 ? 's' : ''})` : soon.length === 1 ? 'Conta a vencer' : `${soon.length} contas a vencer`)(soon.filter(b => b.due < t).length)}: ${soon.slice(0, 2).map(b => b.name).join(', ')}`, go: 'financeiro/contas' });
     const ret = data.deliveries.filter(d => d.returnState === 'devolver').length;
     if (ret) out.push({ tone: 'warn', icon: 'undo', text: `${ret} ${ret === 1 ? 'pacote' : 'pacotes'} para devolver à base`, go: 'entregas/devolucoes' });
     const dmg = data.damages.filter(d => d.status === 'aberto');
-    if (dmg.length) out.push({ tone: 'warn', icon: 'wrench', text: `${dmg.length} problema(s) no carro por resolver`, go: 'carro/danos' });
+    if (dmg.length) out.push({ tone: 'warn', icon: 'wrench', text: dmg.length === 1 ? '1 problema no carro para resolver' : `${dmg.length} problemas no carro para resolver`, go: 'carro/danos' });
     const v = data.vehicle;
     const lastKm = Math.max(v?.odometer || 0, ...data.shifts.map(s => s.kmEnd || s.kmStart || 0));
     if (v?.nextServiceKm && lastKm && v.nextServiceKm - lastKm < 500) out.push({ tone: v.nextServiceKm <= lastKm ? 'bad' : 'warn', icon: 'gauge', text: `Revisão${v.nextServiceNote ? ` (${v.nextServiceNote})` : ''} aos ${v.nextServiceKm.toLocaleString('pt-BR')} km`, go: 'carro/danos' });
@@ -76,7 +76,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           </div>
           <HeroInfo data={data} />
           <div className="row wrap">
-            <button className="offline-pill" style={{ border: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { void syncNow(); if (sync?.status === 'error') toast('A tentar de novo… Detalhe: ' + (sync.error || 'sem detalhe'), 'info'); else if (sync?.conflicts) toast(`A nuvem tinha uma versão mais nova de: ${sync.conflict}. Está a ver a da nuvem; a sua ficou guardada e não foi enviada. Abra, confira e guarde de novo.`, 'info'); else if (sync?.held) toast(`${sync.held} item(ns) guardado(s) à parte neste aparelho: não são deste perfil ou não se sabe de quem são. Não são enviados nem apagados.`, 'info'); }}><Icon name={online ? (sync?.status === 'error' ? 'alert' : sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo guardado'}</button>
+            <button className="offline-pill" style={{ border: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { void syncNow(); if (sync?.status === 'error') toast('Tentando de novo… Detalhe: ' + (sync.error || 'sem detalhe'), 'info'); else if (sync?.conflicts) toast(`A nuvem tinha uma versão mais nova de: ${sync.conflict}. Você está vendo a da nuvem; a sua ficou salva e não foi enviada. Abra, confira e salve de novo.`, 'info'); else if (sync?.held) toast(`${sync.held} item(ns) salvo(s) à parte neste aparelho: não são deste perfil ou não se sabe de quem são. Não são enviados nem apagados.`, 'info'); }}><Icon name={online ? (sync?.status === 'error' ? 'alert' : sync?.pending ? 'cloud' : 'cloudCheck') : 'wifiOff'} size={14} /> {online ? syncLabel(sync) : 'Offline · tudo salvo'}</button>
             {shiftState === 'active' && <span className="offline-pill" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="clock" size={14} /> Em jornada · {dur(shiftMinutes(shift!))}</span>}
           </div>
         </div>
@@ -90,7 +90,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
         {me.mode === 'local' && cloudReady && (
           <div className="callout warn" style={{ alignItems: 'center' }}>
             <Icon name="cloud" />
-            <p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste celular: se o perder, perde tudo. Com conta ficam guardados e a equipe vê o mesmo.</p>
+            <p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste celular: se o perder, perde tudo. Com conta ficam salvos e a equipe vê o mesmo.</p>
             <button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button>
           </div>
         )}
@@ -102,7 +102,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
             <div className="grow" style={{ minWidth: 0 }}>
               <span className="eyebrow" style={{ color: '#cbb8ff' }}>Hoje</span>
               <div className="today-money num">{brl(expected)}</div>
-              <span className="small" style={{ color: '#d9ccff' }}>previsto · lucro {brl(p.profit)}{p.failed ? ` · ${p.failed} não entregues` : ''}</span>
+              <span className="small" style={{ color: '#d9ccff' }}>previsto · lucro {brl(p.profit)}{p.failed ? ` · ${p.failed} não entregue${p.failed > 1 ? 's' : ''}` : ''}</span>
             </div>
           </div>
           <div className="today-bar"><i style={{ width: `${nAll ? (nDone / nAll) * 100 : 0}%` }} /></div>
@@ -183,7 +183,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
 
         <button className="card fb-cta" onClick={() => go('perfil/ajuda')}>
           <span className="badge-ic"><Icon name="chat" /></span>
-          <span className="grow" style={{ textAlign: 'left' }}><b>Reportar problema ou dar sugestão</b><br /><span className="small muted">Algo não funcionou ou tem uma ideia? Conte-nos.</span></span>
+          <span className="grow" style={{ textAlign: 'left' }}><b>Reportar problema ou dar sugestão</b><br /><span className="small muted">Algo não funcionou ou tem uma ideia? Conte pra gente.</span></span>
           <Icon name="right" size={18} />
         </button>
 
@@ -229,8 +229,8 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
               </div>
               <p className="small" style={{ marginTop: 10 }}>
                 {g.missing <= 0 ? '🎉 Meta batida! Tudo o que vier agora é extra.'
-                  : Number.isFinite(g.delNeeded) ? <>Faltam <b>{brl(g.missing)}</b>: cerca de <b>{Math.ceil(g.perDay)} entregas/dia</b> nos {g.left} dias de trabalho que restam.</>
-                    : 'Registe algumas entregas para o app calcular quanto falta.'}
+                  : Number.isFinite(g.delNeeded) ? <>Faltam <b>{brl(g.missing)}</b>: cerca de <b>{Math.ceil(g.perDay)} entregas/dia</b> nos {num(g.left, g.left % 1 ? 1 : 0)} dias de trabalho que restam.</>
+                    : 'Registre algumas entregas para o app calcular quanto falta.'}
               </p>
             </div>
           ))}
@@ -271,14 +271,14 @@ function ShiftSheet({ open, mode, shift, data, onClose }: { open: boolean; mode:
   return (
     <Sheet open={open} onClose={onClose} title={mode === 'start' ? 'Começar o dia' : 'Terminar o dia'}>
       <div className="col">
-        <Field label={mode === 'start' ? 'Km no painel agora' : 'Km final no painel'} hint={lastKm ? `Último registo: ${lastKm.toLocaleString('pt-BR')} km` : 'Pode deixar vazio, mas o cálculo do combustível fica estimado.'}>
+        <Field label={mode === 'start' ? 'Km no painel agora' : 'Km final no painel'} hint={lastKm ? `Último registro: ${lastKm.toLocaleString('pt-BR')} km` : 'Pode deixar vazio, mas o cálculo do combustível fica estimado.'}>
           <NumInput value={km} onChange={setKm} suffix="km" decimals={0} autoFocus />
         </Field>
         <Field label="Hora"><input className="input" type="time" value={time} onChange={e => setTime(e.target.value)} /></Field>
         {mode === 'end' && shift?.kmStart != null && km != null && km > shift.kmStart && (
           <div className="callout info"><Icon name="fuel" /><p>Hoje: <b>{km - shift.kmStart} km</b> ≈ {brl(((km - shift.kmStart) / (data.vehicle?.kmPerL || 12)) * data.settings.fuelPrice)} de combustível.</p></div>
         )}
-        <button className="btn lime lg block" onClick={ok}>{mode === 'start' ? 'Começar' : 'Guardar'}</button>
+        <button className="btn lime lg block" onClick={ok}>{mode === 'start' ? 'Começar' : 'Salvar'}</button>
       </div>
     </Sheet>
   );

@@ -35,7 +35,7 @@ export function BotNotice({ sync }: { sync?: SyncState }) {
   const online = useOnline(); const [was, setWas] = useState(online);
   useEffect(() => {
     if (online === was) return; setWas(online);
-    if (online) { dropKey('off'); botSay({ key: 'on', act: 'pulo', text: 'A internet voltou! Já estou enviando o que ficou guardado.' }); void syncNow(); }
+    if (online) { dropKey('off'); botSay({ key: 'on', act: 'pulo', text: 'A internet voltou! Já estou enviando o que ficou salvo.' }); void syncNow(); }
     else { dropKey('on'); botSay({ key: 'off', act: 'triste', text: 'Ficamos sem internet. Pode continuar: eu guardo tudo aqui e envio depois.' }); }
   }, [online]);
   // o servidor não responde (manutenção ou falha): avisa no máximo de 15 em 15 minutos
@@ -45,7 +45,7 @@ export function BotNotice({ sync }: { sync?: SyncState }) {
     if (st === 'idle' || st === 'off' || st === 'offline') { if (st === 'idle' && since.current && told.current > since.current) botSay({ key: 'ok', act: 'pulo', text: sync?.conflicts ? 'O servidor voltou. Há alterações em conflito para rever: toque no estado, no Início.' : sync?.pending ? 'O servidor voltou. Continuo a enviar o que falta.' : 'O servidor voltou. Está tudo sincronizado!' }); since.current = 0; if (st === 'idle') dropKey('srv'); return; }
     if (st !== 'error') return;
     if (!since.current) since.current = Date.now();
-    const t = setTimeout(() => { if (Date.now() - told.current < 9e5) return; told.current = Date.now(); botSay({ key: 'srv', act: 'pensa', title: inMaint() ? 'Estamos em manutenção' : 'O servidor não respondeu', text: inMaint() ? `Volta às ${clock(inMaint()!.ends!)}. Pode continuar: suas entregas ficam guardadas no celular.` : 'Pode ser manutenção. Suas entregas estão guardadas no celular e eu tento de novo sozinho.' }); }, Math.max(0, 12000 - (Date.now() - since.current)));
+    const t = setTimeout(() => { if (Date.now() - told.current < 9e5) return; told.current = Date.now(); botSay({ key: 'srv', act: 'pensa', title: inMaint() ? 'Estamos em manutenção' : 'O servidor não respondeu', text: inMaint() ? `Volta às ${clock(inMaint()!.ends!)}. Pode continuar: suas entregas ficam salvas no celular.` : 'Pode ser manutenção. Suas entregas estão salvas no celular e eu tento de novo sozinho.' }); }, Math.max(0, 12000 - (Date.now() - since.current)));
     return () => clearTimeout(t);
   }, [sync?.status]);
   // versão nova à espera (a pessoa está no meio de alguma coisa)
@@ -54,7 +54,7 @@ export function BotNotice({ sync }: { sync?: SyncState }) {
   useEffect(() => {
     if (!ready && !stuck && !applyingUpdate) { dropKey('upd'); return; }
     if (!ready || !online || applyingUpdate) return;
-    botSay({ key: 'upd', sticky: true, act: 'entrega', title: 'Chegou versão nova!', text: 'Suas entregas ficam guardadas. Você pode atualizar agora ou aguardar a atualização automática quando estiver livre.' });
+    botSay({ key: 'upd', sticky: true, act: 'entrega', title: 'Chegou versão nova!', text: 'Suas entregas ficam salvas. Você pode atualizar agora ou aguardar a atualização automática quando estiver livre.' });
   }, [ready, stuck, applyingUpdate, online]);
   useEffect(() => {
     if (cur?.key !== 'upd') return;
@@ -64,7 +64,7 @@ export function BotNotice({ sync }: { sync?: SyncState }) {
     return () => { clearInterval(t); window.removeEventListener('hashchange', check); document.removeEventListener('focusin', check); document.removeEventListener('focusout', check); };
   }, [cur?.key]);
   const isUpdate = cur?.key === 'upd';
-  const updateText = applyingUpdate ? 'Atualizando o app…' : blocked || driving() ? 'Atualizar depois da rota ou do formulário. Suas entregas ficam guardadas.' : !online ? 'Sem internet. Suas entregas ficam guardadas; atualizo quando voltar.' : stuck ? 'O pacote ainda não chegou. Você pode tentar de novo ou continuar.' : ready ? 'Atualize agora ou aguarde a atualização automática. Suas entregas ficam guardadas.' : 'Conferindo a versão…';
+  const updateText = applyingUpdate ? 'Atualizando o app…' : blocked || driving() ? 'Atualizar depois da rota ou do formulário. Suas entregas ficam salvas.' : !online ? 'Sem internet. Suas entregas ficam salvas; atualizo quando voltar.' : stuck ? 'O pacote ainda não chegou. Você pode tentar de novo ou continuar.' : ready ? 'Atualize agora ou aguarde a atualização automática. Suas entregas ficam salvas.' : 'Conferindo a versão…';
 
   if (!cur || !show || (isUpdate && driving())) return null;
   return (
@@ -117,6 +117,6 @@ export function MaintBar() {
   const list = useMessages(); const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick(x => x + 1), 20000); return () => clearInterval(i); }, []);
   const now = maintNow(list), soon = maintSoon(list); if (!now && !soon) return null;
-  return <div className={'update-bar maint' + (now ? ' on' : '')} role="status"><Icon name="wrench" size={16} /><span>{now ? `Em manutenção até ${clock(now.ends!)}. Pode continuar, fica tudo guardado.` : `Manutenção às ${clock(soon!.starts!)}, até ${clock(soon!.ends!)}`}</span></div>;
+  return <div className={'update-bar maint' + (now ? ' on' : '')} role="status"><Icon name="wrench" size={16} /><span>{now ? `Em manutenção até ${clock(now.ends!)}. Pode continuar, fica tudo salvo.` : `Manutenção às ${clock(soon!.starts!)}, até ${clock(soon!.ends!)}`}</span></div>;
 }
 

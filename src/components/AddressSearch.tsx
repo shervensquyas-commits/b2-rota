@@ -44,7 +44,7 @@ export function AddressSearch({ onPick, placeholder = 'Rua, número ou CEP', aut
     <div className="col" style={{ gap: 8 }}>
       <div className="input-wrap">
         <Icon name="search" size={18} />
-        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} aria-label="Buscar morada" enterKeyHint="search" />
+        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} aria-label="Buscar endereço" enterKeyHint="search" />
         {busy && <span className="suffix">…</span>}
       </div>
       {msg && <span className="hint">{msg}</span>}

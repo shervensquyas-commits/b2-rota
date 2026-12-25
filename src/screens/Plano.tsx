@@ -14,7 +14,7 @@ export function Plano({ data }: { data: Data; route: ReturnType<typeof UR> }) {
   const [preset, setPreset] = useState<number | undefined>();
   return (
     <>
-      <TopBar title="Plano do dia" noBack />
+      <TopBar title="Plano do dia" backTo="inicio" />
       <div className="page" style={{ maxWidth: 980 }}>
         <Seg value={tab} onChange={setTab} options={[['previsao', 'Previsão'], ['plano', 'Planejar o dia'], ['vale', 'Vale a pena?']]} />
         {tab === 'previsao' ? <Previsao data={data} onUse={n => { setPreset(n); setTab('plano'); }} /> : tab === 'plano' ? <Planner data={data} preset={preset} /> : <Advisor data={data} />}
@@ -67,7 +67,7 @@ function Planner({ data, preset }: { data: Data; preset?: number }) {
     if (!n) return toast('Escreva quantas entregas vão pegar.', 'err');
     await save<Plan>({ ...(existing || {}), kind: 'plan', date, count: n, startTime: start, notes: '', minutes: Math.round(min), trips } as any);
     if (perm === 'default') setPerm(await askNotif() as any);
-    toast(`Plano de ${dayLabel(date).toLowerCase()} guardado. Lembretes ativos.`);
+    toast(`Plano de ${dayLabel(date).toLowerCase()} salvo. Lembretes ativos.`);
   };
 
   return (
@@ -95,13 +95,13 @@ function Planner({ data, preset }: { data: Data; preset?: number }) {
             </div>
             <div className="divider" style={{ margin: '12px 0' }} />
             <div className="col" style={{ gap: 8 }}>
-              <div className="row"><span className="badge-ic"><Icon name="play" size={18} /></span><div><b>Saída às {start}</b><p className="small muted">{route?.first ? `Comecem por ${route.first}` : s.base ? `Da base (${s.base.label}) para a entrega mais perto; o app ordena tudo quando cadastrarem as moradas.` : 'Comecem pela entrega mais afastada e venham voltando em direção a casa.'}</p></div></div>
+              <div className="row"><span className="badge-ic"><Icon name="play" size={18} /></span><div><b>Saída às {start}</b><p className="small muted">{route?.first ? `Comecem por ${route.first}` : s.base ? `Da base (${s.base.label}) para a entrega mais perto; o app ordena tudo quando cadastrarem os endereços.` : 'Comecem pela entrega mais afastada e venham voltando em direção a casa.'}</p></div></div>
               {trips > 1 && <div className="row"><span className="badge-ic"><Icon name="refresh" size={18} /></span><div><b>{trips} viagens</b><p className="small muted">O carro leva {s.tripCapacity} pacotes. Voltem à base entre viagens; a primeira cobre o lado mais longe.</p></div></div>}
               <div className="row"><span className="badge-ic"><Icon name="flag" size={18} /></span><div><b>Fim por volta das {endAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b><p className="small muted">{route?.last ? `Última entrega em ${route.last}${s.endAtBase && s.base ? ', depois volta à base' : ''}.` : s.endAtBase ? 'Terminam de volta à base.' : 'Terminam na última entrega.'}{route ? (route.source === 'osrm' ? ' (rota pelas ruas)' : ' (estimativa)') : ' (estimado pelo histórico)'}</p></div></div>
             </div>
             <div className={'callout ' + (v.tone === 'good' ? 'good' : v.tone === 'warn' ? 'warn' : 'bad')} style={{ marginTop: 12 }}><Icon name={v.tone === 'good' ? 'checkCircle' : 'alert'} /><p><b>{v.title}.</b> {v.text}</p></div>
             <div className="row" style={{ marginTop: 12 }}>
-              <button className="btn lime grow lg" onClick={savePlan}><Icon name="bell" size={18} /> Guardar plano e lembretes</button>
+              <button className="btn lime grow lg" onClick={savePlan}><Icon name="bell" size={18} /> Salvar plano e lembretes</button>
             </div>
             {dels.length > 1 && <button className="btn soft block" style={{ marginTop: 8 }} onClick={() => go('rotas')}><Icon name="route" size={18} /> Ver a rota no mapa</button>}
           </div>
@@ -121,7 +121,7 @@ function Planner({ data, preset }: { data: Data; preset?: number }) {
               ))}
             </div>
           )}
-          <p className="tiny muted" style={{ marginTop: 8 }}>Os lembretes tocam com o app aberto ou instalado. No iPhone, instale o app no ecrã principal para receber notificações.</p>
+          <p className="tiny muted" style={{ marginTop: 8 }}>Os lembretes tocam com o app aberto ou instalado. No iPhone, instale o app na tela inicial para receber notificações.</p>
         </div>
         {data.plans.filter(p => p.date >= today()).length > 0 && (
           <div className="card pad0">
@@ -163,7 +163,7 @@ function Advisor({ data }: { data: Data }) {
             <Field className="s3" label="Hoje / costume"><NumInput value={ref} onChange={setRef} decimals={0} suffix="entregas" /></Field>
             <Field className="s3" label="Querem pegar"><NumInput value={n} onChange={setN} decimals={0} suffix="entregas" /></Field>
           </div>
-          <p className="tiny muted">{base.learned ? `Calculado com o vosso histórico: ${num(base.kmPerDel, 2)} km e ${base.minPerDel ? num(base.minPerDel, 1) + ' min' : '—'} por entrega.` : 'Ainda com médias iniciais (1,6 km por entrega). Fica mais certeiro depois de alguns dias com km inicial e final registados.'}</p>
+          <p className="tiny muted">{base.learned ? `Calculado com o vosso histórico: ${num(base.kmPerDel, 2)} km e ${base.minPerDel ? num(base.minPerDel, 1) + ' min' : '—'} por entrega.` : 'Ainda com médias iniciais (1,6 km por entrega). Fica mais certeiro depois de alguns dias com km inicial e final registrados.'}</p>
         </div>
         {N > 0 && (
           <>
@@ -213,7 +213,7 @@ function Advisor({ data }: { data: Data }) {
             <div className="tile plain"><span className="v">{fit4}</span><span className="l muted">em 4 horas</span></div>
             <div className="tile plain"><span className="v">{fitDay}</span><span className="l muted">em {data.settings.hoursPerDay}h (dia)</span></div>
           </div>
-          <p className="tiny muted" style={{ marginTop: 8 }}>Para as duas juntas em carros separados, dobre. No mesmo carro, uma conduz e a outra entrega: costuma poupar ~30% do tempo de paragem.</p>
+          <p className="tiny muted" style={{ marginTop: 8 }}>Para as duas juntas em carros separados, dobre. No mesmo carro, uma dirige e a outra entrega: costuma economizar ~30% do tempo de parada.</p>
         </div>
         {N > 0 && (
           <div className="card pad0">
@@ -249,7 +249,7 @@ function Previsao({ data, onUse }: { data: Data; onUse: (n: number) => void }) {
     <div className="two-col">
       <div className="col">
         <div className="card col">
-          <div className="row"><span className="badge-ic"><Icon name="chart" /></span><div className="grow"><h3>O que o app já aprendeu</h3><p className="small muted">{perf.workedDays ? `Com base em ${perf.workedDays} dia(s) de trabalho registados.` : 'Ainda sem dias registados.'}</p></div></div>
+          <div className="row"><span className="badge-ic"><Icon name="chart" /></span><div className="grow"><h3>O que o app já aprendeu</h3><p className="small muted">{perf.workedDays ? `Com base em ${perf.workedDays === 1 ? '1 dia de trabalho registrado' : `${perf.workedDays} dias de trabalho registrados`}.` : 'Ainda sem dias registrados.'}</p></div></div>
           {last ? (
             <>
               <div className="callout info" style={{ alignItems: 'flex-start' }}>
@@ -261,9 +261,9 @@ function Previsao({ data, onUse }: { data: Data; onUse: (n: number) => void }) {
                   <div className="stat"><b>{num(perf.avg.perDay, 0)}</b><span>entregas/dia</span></div>
                   <div className="stat"><b>{perf.avg.minPerDel ? num(perf.avg.minPerDel, 1) + ' min' : '—'}</b><span>por entrega</span></div>
                   <div className="stat"><b>{num(perf.avg.kmPerDel, 2)} km</b><span>por entrega</span></div>
-                  <div className="stat"><b>{brl(perf.avg.fuelPerDel)}</b><span>combustível/entrega</span></div>
-                  <div className="stat"><b style={{ color: 'var(--good)' }}>{brl(perf.avg.profitPerDel)}</b><span>lucro/entrega</span></div>
-                  <div className="stat"><b>{perf.avg.perHour ? brl(perf.avg.perHour) : '—'}</b><span>lucro/hora</span></div>
+                  <div className="stat"><b>{brl(perf.avg.fuelPerDel)}</b><span>combustível por entrega</span></div>
+                  <div className="stat"><b style={{ color: 'var(--good)' }}>{brl(perf.avg.profitPerDel)}</b><span>lucro por entrega</span></div>
+                  <div className="stat"><b>{perf.avg.perHour ? brl(perf.avg.perHour) : '—'}</b><span>lucro por hora</span></div>
                 </div>
               )}
               {!perf.avg?.minPerDel && <p className="tiny muted">Para o app aprender o tempo real, usem “Começar o dia” e “Terminar o dia” no Início.</p>}
@@ -274,7 +274,7 @@ function Previsao({ data, onUse }: { data: Data; onUse: (n: number) => void }) {
         <div className="card col">
           <div className="row"><span className="badge-ic" style={{ background: 'var(--good-50)', color: 'var(--good)' }}><Icon name="wallet" /></span><div className="grow"><h3>Próximo pagamento</h3><p className="small muted">{data.settings.payCycle === 'mensal' ? `Todo dia ${data.settings.payMonthDay}` : `Toda ${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][data.settings.payWeekday ?? 3]}`} · <a href="#perfil/ganhos">mudar</a></p></div></div>
           <div className="row between"><div><b style={{ fontFamily: 'var(--display)', fontSize: '1.5rem' }} className="num">{brl(pay.amount)}</b><p className="small muted">{dayLabel(pay.date)} ({shortDate(pay.date)}) · entregas de {shortDate(pay.from)} a {shortDate(pay.to)}</p></div></div>
-          <p className="small">A acumular para {shortDate(pay.accruingDate)}: <b>{brl(pay.accruing)}</b> (desde {shortDate(pay.accruingFrom)}).</p>
+          <p className="small">Acumulando para {shortDate(pay.accruingDate)}: <b>{brl(pay.accruing)}</b> (desde {shortDate(pay.accruingFrom)}).</p>
         </div>
 
         <div className="card col">

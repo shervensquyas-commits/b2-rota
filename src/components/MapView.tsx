@@ -210,7 +210,7 @@ export function MapView({ info3d, pins, lines, onPin, onPick, fitKey, className,
         <div className="map-empty">
           <div className="col" style={{ alignItems: 'center' }}>
             <Icon name="wifiOff" size={30} />
-            <b>Mapa sem ligação</b>
+            <b>Mapa sem conexão</b>
             <span className="small">Baixe o mapa de Três Lagoas em Perfil → Mapa offline para usar sem internet.</span>
           </div>
         </div>

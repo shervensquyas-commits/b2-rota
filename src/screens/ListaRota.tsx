@@ -38,16 +38,16 @@ export function ListaRota({ data }: { data: Data }) {
         const f = list[fi];
         if (room <= 0) break;
         if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-          progress((fi / list.length) * 100, `A abrir o PDF ${fi + 1} de ${list.length}…`);
+          progress((fi / list.length) * 100, `Abrindo o PDF ${fi + 1} de ${list.length}…`);
           const imgs = await pdfToImages(f, room, 2000, (i, n) => progress(((fi + i / n) / list.length) * 100, `PDF: página ${i} de ${n} carregada`));
           for (const b of imgs) { out.push({ blob: b, url: URL.createObjectURL(b) }); room--; }
         } else if (f.type.startsWith('image/') || !f.type) {
-          progress((fi / list.length) * 100, `A carregar foto ${fi + 1} de ${list.length}…`);
+          progress((fi / list.length) * 100, `Carregando foto ${fi + 1} de ${list.length}…`);
           const b = await compressImage(f, 2000, 0.85); out.push({ blob: b, url: URL.createObjectURL(b) }); room--;
         }
       }
       progress(100, `${out.length} ${out.length === 1 ? 'página carregada' : 'páginas carregadas'}`);
-    } catch { toast('Não consegui abrir este ficheiro. Tente uma foto ou um print da lista.', 'err'); }
+    } catch { toast('Não consegui abrir este arquivo. Tente uma foto ou um print da lista.', 'err'); }
     setTimeout(() => setStage(''), 700);
     if (Array.from(files).length && room <= 0 && out.length) toast('Máximo de 10 páginas por leitura', 'info');
     setPages(p => [...p, ...out]);
@@ -109,7 +109,7 @@ export function ListaRota({ data }: { data: Data }) {
     // confere o dia todo com o cadastro de casas (mesma rua e número em dois sítios, pontos fora da rua…)
     try { await reviewPoints(await all<Delivery>('delivery'), date); } catch { /* */ }
     try { sessionStorage.setItem('b2-auto-opt', date); } catch { /* */ }
-    toast(`${saved.length} entregas importadas · ${found} no mapa. A montar a rota…`);
+    toast(`${saved.length} entregas importadas · ${found} no mapa. Montando a rota…`);
     go('rotas');
   };
 
@@ -195,11 +195,11 @@ export function ListaRota({ data }: { data: Data }) {
                       <input type="checkbox" checked={!off} onChange={() => { const n = new Set(skip); off ? n.delete(r.n) : n.add(r.n); setSkip(n); }} style={{ width: 22, height: 22, accentColor: 'var(--brand)', flex: 'none' }} />
                       <span className="seqn" style={{ width: 30, height: 30, fontSize: '.75rem' }}>{r.n}</span>
                       <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
-                        <span className="t">{[r.street, r.number].filter(Boolean).join(', ') || '— sem morada —'}{r.complement ? ` · ${r.complement}` : ''}</span>
+                        <span className="t">{[r.street, r.number].filter(Boolean).join(', ') || '— sem endereço —'}{r.complement ? ` · ${r.complement}` : ''}</span>
                         <span className="s">{[r.district, r.customer, r.tracking].filter(Boolean).join(' · ')}</span>
                         <span className="row" style={{ gap: 6 }}>
                           {dup && <span className="chip warn">já cadastrada</span>}
-                          {same && <span className="chip purple">mesma morada</span>}
+                          {same && <span className="chip purple">mesmo endereço</span>}
                           {r.type && r.type !== 'B2C' && <span className="chip gray">{r.type}</span>}
                         </span>
                       </span>
@@ -218,11 +218,11 @@ export function ListaRota({ data }: { data: Data }) {
         {step === 'importar' && (
           <div className="card col" style={{ alignItems: 'center', textAlign: 'center' }}>
             <img src={mascot()} alt="" style={{ width: 110, height: 140, objectFit: 'cover', objectPosition: 'top', borderRadius: 20 }} />
-            <h3>A colocar as entregas no mapa…</h3>
+            <h3>Colocando as entregas no mapa…</h3>
             {prog ? <>
               <div style={{ width: '100%' }}><Bar pct={prog.done / Math.max(1, prog.total)} /></div>
               <p className="small muted">{prog.done} de {prog.total} · {prog.found} localizadas</p>
-            </> : <p className="small muted">A guardar…</p>}
+            </> : <p className="small muted">Salvando…</p>}
             <button className="btn ghost sm" onClick={() => go('rotas')}>Continuar em segundo plano</button>
           </div>
         )}

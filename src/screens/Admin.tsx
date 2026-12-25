@@ -71,7 +71,7 @@ function ErrorsAdmin() {
     <div className="card">
       <h3>Erros nos celulares <span className="chip gray">{list.length}</span></h3>
       <p className="small muted">Erros de sincronização e de fotos que o app encontrou, com quem e quando.</p>
-      {!list.length && <p className="small muted">Nenhum erro registado.</p>}
+      {!list.length && <p className="small muted">Nenhum erro registrado.</p>}
       {list.slice(0, 30).map(e => (
         <div key={e.id} className="fb-row">
           <div className="row between wrap" style={{ gap: 6 }}><b className="small">{e.where_} · {e.name || '—'} ({e.email || 'sem e-mail'})</b><span className="tiny muted">{when(e.created_at)}</span></div>
@@ -110,7 +110,7 @@ function csv(rows: Record<string, any>[], file: string) {
   const body = '\ufeff' + [cols.join(';'), ...rows.map(r => cols.map(c => esc(r[c])).join(';'))].join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' })); a.download = file; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  toast('Ficheiro descarregado: ' + file, 'ok');
+  toast('Arquivo baixado: ' + file, 'ok');
 }
 
 function AdminPanel() {
@@ -124,7 +124,7 @@ function AdminPanel() {
   const load = async () => {
     setErr('');
     const { data, error } = await supabase!.rpc('admin_full').then(x => x, (e: any) => ({ data: null, error: { message: String(e?.message || e) } }));
-    if (error) setErr(/function|does not exist|schema cache/i.test(error.message) ? 'Falta ativar a parte nova do painel no servidor (admin2.sql).' : /fetch|network/i.test(error.message) ? 'Sem ligação ao servidor.' : error.message);
+    if (error) setErr(/function|does not exist|schema cache/i.test(error.message) ? 'Falta ativar a parte nova do painel no servidor (admin2.sql).' : /fetch|network/i.test(error.message) ? 'Sem conexão ao servidor.' : error.message);
     else setO(data as Full);
   };
   useEffect(() => { void load(); }, []);
@@ -196,7 +196,7 @@ function AdminPanel() {
                 </div>
                 <div className="adm-meta">
                   <span><Icon name="box" size={14} /> {u.team || 'sem equipe'}</span>
-                  <span><Icon name="layers" size={14} /> {u.records} registos</span>
+                  <span><Icon name="layers" size={14} /> {u.records} registros</span>
                   <span><Icon name="clock" size={14} /> login {when(u.last_login)}</span>
                   <span><Icon name="cloud" size={14} /> sincronizou {when(u.last_sync)}</span>
                   <span style={u.build === BUILD ? { color: 'var(--good)' } : undefined}><Icon name="refresh" size={14} /> {u.build === BUILD ? 'versão mais recente' : u.build ? `versão de ${when(u.build_at ?? null)}` : 'versão desconhecida'}</span>
@@ -209,7 +209,7 @@ function AdminPanel() {
                   {!u.admin && (u.blocked
                     ? <button className="btn soft sm" onClick={() => userAction(u, 'unblock')}><Icon name="check" size={14} /> Desbloquear</button>
                     : <button className="btn line sm" onClick={() => setAct({ title: 'Bloquear conta?', text: `${u.email} deixa de conseguir ver e enviar dados. Pode desbloquear quando quiser.`, ok: 'Bloquear', run: () => userAction(u, 'block') })}><Icon name="lock" size={14} /> Bloquear</button>)}
-                  {!u.admin && <button className="btn line sm danger-text" onClick={() => setAct({ title: 'Apagar conta?', text: `Apaga a conta ${u.email} para sempre. Os registos da equipe ficam. Não dá para desfazer.`, ok: 'Apagar conta', danger: true, run: () => userAction(u, 'delete') })}><Icon name="x" size={14} /> Apagar</button>}
+                  {!u.admin && <button className="btn line sm danger-text" onClick={() => setAct({ title: 'Apagar conta?', text: `Apaga a conta ${u.email} para sempre. Os registros da equipe ficam. Não dá para desfazer.`, ok: 'Apagar conta', danger: true, run: () => userAction(u, 'delete') })}><Icon name="x" size={14} /> Apagar</button>}
                 </div>
               </div>
             ))}
@@ -226,12 +226,12 @@ function AdminPanel() {
                   <span><Icon name="box" size={14} /> {t.deliveries} entregas</span>
                   <span style={{ color: 'var(--good)' }}><Icon name="check" size={14} /> {t.delivered} feitas</span>
                   <span><Icon name="x" size={14} /> {t.failed} falharam</span>
-                  <span><Icon name="layers" size={14} /> {t.records} registos</span>
+                  <span><Icon name="layers" size={14} /> {t.records} registros</span>
                   <span><Icon name="clock" size={14} /> última atividade {when(t.last)}</span>
                 </div>
                 <div className="adm-actions">
                   <button className="btn soft sm" onClick={() => setEdit({ title: 'Nome da equipe', value: t.name, save: v => teamAction(t, 'rename', v) })}><Icon name="edit" size={14} /> Renomear</button>
-                  <button className="btn line sm danger-text" onClick={() => setAct({ title: 'Apagar equipe?', text: `Apaga "${t.name}" e os ${t.records} registos dela (entregas, despesas…). As pessoas ficam sem equipe. Não dá para desfazer.`, ok: 'Apagar equipe', danger: true, run: () => teamAction(t, 'delete') })}><Icon name="x" size={14} /> Apagar</button>
+                  <button className="btn line sm danger-text" onClick={() => setAct({ title: 'Apagar equipe?', text: `Apaga "${t.name}" e os ${t.records} registros dela (entregas, despesas…). As pessoas ficam sem equipe. Não dá para desfazer.`, ok: 'Apagar equipe', danger: true, run: () => teamAction(t, 'delete') })}><Icon name="x" size={14} /> Apagar</button>
                 </div>
               </div>
             ))}
@@ -280,7 +280,7 @@ function AdminPanel() {
 
 function EditValue({ value, onSave }: { value: string; onSave: (v: string) => Promise<void> }) {
   const [v, setV] = useState(value);
-  return <div className="col"><input className="input" autoFocus value={v} onChange={e => setV(e.target.value)} /><button className="btn lime block" disabled={!v.trim()} onClick={() => void onSave(v.trim())}>Guardar</button></div>;
+  return <div className="col"><input className="input" autoFocus value={v} onChange={e => setV(e.target.value)} /><button className="btn lime block" disabled={!v.trim()} onClick={() => void onSave(v.trim())}>Salvar</button></div>;
 }
 
 function ExportTab({ o }: { o: Full }) {
@@ -299,14 +299,14 @@ function ExportTab({ o }: { o: Full }) {
           <label className="field grow"><span className="lbl">De</span><input className="input" type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
           <label className="field grow"><span className="lbl">Até</span><input className="input" type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         </div>
-        <button className="btn lime block" onClick={exportDeliveries}><Icon name="download" size={18} /> Descarregar entregas (CSV)</button>
+        <button className="btn lime block" onClick={exportDeliveries}><Icon name="download" size={18} /> Baixar entregas (CSV)</button>
       </div>
       <div className="card col">
         <h3>Outras listas</h3>
         <button className="btn soft block" onClick={() => csv(o.users.map(u => ({ nome: u.name, email: u.email, equipe: u.team, criada: u.created, ultimo_login: u.last_login, ultima_sincronizacao: u.last_sync, registos: u.records, erros: u.errors, versao: u.build || '', bloqueada: u.blocked ? 'sim' : 'não' })), 'pessoas.csv')}><Icon name="users" size={18} /> Pessoas (CSV)</button>
         <button className="btn soft block" onClick={() => csv(o.teams.map(t => ({ equipe: t.name, codigo: t.code, pessoas: (t.members || []).join(', '), entregas: t.deliveries, feitas: t.delivered, falharam: t.failed, registos: t.records, ultima_atividade: t.last })), 'equipes.csv')}><Icon name="box" size={18} /> Equipes (CSV)</button>
         <button className="btn soft block" onClick={() => csv(o.reports.map(r => ({ data: r.created_at, tipo: r.kind, paradas: r.n_stops, app_km: r.app_km, app_min: r.app_min, geoapify_km: r.ext_km, geoapify_min: r.ext_min, problemas: (r.problems || []).join(', '), comentario: r.comment, aparelho: r.device, versao: r.app_version })), 'relatorios_rota.csv')}><Icon name="route" size={18} /> Relatórios de rota (CSV)</button>
-        <p className="tiny muted">Os ficheiros abrem no Excel ou no Google Sheets.</p>
+        <p className="tiny muted">Os arquivos abrem no Excel ou no Google Sheets.</p>
       </div>
     </div>
   );

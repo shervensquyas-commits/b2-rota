@@ -31,7 +31,7 @@ export function Relatorio({ data }: { data: Data; route: ReturnType<typeof UR> }
 
   return (
     <>
-      <TopBar title="Relatório mensal" right={<button className="iconbtn no-print" aria-label="Imprimir ou guardar PDF" onClick={() => window.print()}><Icon name="download" /></button>} />
+      <TopBar title="Relatório mensal" right={<button className="iconbtn no-print" aria-label="Imprimir ou salvar PDF" onClick={() => window.print()}><Icon name="download" /></button>} />
       <div className="page" style={{ maxWidth: 820 }}>
         <div className="row between no-print">
           <button className="iconbtn" aria-label="Mês anterior" onClick={prev}><Icon name="left" /></button>
@@ -55,15 +55,15 @@ export function Relatorio({ data }: { data: Data; route: ReturnType<typeof UR> }
           <h3 style={{ margin: '14px 0 8px' }}>Atividade</h3>
           <div className="kv"><span>Entregas feitas / não entregues</span><span>{p.delivered} / {p.failed}</span></div>
           <div className="kv"><span>Dias trabalhados</span><span>{workDays}</span></div>
-          <div className="kv"><span>Horas registadas</span><span>{dur(p.minutes)}</span></div>
+          <div className="kv"><span>Horas registradas</span><span>{dur(p.minutes)}</span></div>
           <div className="kv"><span>Abastecimentos pagos</span><span>{brl(p.refuels)}{p.refuelLiters ? ` · ${num(p.refuelLiters)} L` : ''}</span></div>
           {Object.entries(p.byPerson).map(([k, v]) => <div key={k} className="kv"><span>{k}</span><span>{v.n} entregas · {brl(v.rev)}</span></div>)}
-          <p className="tiny muted" style={{ marginTop: 12 }}>Combustível e manutenção calculados pelos km {p.kmReal ? 'do hodômetro' : 'estimados'}. Guarde os comprovativos dos abastecimentos e serviços. Este resumo ajuda na declaração (MEI/IR), mas não substitui um contador.</p>
+          <p className="tiny muted" style={{ marginTop: 12 }}>Combustível e manutenção calculados pelos km {p.kmReal ? 'do hodômetro' : 'estimados'}. Guarde os comprovantes dos abastecimentos e serviços. Este resumo ajuda na declaração (MEI/IR), mas não substitui um contador.</p>
         </div>
-        <div className="row wrap no-print">
-          <button className="btn purple grow" onClick={() => window.print()}><Icon name="file" size={18} /> Imprimir / PDF</button>
-          <button className="btn soft grow" onClick={() => exportCsv(data.deliveries.filter(x => x.date >= a && x.date <= b), data, `entregas-${a.slice(0, 7)}`)}><Icon name="download" size={18} /> Entregas CSV</button>
-          <button className="btn soft grow" onClick={csvExp}><Icon name="download" size={18} /> Despesas CSV</button>
+        <div className="grid g2 no-print">
+          <button className="btn purple" style={{ gridColumn: '1/-1' }} onClick={() => window.print()}><Icon name="file" size={18} /> Imprimir / PDF</button>
+          <button className="btn soft" onClick={() => exportCsv(data.deliveries.filter(x => x.date >= a && x.date <= b), data, `entregas-${a.slice(0, 7)}`)}><Icon name="download" size={18} /> Entregas</button>
+          <button className="btn soft" onClick={csvExp}><Icon name="download" size={18} /> Despesas</button>
         </div>
       </div>
     </>

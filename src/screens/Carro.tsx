@@ -62,7 +62,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
 
   return (
     <>
-      <TopBar title={mode === 'garage' ? 'Garagem 3D' : 'Carro'} noBack />
+      <TopBar title={mode === 'garage' ? 'Garagem 3D' : mode === 'danos' ? 'Danos do carro' : 'Checklist do carro'} backTo="inicio" />
       <div className="page" style={{ maxWidth: 1100 }}>
         <Seg value={mode} onChange={(m: CarMode) => { setMode(m); setFocus(null); setCur(null); setSel(null); setPick(null); go(m === 'garage' ? 'carro' : 'carro/' + m); }} options={[["garage", "Garagem 3D"], ['checklist', `Checklist ${done}/${ITEMS.length}`], ['danos', `Danos ${open.length ? `(${open.length})` : ''}`]]} />
         {mode === 'garage' && <Suspense fallback={<div className="card" role="status">Carregando garagem…</div>}><GaragePanel data={data} items={items} entries={ITEMS} onConfirm={tap} onDamage={zone=>{setDamageZone(zone);setMode("danos");go("carro/danos")}}/></Suspense>}
@@ -97,7 +97,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
                   <button className="btn ghost sm" onClick={() => { setCur(null); setFocus(null); }}>Ok</button>
                 </div>
               )}
-              {mode === 'danos' && damageZone && <div className="callout info">Região escolhida: {ZONE_LABEL[damageZone]}. Toque no modelo de danos para posicionar a marcação; confirme em Guardar.</div>}{mode === 'danos' && <div className="row wrap">{Object.entries(DAMAGE_LABEL).map(([k, l]) => <span key={k} className="chip gray"><i style={{ width: 9, height: 9, borderRadius: 9, background: DAMAGE_HEX[k], display: 'inline-block' }} />{l}</span>)}</div>}
+              {mode === 'danos' && damageZone && <div className="callout info">Região escolhida: {ZONE_LABEL[damageZone]}. Toque no modelo de danos para posicionar a marcação; confirme em Salvar.</div>}{mode === 'danos' && <div className="row wrap">{Object.entries(DAMAGE_LABEL).map(([k, l]) => <span key={k} className="chip gray"><i style={{ width: 9, height: 9, borderRadius: 9, background: DAMAGE_HEX[k], display: 'inline-block' }} />{l}</span>)}</div>}
               <div className="car-types" role="radiogroup" aria-label="Tipo de carro">
                 {BODY_TYPES.map(t => (
                   <button key={t.k} role="radio" aria-checked={body === t.k} className={'car-type' + (body === t.k ? ' on' : '')} title={t.ex}
@@ -141,7 +141,7 @@ export default function Carro({ data, route }: { data: Data; route: ReturnType<t
             ) : (
               <div className="card pad0">
                 <div className="card-h" style={{ padding: '14px 16px 0' }}><h3>Problemas e reparos</h3><span className="small muted">Toque no carro para marcar</span></div>
-                {data.damages.length === 0 ? <p className="muted small" style={{ padding: '4px 16px 16px' }}>Tudo em ordem. Gire o carro e toque no sítio de um pneu furado, arranhão, amassado…</p> : (
+                {data.damages.length === 0 ? <p className="muted small" style={{ padding: '4px 16px 16px' }}>Tudo em ordem. Gire o carro e toque no lugar de um pneu furado, arranhão, amassado…</p> : (
                   <div className="list">
                     {[...data.damages].sort((a, b) => (a.status === 'aberto' ? 0 : 1) - (b.status === 'aberto' ? 0 : 1) || b.date.localeCompare(a.date)).map(d => (
                       <button key={d.id} className="li" onClick={() => setSel(d)}>
@@ -199,7 +199,7 @@ function DamageSheet({ pick, damage, onClose }: { pick: { p: [number, number, nu
   const ok = async () => {
     if (damage) await patch<Damage>(damage.id, { type, note, cost: cost || 0, status, date: status !== damage.status && status === 'resolvido' ? today() : damage.date });
     else if (pick) await save<Damage>({ kind: 'damage', type, note: note.trim(), cost: cost || 0, status, date: today(), p: pick.p, n: pick.n } as any);
-    toast(status === 'resolvido' ? 'Reparo registado ✔' : 'Dano marcado no carro');
+    toast(status === 'resolvido' ? 'Reparo registrado ✔' : 'Dano marcado no carro');
     onClose();
   };
   return (
@@ -210,7 +210,7 @@ function DamageSheet({ pick, damage, onClose }: { pick: { p: [number, number, nu
         <Field label={status === 'resolvido' ? 'Quanto custou' : 'Custo estimado do reparo'}><NumInput value={cost} onChange={setCost} prefix="R$" /></Field>
         <div className="seg"><button className={status === 'aberto' ? 'on' : ''} onClick={() => setStatus('aberto')}>Por resolver</button><button className={status === 'resolvido' ? 'on' : ''} onClick={() => setStatus('resolvido')}>Resolvido</button></div>
         {status === 'resolvido' && <p className="hint">O custo entra no financeiro como manutenção, na data de hoje.</p>}
-        <button className="btn lime lg block" onClick={ok}>Guardar</button>
+        <button className="btn lime lg block" onClick={ok}>Salvar</button>
         {damage && <button className="btn danger" onClick={() => setDel(true)}>Apagar marcação</button>}
       </div>
       <Confirm open={del} onClose={() => setDel(false)} title="Apagar esta marcação?" text="Sai do carro 3D e do histórico." ok="Apagar" danger onOk={async () => { if (damage) await remove(damage.id); onClose(); }} />
@@ -226,7 +226,7 @@ function ServiceSheet({ open, onClose, v, lastKm }: { open: boolean; onClose: ()
       <div className="col">
         <Field label="Aos quantos km" hint={lastKm ? `Agora: ${lastKm.toLocaleString('pt-BR')} km` : undefined}><NumInput value={km} onChange={setKm} decimals={0} suffix="km" /></Field>
         <Field label="O quê"><input className="input" value={note} onChange={e => setNote(e.target.value)} /></Field>
-        <button className="btn lime lg block" disabled={!v} onClick={async () => { if (v) { await patch<Vehicle>(v.id, { nextServiceKm: km, nextServiceNote: note }); toast('Lembrete de revisão guardado'); } onClose(); }}>Guardar</button>
+        <button className="btn lime lg block" disabled={!v} onClick={async () => { if (v) { await patch<Vehicle>(v.id, { nextServiceKm: km, nextServiceNote: note }); toast('Lembrete de revisão salvo'); } onClose(); }}>Salvar</button>
       </div>
     </Sheet>
   );

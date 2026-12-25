@@ -199,7 +199,7 @@ export function verdict(e: Eval, c: Ctx): Verdict {
   if (e.profit <= 0) return { tone: 'bad', title: 'Não compensa', text: 'O gasto com combustível e carro come todo o ganho.' };
   if (e.minutes > maxMin * 1.05) return { tone: 'warn', title: 'Passa do horário', text: `Leva cerca de ${Math.round(e.minutes / 60 * 10) / 10}h; o vosso dia é de ${c.settings.hoursPerDay}h. Dá para dividir entre as duas ou fazer em duas viagens.` };
   if (e.perHour < c.settings.minPerHour) return { tone: 'warn', title: 'Compensa pouco', text: `Rende ${e.perHour.toFixed(0)} R$/h, abaixo do mínimo de ${c.settings.minPerHour} R$/h que definiram.` };
-  return { tone: 'good', title: 'Vale a pena', text: `Lucro de cerca de R$ ${e.profit.toFixed(0)} em ${Math.round(e.minutes / 6) / 10}h de trabalho.` };
+  return { tone: 'good', title: 'Vale a pena', text: `Lucro de cerca de R$ ${e.profit.toFixed(0)} em ${(Math.round(e.minutes / 6) / 10).toLocaleString('pt-BR')}h de trabalho.` };
 }
 
 // ---- lembretes do plano ----------------------------------------------
@@ -217,6 +217,6 @@ export function remindersFor(date: string, startTime: string, minutes: number, t
     const per = minutes / trips;
     for (let i = 1; i < trips; i++) out.push({ at: new Date(start.getTime() + per * i * 60000), key: 'viagem' + i, title: `Viagem ${i + 1}`, body: 'Volte à base para carregar a próxima viagem.' });
   }
-  out.push({ at: new Date(start.getTime() + (minutes + 10) * 60000), key: 'fim', title: 'Fim previsto do dia', body: 'Registe o km final e marque as entregas que faltam.' });
+  out.push({ at: new Date(start.getTime() + (minutes + 10) * 60000), key: 'fim', title: 'Fim previsto do dia', body: 'Registre o km final e marque as entregas que faltam.' });
   return out;
 }

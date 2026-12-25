@@ -39,7 +39,7 @@ export function AoVivo({ users }: { users: U[] }) {
   const load = async () => {
     if (document.visibilityState !== 'visible') return;
     const { data, error } = await supabase!.rpc('admin_live').then(x => x, (e: any) => ({ data: null, error: { message: String(e?.message || e) } }));
-    if (error) return setErr(/function|schema cache/i.test(error.message) ? 'Falta ativar o Ao vivo no servidor.' : 'Sem ligação ao servidor. Tento de novo sozinho.');
+    if (error) return setErr(/function|schema cache/i.test(error.message) ? 'Falta ativar o Ao vivo no servidor.' : 'Sem conexão ao servidor. Tento de novo sozinho.');
     setErr(''); setRows((data as any).list); setSkew(Date.now() - +new Date((data as any).now));
   };
   useEffect(() => { void load(); const t = setInterval(() => void load(), 5000), s = setInterval(() => tick(n => n + 1), 1000); return () => { clearInterval(t); clearInterval(s); }; }, []);

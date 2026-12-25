@@ -355,6 +355,8 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 
 /* assistente */
 .fab { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 14px); z-index: 45; width: 50px; height: 50px; border-radius: 17px; border: 3px solid var(--lime); background: #2a0b6e; overflow: hidden; box-shadow: 0 12px 28px -10px rgba(76,29,149,.8); padding: 0; }
+/* fora do Início fica encostado na borda: não tapa os botões das listas */
+@media (max-width: 899px) { .fab.canto { right: -27px; width: 52px; height: 56px; border-radius: 18px 0 0 18px; } .fab.canto::after { content: ''; position: absolute; inset: 0; } }
 @media (min-width: 900px) { .fab { bottom: 24px; right: 24px; } }
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 640px) { .fab { bottom: 14px; } }
 .chat { display: flex; flex-direction: column; gap: 10px; }
@@ -581,6 +583,7 @@ button.li:hover, a.li:hover { background: var(--surface2); }
 .hscroll.noscroll { scrollbar-width: none; }
 .hscroll.noscroll::-webkit-scrollbar { display: none; }
 .dl-filter button { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 6px; font-size: .86rem; }
+.dl-filter { grid-auto-columns: auto; } .dl-filter button { padding-inline: 5px; font-size: .84rem; white-space: nowrap; }
 .dl-filter .cnt { min-width: 20px; padding: 1px 6px; border-radius: 99px; font-size: .72rem; font-weight: 800; background: rgba(127,127,127,.18); font-variant-numeric: tabular-nums; }
 .dl-filter button.on .cnt { background: rgba(255,255,255,.25); }
 .dl-item { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }

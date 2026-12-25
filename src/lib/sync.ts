@@ -51,7 +51,7 @@ export async function signUp(email: string, password: string) {
   if (!supabase) throw new Error('Nuvem não configurada');
   const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + '/?confirmado=1' } });
   if (error) throw new Error(traduz(error.message));
-  if (!data.session) throw new Error('Conta criada. Confirme o e-mail que enviámos e depois entre.');
+  if (!data.session) throw new Error('Conta criada. Confirme o e-mail que enviamos e depois entre.');
 }
 export async function resendConfirmation(email: string) {
   if (!supabase) throw new Error('Nuvem não configurada');
@@ -120,7 +120,7 @@ function traduz(m: string) {
     'invalid_code': 'Código de convite não encontrado.',
   };
   for (const k in map) if (m.includes(k)) return map[k];
-  if (/fetch|network/i.test(m)) return 'Sem ligação à internet. Tente de novo quando tiver rede.';
+  if (/fetch|network/i.test(m)) return 'Sem conexão à internet. Tente de novo quando tiver rede.';
   return m;
 }
 

@@ -37,7 +37,7 @@ export async function runOptimize(o: Opt): Promise<Out | null> {
   const moved = await reviewPoints(all, date, owner).catch(() => new Map<string, FixedPoint>());
   const withPoint = (d: Delivery): Delivery => (moved.has(d.id) ? { ...d, ...moved.get(d.id)! } : d);
   const pending = pendingRaw.map(withPoint);
-  if (moved.size) toast(moved.size === 1 ? '1 morada estava no sítio errado do mapa: corrigida.' : `${moved.size} moradas estavam no sítio errado do mapa: corrigidas.`, 'info');
+  if (moved.size) toast(moved.size === 1 ? '1 endereço estava no lugar errado do mapa: corrigido.' : `${moved.size} endereços estavam no lugar errado do mapa: corrigidos.`, 'info');
   // mesma morada (ou a menos de ~15 m) = uma só parada, com todos os pacotes juntos
   const members = new Map<string, Delivery[]>(groupStops(pending, addrKey).map(g => [g[0].id, g]));
   const plan = await planRoutes([...members.values()].map(g => ({ id: g[0].id, lat: g[0].lat!, lng: g[0].lng!, packages: g.reduce((a, d) => a + (d.packages || 1), 0) })), {

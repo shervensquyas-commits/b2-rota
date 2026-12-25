@@ -91,7 +91,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
               <p className="small muted">{s.email || (s.mode === 'local' ? 'Só neste aparelho' : '')}</p>
               <span className="chip purple" style={{ marginTop: 4 }}><Icon name={s.mode === 'cloud' ? 'cloudCheck' : 'lock'} size={12} /> {syncLabel(sync)}</span>
             </div>
-            {s.mode === 'cloud' && <button className="iconbtn" aria-label="Sincronizar agora" onClick={() => { void syncNow(); toast('A sincronizar…', 'info'); }}><Icon name="refresh" /></button>}
+            {s.mode === 'cloud' && <button className="iconbtn" aria-label="Sincronizar agora" onClick={() => { void syncNow(); toast('Sincronizando…', 'info'); }}><Icon name="refresh" /></button>}
           </div>
           {s.mode === 'cloud' && (
             <div className="callout info" style={{ marginTop: 12 }}>
@@ -103,25 +103,25 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
               <button className="btn soft sm" onClick={async () => { try { await navigator.clipboard.writeText(s.inviteCode || ''); toast('Código copiado'); } catch { toast(s.inviteCode || '', 'info'); } }}>Copiar</button>
             </div>
           )}
-          {s.mode === 'local' && cloudReady && <button className="btn lime sm" style={{ marginTop: 10 }} onClick={() => void startUpgrade()}><Icon name="cloud" size={16} /> Criar conta e guardar os dados na nuvem</button>}
+          {s.mode === 'local' && cloudReady && <button className="btn lime sm" style={{ marginTop: 10 }} onClick={() => void startUpgrade()}><Icon name="cloud" size={16} /> Criar conta e salvar os dados na nuvem</button>}
         </div>
 
         {!inst.installed && (
           <div className="card col install-card">
             <div className="row">
               <span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="download" /></span>
-              <div className="grow"><h3>Instalar o app</h3><p className="small muted">Fica com ícone no ecrã, abre mais rápido e funciona sem internet.</p></div>
+              <div className="grow"><h3>Instalar o app</h3><p className="small muted">Fica com ícone na tela, abre mais rápido e funciona sem internet.</p></div>
             </div>
             <button className="btn lime block" onClick={async () => {
-              if (inst.ready) { const ok = await inst.prompt(); toast(ok ? 'A instalar o B2 Rota… 🎉' : 'Pode instalar quando quiser.', ok ? 'ok' : 'info'); }
+              if (inst.ready) { const ok = await inst.prompt(); toast(ok ? 'Instalando o B2 Rota… 🎉' : 'Pode instalar quando quiser.', ok ? 'ok' : 'info'); }
               else setInstHelp(true);
             }}><Icon name="download" size={18} /> Instalar agora</button>
             {instHelp && (
               <div className="callout info small" style={{ alignItems: 'flex-start' }}>
                 <Icon name="info" />
                 {inst.ios
-                  ? <p>No iPhone: toque em <b>Partilhar</b> (o quadrado com a seta, em baixo no Safari) e depois em <b>“Adicionar ao ecrã principal”</b>.</p>
-                  : <p>Abra o menu <b>⋮</b> do Chrome (canto de cima) e toque em <b>“Instalar app”</b> ou <b>“Adicionar ao ecrã principal”</b>. Se não aparecer, abra este endereço no Chrome.</p>}
+                  ? <p>No iPhone: toque em <b>Compartilhar</b> (o quadrado com a seta, em baixo no Safari) e depois em <b>“Adicionar à Tela de Início”</b>.</p>
+                  : <p>Abra o menu <b>⋮</b> do Chrome (canto de cima) e toque em <b>“Instalar app”</b> ou <b>“Adicionar à Tela de Início”</b>. Se não aparecer, abra este endereço no Chrome.</p>}
               </div>
             )}
           </div>
@@ -157,7 +157,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
           <h3>Vídeos de ajuda</h3>
           <p className="small muted" style={{ marginTop: -2 }}>Veja como tirar o máximo do app.</p>
           {([
-            ['boas', 'Boas-vindas do B2-Bot', 'O que o app faz por si', '10 s'],
+            ['boas', 'Boas-vindas do B2-Bot', 'O que o app faz por você', '10 s'],
             ['curto', 'Tutorial rápido', 'Da lista do dia à rota pronta', '1 min'],
             ['longo', 'Tutorial completo', 'Todas as funções, passo a passo', '2 min 30'],
           ] as const).map(([k, t, d, len]) => (
@@ -176,7 +176,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
       <Sheet open={!!tut} onClose={() => setTut(false)} title="Como usar o B2 Rota" wide>
         <video key={String(tut)} src={tut === 'longo' ? '/media/tutorial-longo-b2-rota.mp4' : tut === 'boas' ? '/media/welcome-geral.mp4' : '/media/tutorial-b2-rota.mp4'} controls autoPlay playsInline preload="metadata" style={{ width: '100%', borderRadius: 16, background: '#000', maxHeight: '70dvh' }} />
       </Sheet>
-      <Confirm open={out} onClose={() => setOut(false)} title="Sair da conta?" text={s.mode === 'local' ? 'Os dados continuam guardados neste aparelho.' : `Os dados ficam guardados na nuvem.${(sync?.pending || 0) > 0 ? ` Atenção: ${sync!.pending} alteração(ões) ainda por enviar.` : ''}`} ok="Sair" danger onOk={async () => { await signOut(); }} />
+      <Confirm open={out} onClose={() => setOut(false)} title="Sair da conta?" text={s.mode === 'local' ? 'Os dados continuam salvos neste aparelho.' : `Os dados ficam salvos na nuvem.${(sync?.pending || 0) > 0 ? ` Atenção: ${sync!.pending} alteração(ões) ainda por enviar.` : ''}`} ok="Sair" danger onOk={async () => { await signOut(); }} />
     </>
   );
 }
@@ -194,7 +194,7 @@ function CarroCfg({ data }: { data: Data }) {
     if (!f.kmPerL || !price) return toast('Preencha consumo e preço.', 'err');
     await save<Vehicle>({ ...(v || {}), id: v?.id || await fixedId('vehicle'), kind: 'vehicle', ...f, kmPerL: f.kmPerL, plate: f.plate.toUpperCase() } as any);
     await saveSettings(s, { fuelPrice: price, fuelRegion: region, maintPerKm: maint ?? 0.25, fuelAuto: auto });
-    toast('Guardado'); go('perfil');
+    toast('Salvo'); go('perfil');
   };
   return (
     <div className="col">
@@ -216,7 +216,7 @@ function CarroCfg({ data }: { data: Data }) {
         <Field label="Reserva de manutenção"><NumInput value={maint} onChange={setMaint} prefix="R$" suffix="/km" /></Field>
         {price && f.kmPerL && <p className="small">Custo por km: <b>{brl(price / f.kmPerL + (maint || 0))}</b></p>}
       </div>
-      <button className="btn lime lg block" onClick={ok}>Guardar</button>
+      <button className="btn lime lg block" onClick={ok}>Salvar</button>
     </div>
   );
 }
@@ -247,7 +247,7 @@ function GanhosCfg({ data }: { data: Data }) {
           ? <Field label="Dia do pagamento" hint="Paga as entregas da semana anterior (segunda a domingo)."><select className="input" value={wd} onChange={e => setWd(Number(e.target.value))}>{['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].map((d, i) => <option key={i} value={i}>{d}</option>)}</select></Field>
           : <Field label="Dia do mês" hint="Paga as entregas do mês anterior."><NumInput value={md} onChange={setMd} decimals={0} /></Field>}
       </div>
-      <button className="btn lime lg block" onClick={async () => { const np = pay || 3; await saveSettings(s, { payDefault: np, payLog: np === s.payDefault ? s.payLog : past ? [] : changeFrom(s.payLog, s.payDefault, today()), payHolidayX: hx, payDays: days, payDates: dates, splitMode: split, minPerHour: minH || 0, payCycle: cycle, payWeekday: wd, payMonthDay: Math.min(28, Math.max(1, md || 5)) }); toast('Guardado'); go('perfil'); }}>Guardar</button>
+      <button className="btn lime lg block" onClick={async () => { const np = pay || 3; await saveSettings(s, { payDefault: np, payLog: np === s.payDefault ? s.payLog : past ? [] : changeFrom(s.payLog, s.payDefault, today()), payHolidayX: hx, payDays: days, payDates: dates, splitMode: split, minPerHour: minH || 0, payCycle: cycle, payWeekday: wd, payMonthDay: Math.min(28, Math.max(1, md || 5)) }); toast('Salvo'); go('perfil'); }}>Salvar</button>
     </div>
   );
 }
@@ -285,12 +285,12 @@ function Fornecedores({ data }: { data: Data }) {
           <p className="small muted">Feriados e dias especiais valem para todos: Perfil → Ganhos e divisão.</p>
           <div className="card col" style={{ background: 'var(--surface)' }}>
             <b>App onde confirmam as entregas</b>
-            <p className="small muted">Ex.: Azul Logística. Na Play Store, abra o app deles → ⋮ → Partilhar → Copiar link, e cole aqui. Depois de cada entrega aparece o botão para o abrir.</p>
+            <p className="small muted">Ex.: Azul Logística. Na Play Store, abra o app deles → ⋮ → Compartilhar → Copiar link, e cole aqui. Depois de cada entrega aparece o botão para o abrir.</p>
             <Field label="Nome do app"><input className="input" value={appName} onChange={e => setAppName(e.target.value)} placeholder="Azul" /></Field>
             <Field label="Link da Play Store (ou do app)"><input className="input" value={appLink} onChange={e => setAppLink(e.target.value)} placeholder="https://play.google.com/store/apps/details?id=…" /></Field>
-            {appLink && !appPackage(appLink) && !/^[a-z][\w+.-]*:/i.test(appLink) && <p className="small" style={{ color: 'var(--warn)' }}>Este link não parece da Play Store. Copie pelo botão “Partilhar” da página do app.</p>}
+            {appLink && !appPackage(appLink) && !/^[a-z][\w+.-]*:/i.test(appLink) && <p className="small" style={{ color: 'var(--warn)' }}>Este link não parece da Play Store. Copie pelo botão “Compartilhar” da página do app.</p>}
           </div>
-          <button className="btn lime lg block" onClick={async () => { if (!name.trim()) return; await save<Supplier>({ ...(edit !== 'new' && edit ? edit : {}), kind: 'supplier', name: name.trim(), pay: pay || 0, payLog: edit && edit !== 'new' && (pay || 0) !== edit.pay ? (past ? [] : changeFrom(edit.payLog, edit.pay, today())) : edit && edit !== 'new' ? edit.payLog : undefined, color, appName: appName.trim() || undefined, appLink: appLink.trim() || undefined } as any); toast('Guardado'); setEdit(null); }}>Guardar</button>
+          <button className="btn lime lg block" onClick={async () => { if (!name.trim()) return; await save<Supplier>({ ...(edit !== 'new' && edit ? edit : {}), kind: 'supplier', name: name.trim(), pay: pay || 0, payLog: edit && edit !== 'new' && (pay || 0) !== edit.pay ? (past ? [] : changeFrom(edit.payLog, edit.pay, today())) : edit && edit !== 'new' ? edit.payLog : undefined, color, appName: appName.trim() || undefined, appLink: appLink.trim() || undefined } as any); toast('Salvo'); setEdit(null); }}>Salvar</button>
           {edit && edit !== 'new' && <button className="btn danger" onClick={() => setDel(true)}>Apagar</button>}
         </div>
       </Sheet>
@@ -311,7 +311,7 @@ function MetasCfg({ data }: { data: Data }) {
       <div className="card col"><h3>Entregas</h3><div className="form-grid">{F('delDay', 'Por dia', false)}{F('delWeek', 'Por semana', false)}{F('delMonth', 'Por mês', false)}</div></div>
       <div className="card col"><h3>Teto de gastos</h3><p className="small muted">Combustível + manutenção + extras + perdas. O app avisa quando passar.</p><div className="form-grid"><Field className="s3" label="Por semana"><NumInput value={g.spendWeek} onChange={v => setG({ ...g, spendWeek: v || 0 })} prefix="R$" decimals={0} /></Field><Field className="s3" label="Por mês"><NumInput value={g.spendMonth} onChange={v => setG({ ...g, spendMonth: v || 0 })} prefix="R$" decimals={0} /></Field></div></div>
       <div className="card col"><h3>Rotina</h3><div className="form-grid"><Field className="s3" label="Horas por dia"><NumInput value={hours} onChange={setHours} suffix="h" decimals={1} /></Field><Field className="s3" label="Dias por semana"><NumInput value={days} onChange={setDays} decimals={0} /></Field></div></div>
-      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { goals: g, hoursPerDay: hours || 8, daysPerWeek: days || 6 }); toast('Metas guardadas 🎯'); go('perfil'); }}>Guardar metas</button>
+      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { goals: g, hoursPerDay: hours || 8, daysPerWeek: days || 6 }); toast('Metas salvas 🎯'); go('perfil'); }}>Salvar metas</button>
     </div>
   );
 }
@@ -328,7 +328,7 @@ function RotaCfg({ data }: { data: Data }) {
     <div className="col">
       <div className="card col">
         <h3>Ponto de partida (base)</h3>
-        <AddressSearch onPick={h => Number.isFinite(h.lat) && setBase({ lat: h.lat, lng: h.lng, label: [h.label, h.district].filter(Boolean).join(' · ') })} placeholder="Morada da base ou CEP" />
+        <AddressSearch onPick={h => Number.isFinite(h.lat) && setBase({ lat: h.lat, lng: h.lng, label: [h.label, h.district].filter(Boolean).join(' · ') })} placeholder="Endereço da base ou CEP" />
         <MapView pins={base ? [{ id: 'b', ...base, label: 'B', cls: 'base' }] : []} fitKey={base ? base.lat + ',' + base.lng : 'x'} onPick={p => setBase({ ...p, label: 'Ponto marcado no mapa' })} />
         <p className="hint">Também pode tocar no mapa para marcar.</p>
         {base && <p className="small"><b>Base:</b> {base.label}</p>}
@@ -337,12 +337,12 @@ function RotaCfg({ data }: { data: Data }) {
       <div className="card col">
         <div className="form-grid">
           <Field className="s3" label="Pacotes por viagem"><NumInput value={cap} onChange={setCap} decimals={0} /></Field>
-          <Field className="s3" label="Minutos por paragem"><NumInput value={stop} onChange={setStop} decimals={1} suffix="min" /></Field>
+          <Field className="s3" label="Minutos por parada"><NumInput value={stop} onChange={setStop} decimals={1} suffix="min" /></Field>
           <Field className="s3" label="Velocidade média" hint="Só sem internet"><NumInput value={speed} onChange={setSpeed} decimals={0} suffix="km/h" /></Field>
           <Field className="s3" label="Fator de desvio" hint="Linha reta × fator, sem internet"><NumInput value={detour} onChange={setDetour} decimals={2} /></Field>
         </div>
       </div>
-      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { base, endAtBase: ret, tripCapacity: cap || 40, speedKmh: speed || 28, stopMin: stop ?? 4, detour: detour || 1.3 }); toast('Guardado'); go('perfil'); }}>Guardar</button>
+      <button className="btn lime lg block" onClick={async () => { await saveSettings(s, { base, endAtBase: ret, tripCapacity: cap || 40, speedKmh: speed || 28, stopMin: stop ?? 4, detour: detour || 1.3 }); toast('Salvo'); go('perfil'); }}>Salvar</button>
     </div>
   );
 }
@@ -379,7 +379,7 @@ function MapaCfg() {
         )}
         {st && !prog && <button className="btn ghost sm" onClick={async () => { await clearRegion(); setSt(null); toast('Mapa offline removido', 'info'); }}>Remover mapa do aparelho</button>}
       </div>
-      <div className="card"><p className="small muted">Dica: otimize a rota do dia ainda com internet. O desenho pelas ruas fica guardado e funciona offline. Sem internet o app ainda ordena as entregas, por estimativa.</p></div>
+      <div className="card"><p className="small muted">Dica: otimize a rota do dia ainda com internet. O desenho pelas ruas fica salvo e funciona offline. Sem internet o app ainda ordena as entregas, por estimativa.</p></div>
     </div>
   );
 }
@@ -404,19 +404,19 @@ function Dados({ data }: { data: Data }) {
         if (existing && existing.updated_at >= r.updated_at) continue;
         await save({ ...(r as any), id, team_id: undefined }); n++; // importar é escolha da pessoa: entra na conta aberta
       }
-      toast(`${n} registos importados` + (other ? ` · ${other} ignorados (são de outra conta neste aparelho)` : ''));
-    } catch { toast('Ficheiro inválido', 'err'); }
+      toast(`${n} registros importados` + (other ? ` · ${other} ignorados (são de outra conta neste aparelho)` : ''));
+    } catch { toast('Arquivo inválido', 'err'); }
   };
   return (
     <div className="col">
       <div className="card col">
-        <p className="muted small">{data.deliveries.length} entregas · {data.expenses.length} despesas · {data.bills.length} contas guardadas.</p>
+        <p className="muted small">{data.deliveries.length} entregas · {data.expenses.length} despesas · {data.bills.length} contas salvas.</p>
         <button className="btn soft" onClick={exportAll}><Icon name="download" size={18} /> Exportar cópia (JSON)</button>
         <label className="btn soft" style={{ cursor: 'pointer' }}><Icon name="upload" size={18} /> Importar cópia<input type="file" accept="application/json,.json" hidden onChange={e => importAll(e.target.files?.[0])} /></label>
-        <p className="hint">Com conta na nuvem os dados já ficam guardados e partilhados. A cópia serve para passar do modo “só neste aparelho” para a conta.</p>
+        <p className="hint">Com conta na nuvem os dados já ficam salvos e compartilhados. A cópia serve para passar do modo “só neste aparelho” para a conta.</p>
       </div>
       <button className="btn danger" onClick={() => setWipe(true)}><Icon name="trash" size={18} /> Limpar dados deste aparelho</button>
-      <Confirm open={wipe} onClose={() => setWipe(false)} title="Limpar este aparelho?" text={getSession()?.mode === 'cloud' ? 'Apaga a cópia local desta conta. Os dados na nuvem ficam e voltam ao entrar de novo. O que ainda falta enviar continua guardado aqui.' : 'ATENÇÃO: sem conta na nuvem, isto apaga para sempre tudo o que é deste perfil. Exporte uma cópia antes.'} ok="Limpar" danger onOk={async () => { await wipeLocal(); await signOut(); location.reload(); }} />
+      <Confirm open={wipe} onClose={() => setWipe(false)} title="Limpar este aparelho?" text={getSession()?.mode === 'cloud' ? 'Apaga a cópia local desta conta. Os dados na nuvem ficam e voltam ao entrar de novo. O que ainda falta enviar continua salvo aqui.' : 'ATENÇÃO: sem conta na nuvem, isto apaga para sempre tudo o que é deste perfil. Exporte uma cópia antes.'} ok="Limpar" danger onOk={async () => { await wipeLocal(); await signOut(); location.reload(); }} />
     </div>
   );
 }
@@ -471,7 +471,7 @@ function PayDays({ base, hx, setHx, days, setDays, dates, setDates }: { base: nu
       <p className="small muted" style={{ marginTop: -6 }}>Negociou um valor para um dia? Marque aqui. Também serve para um feriado que paga normal.</p>
       {Object.entries(dates).sort().map(([d, x]) => <div key={d} className="row between"><span>{shortDate(d)}/{d.slice(0, 4)} · {brl(base * x)} por pacote</span><button className="iconbtn ghost" aria-label={`Tirar ${shortDate(d)}`} onClick={() => { const n = { ...dates }; delete n[d]; setDates(n); }}><Icon name="x" size={18} /></button></div>)}
       <div className="row" style={{ gap: 8 }}><input className="input grow" type="date" aria-label="Data combinada" value={nd} onChange={e => setNd(e.target.value)} style={{ minWidth: 0 }} /><XSelect label="Quanto paga nessa data" value={nx} onChange={setNx} /><button className="btn soft sm" disabled={!nd} onClick={() => { setDates({ ...dates, [nd]: nx }); setNd(''); }}>Juntar</button></div>
-      <p className="tiny muted">Se um feriado cair num dia que também paga mais, vale o maior dos dois. Toque em Guardar no fim.</p>
+      <p className="tiny muted">Se um feriado cair num dia que também paga mais, vale o maior dos dois. Toque em Salvar no fim.</p>
     </div>
   );
 }

@@ -30,7 +30,7 @@ export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => v
   const report = (pct: number, label: string) => onProgress?.({ pct: Math.max(0, Math.min(100, Math.round(pct))), label });
   if (navigator.onLine) {
     try {
-      report(2, 'A preparar as páginas…');
+      report(2, 'Preparando as páginas…');
       const parts: { blob: Blob; page: number }[] = [];
       for (let i = 0; i < imgs.length; i++) for (const h of await halves(imgs[i])) parts.push({ blob: h, page: i + 1 });
       const results: (any | null)[] = new Array(parts.length).fill(null);
@@ -41,7 +41,7 @@ export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => v
         const now = Date.now();
         const sum = parts.reduce((a, _, i) => a + (finished[i] ? 1 : started[i] ? Math.min(0.92, (now - started[i]) / EXPECT) : 0), 0);
         const doneN = finished.filter(Boolean).length;
-        report(5 + (sum / parts.length) * 90, `A ler com IA · ${imgs.length} ${imgs.length === 1 ? 'página' : 'páginas'} · ${doneN} de ${parts.length} partes prontas`);
+        report(5 + (sum / parts.length) * 90, `Lendo com IA · ${imgs.length} ${imgs.length === 1 ? 'página' : 'páginas'} · ${doneN} de ${parts.length} partes prontas`);
       }, 400);
       const one = async (i: number) => {
         started[i] = Date.now();

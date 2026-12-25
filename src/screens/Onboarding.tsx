@@ -39,7 +39,7 @@ export function Onboarding({ data }: { data: Data }) {
 
   const steps = [
     { t: first ? `${first}, qual é o seu carro?` : 'Qual é o seu carro?', d: 'O consumo serve para calcular quanto gasta em cada entrega.', ok: !!car.model.trim() && !!car.kmPerL && car.kmPerL > 3 },
-    { t: 'Quanto paga pelo combustível?', d: 'Com isto o app sabe quanto custa cada quilómetro.', ok: !!fuelPrice && fuelPrice > 1 },
+    { t: 'Quanto paga pelo combustível?', d: 'Com isto o app sabe quanto custa cada quilômetro.', ok: !!fuelPrice && fuelPrice > 1 },
     { t: 'Quanto recebe por entrega?', d: 'E para quem entrega. Dá para ter um valor diferente por empresa.', ok: !!pay && pay > 0 },
     { t: 'De onde sai todos os dias?', d: 'Casa ou ponto de coleta. A rota começa aqui.', ok: true },
     { t: 'Quer definir uma meta?', d: 'O app mostra o progresso e quantas entregas faltam. Pode deixar para depois.', ok: true },
@@ -95,7 +95,7 @@ export function Onboarding({ data }: { data: Data }) {
               <NumInput value={fuelPrice} onChange={setFuelPrice} prefix="R$" suffix="/L" placeholder="ex.: 5,99" autoFocus />
             </Field>
             {suggested && !fuelPrice && <button className="btn soft sm" style={{ alignSelf: 'flex-start' }} onClick={() => setFuelPrice(suggested)}>Usar {brl(suggested)}</button>}
-            <Field label="Reserva para manutenção" hint="Quanto guardar por km para pneus, óleo e revisões. R$ 0,25/km é comum num carro 1.0.">
+            <Field label="Reserva para manutenção" hint="Quanto separar por km para pneus, óleo e revisões. R$ 0,25/km é comum num carro 1.0.">
               <NumInput value={maint} onChange={setMaint} prefix="R$" suffix="/km" />
             </Field>
             {fuelPrice && car.kmPerL ? <div className="callout info"><Icon name="fuel" /><p>Cada km custa <b>{brl(fuelPrice / car.kmPerL + (maint || 0))}</b>.</p></div> : null}
@@ -125,7 +125,7 @@ export function Onboarding({ data }: { data: Data }) {
 
         {step === 3 && (
           <div className="col">
-            <AddressSearch onPick={h => Number.isFinite(h.lat) && setBase({ lat: h.lat, lng: h.lng, label: [h.label, h.district].filter(Boolean).join(' · ') })} placeholder="Morada ou CEP" />
+            <AddressSearch onPick={h => Number.isFinite(h.lat) && setBase({ lat: h.lat, lng: h.lng, label: [h.label, h.district].filter(Boolean).join(' · ') })} placeholder="Endereço ou CEP" />
             <button className="btn soft" onClick={async () => { const p = await fixNow(12000, 10000); if (!p) return toast('Não foi possível obter a localização. Use a busca.', 'err'); if (p.acc > 60) return toast(`O GPS está com margem de ${Math.round(p.acc)} m. Tente ao ar livre ou use a busca.`, 'err'); setBase({ lat: p.lat, lng: p.lng, label: 'A minha localização atual' }); }}><Icon name="locate" size={18} /> Usar onde estou agora</button>
             {base && <div className="callout good"><Icon name="checkCircle" /><p><b>Base:</b> {base.label}</p></div>}
             {base && <div className="row between"><span>Terminar o dia de volta aqui</span><Toggle checked={ret} onChange={setRet} /></div>}
@@ -142,10 +142,10 @@ export function Onboarding({ data }: { data: Data }) {
         <div className="row" style={{ marginTop: 6 }}>
           {step > 0 && <button className="btn line" onClick={() => setStep(step - 1)}><Icon name="left" size={18} /> Voltar</button>}
           {(step === 3 && !base) || (step === 4 && !goalW && !goalM)
-            ? <button className="btn line grow" disabled={busy} onClick={() => (last ? finish() : setStep(step + 1))}>{step === 3 ? 'Definir depois' : busy ? 'A guardar…' : 'Definir depois e começar'}</button>
+            ? <button className="btn line grow" disabled={busy} onClick={() => (last ? finish() : setStep(step + 1))}>{step === 3 ? 'Definir depois' : busy ? 'Salvando…' : 'Definir depois e começar'}</button>
             : !last
               ? <button className="btn purple grow" disabled={!cur.ok} onClick={() => setStep(step + 1)}>Continuar <Icon name="right" size={18} /></button>
-              : <button className="btn lime grow lg" disabled={busy} onClick={finish}>{busy ? 'A guardar…' : 'Começar a usar'} <Icon name="check" size={18} /></button>}
+              : <button className="btn lime grow lg" disabled={busy} onClick={finish}>{busy ? 'Salvando…' : 'Começar a usar'} <Icon name="check" size={18} /></button>}
         </div>
       </div>
     </div>

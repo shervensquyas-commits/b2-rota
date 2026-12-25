@@ -19,7 +19,7 @@ export async function blobToBase64(b: Blob): Promise<string> {
 export async function readLabel(img: Blob, onStage?: (s: string) => void): Promise<LabelFields> {
   if (navigator.onLine) {
     try {
-      onStage?.('A ler a etiqueta com IA…');
+      onStage?.('Lendo a etiqueta com IA…');
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
       // foto menor = envio e leitura muito mais rápidos (o texto da etiqueta continua legível)
       let small: Blob = img;
@@ -32,7 +32,7 @@ export async function readLabel(img: Blob, onStage?: (s: string) => void): Promi
       }
     } catch { /* cai para o OCR local */ }
   }
-  onStage?.('A ler no celular (sem internet)…');
+  onStage?.('Lendo no celular (sem internet)…');
   const { createWorker } = await import('tesseract.js');
   const w = await createWorker('por');
   try {

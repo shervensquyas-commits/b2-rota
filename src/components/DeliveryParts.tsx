@@ -69,7 +69,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
     if (!file) return;
     try {
       const img = await compressImage(file, 1600, 0.82);
-      setReading('A preparar a foto…');
+      setReading('Preparando a foto…');
       // código de barras (rastreio) direto da foto quando o navegador suporta
       let barcode = '';
       try {
@@ -117,8 +117,8 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
     };
     const rec=original?await editDeliveryIfCurrent(original,fields,formSession!):await save<Delivery>({...fields,kind:'delivery',status:'pendente'});
     setBusy(false);
-    if(!rec)return setErr('A entrega foi alterada. Feche e abra novamente antes de guardar.');
-    if (lat == null) toast(navigator.onLine ? 'Morada não localizada: marque no mapa depois.' : 'Guardada. Localizo a morada quando houver internet.', 'info');
+    if(!rec)return setErr('A entrega foi alterada. Feche e abra novamente antes de salvar.');
+    if (lat == null) toast(navigator.onLine ? 'Endereço não localizado: marque no mapa depois.' : 'Salva. Localizo o endereço quando houver internet.', 'info');
     if (another) { setF({ ...EMPTY_FORM, date: f.date, supplierId: f.supplierId }); setLabelInfo(null); }
     onSaved(rec, another);
   };
@@ -152,7 +152,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
       )}
 
       <div className="card col">
-        <h3>Morada</h3>
+        <h3>Endereço</h3>
         <AddressSearch onPick={h => { const next={...f,street:h.street||h.label,number:h.number||f.number,district:h.district||f.district,city:h.city||f.city,cep:h.cep||f.cep}; geoFor.current=addrKey(next);geoKind.current=selectedPinPrecision(h); const canUse=!!h.number||!next.number; set({...next,lat:canUse&&Number.isFinite(h.lat)?h.lat:undefined,lng:canUse&&Number.isFinite(h.lng)?h.lng:undefined}); }} />
         <div className="form-grid">
           <Field className="s4" label="Rua"><input className="input" value={f.street} onChange={e => set({ street: e.target.value, lat: undefined, lng: undefined })} autoComplete="off" /></Field>
@@ -199,9 +199,9 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
       <div className="col" style={{ gap: 8 }}>
         <div className="row">
           <button type="button" className="btn line" onClick={onCancel}>Cancelar</button>
-          <button type="button" className="btn lime grow lg" disabled={busy} onClick={() => submit(false)}><Icon name="check" size={18} /> {busy ? 'A guardar…' : 'Guardar'}</button>
+          <button type="button" className="btn lime grow lg" disabled={busy} onClick={() => submit(false)}><Icon name="check" size={18} /> {busy ? 'Salvando…' : 'Salvar'}</button>
         </div>
-        {!initial && <button type="button" className="btn soft block" disabled={busy} onClick={() => submit(true)}><Icon name="plus" size={18} /> Guardar e adicionar outra</button>}
+        {!initial && <button type="button" className="btn soft block" disabled={busy} onClick={() => submit(true)}><Icon name="plus" size={18} /> Salvar e adicionar outra</button>}
       </div>
 
       <Sheet open={pick} onClose={() => setPick(false)} title="Toque no mapa onde fica a entrega" wide>

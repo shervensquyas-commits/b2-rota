@@ -38,7 +38,7 @@ export default function VerRota({ code }: { code: string }) {
     })();
   }, [trips]);
 
-  if (r === undefined) return <div className="page"><p className="muted">A abrir a rota…</p></div>;
+  if (r === undefined) return <div className="page"><p className="muted">Abrindo a rota…</p></div>;
   if (r === null) return <div className="page"><div className="callout bad"><Icon name="alert" /><p>Este link de rota está incompleto ou estragado. Peça para enviarem de novo.</p></div></div>;
 
   const lines = (road || trips).map((c, i) => ({ coords: c, color: TRIP_COLORS[i % TRIP_COLORS.length], dashed: !road }));
@@ -49,7 +49,7 @@ export default function VerRota({ code }: { code: string }) {
       <header className="topbar" style={{ position: 'sticky', top: 0 }}>
         <div className="row grow" style={{ gap: 10 }}>
           <img src="/media/mascote.webp" alt="" width={36} height={36} style={{ borderRadius: 10, objectFit: 'cover' }} />
-          <div className="col" style={{ gap: 0 }}><b>Rota partilhada</b><span className="small muted">{r.d.split('-').reverse().join('/')}{r.w ? ` · ${r.w}` : ''}</span></div>
+          <div className="col" style={{ gap: 0 }}><b>Rota compartilhada</b><span className="small muted">{r.d.split('-').reverse().join('/')}{r.w ? ` · ${r.w}` : ''}</span></div>
         </div>
         <a className="btn soft sm" href="/">Abrir o app</a>
       </header>

@@ -100,16 +100,16 @@ export function ShareRouteSheet({ open, onClose, date, ordered, cache, etaOf, st
   const canShare = typeof navigator !== 'undefined' && !!(navigator as any).share;
 
   return (
-    <Sheet open={open} onClose={onClose} title="Partilhar rota">
+    <Sheet open={open} onClose={onClose} title="Compartilhar rota">
       <div className="col">
         <p className="small muted">Envia a ordem das entregas, a hora prevista de cada uma, o total e um link para ver a rota no mapa (abre sem conta).</p>
-        <pre className="small" style={{ whiteSpace: 'pre-wrap', maxHeight: 220, overflow: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, padding: 12, margin: 0, fontFamily: 'inherit' }}>{text || 'A preparar…'}</pre>
+        <pre className="small" style={{ whiteSpace: 'pre-wrap', maxHeight: 220, overflow: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, padding: 12, margin: 0, fontFamily: 'inherit' }}>{text || 'Preparando…'}</pre>
         <div className="row wrap">
           <a className="btn lime grow" href={text ? `https://wa.me/?text=${encodeURIComponent(text)}` : undefined} target="_blank" rel="noreferrer"><WhatsIcon size={18} /> WhatsApp</a>
-          {canShare && <button className="btn soft grow" disabled={!text} onClick={shareNative}><Icon name="share" size={18} /> Partilhar</button>}
+          {canShare && <button className="btn soft grow" disabled={!text} onClick={shareNative}><Icon name="share" size={18} /> Compartilhar</button>}
           <button className="btn soft grow" disabled={!text} onClick={copy}><Icon name="copy" size={18} /> Copiar</button>
         </div>
-        {link && <a className="small" href={link} target="_blank" rel="noreferrer">Abrir o mapa partilhado</a>}
+        {link && <a className="small" href={link} target="_blank" rel="noreferrer">Abrir o mapa compartilhado</a>}
       </div>
     </Sheet>
   );

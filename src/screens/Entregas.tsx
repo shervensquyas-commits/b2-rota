@@ -25,7 +25,7 @@ function Nova({ data, photo }: { data: Data; photo: boolean }) {
     <>
       <TopBar title="Nova entrega" backTo="entregas" />
       <div className="page" style={{ maxWidth: 760 }}>
-        <DeliveryForm data={data} autoPhoto={photo} onCancel={() => back('entregas')} onSaved={(d, another) => { toast('Entrega guardada'); if (!another) go('entregas'); }} />
+        <DeliveryForm data={data} autoPhoto={photo} onCancel={() => back('entregas')} onSaved={(d, another) => { toast('Entrega salva'); if (!another) go('entregas'); }} />
       </div>
     </>
   );
@@ -37,7 +37,7 @@ function Editar({ data, id }: { data: Data; id: string }) {
     <>
       <TopBar title="Editar entrega" />
       <div className="page" style={{ maxWidth: 760 }}>
-        {d ? <DeliveryForm data={data} initial={d} onCancel={() => back()} onSaved={() => { toast('Alterações guardadas'); back(); }} /> : <p>Entrega não encontrada.</p>}
+        {d ? <DeliveryForm data={data} initial={d} onCancel={() => back()} onSaved={() => { toast('Alterações salvas'); back(); }} /> : <p>Entrega não encontrada.</p>}
       </div>
     </>
   );
@@ -94,7 +94,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
 
         {list.length === 0 ? (
           q ? <p className="muted">Nada encontrado para “{q}”.</p> :
-            <Empty title={`Sem entregas ${dayLabel(day).toLowerCase() === 'hoje' ? 'para hoje' : 'neste dia'}`} text="Adicione pela foto da etiqueta, pela morada ou importe uma lista."
+            <Empty title={`Sem entregas ${dayLabel(day).toLowerCase() === 'hoje' ? 'para hoje' : 'neste dia'}`} text="Adicione pela foto da etiqueta, pelo endereço ou importe uma lista."
               action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Foto da etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}>Escrever</button></div>} />
         ) : (
           <div className="card pad0">
@@ -104,7 +104,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
                   <span className={'seqn ' + (d.status === 'entregue' ? 'done' : d.status === 'falhou' ? 'fail' : '')}>{d.status === 'entregue' ? <Icon name="check" size={16} /> : d.seq != null ? d.seq + 1 : i + 1}</span>
                   <div className="dl-main">
                     <div className="dl-top">
-                      <span className="dl-addr">{addrLine(d) || 'Sem morada'}</span>
+                      <span className="dl-addr">{addrLine(d) || 'Sem endereço'}</span>
                       <b className="num dl-pay">{brl(payFor(d, data))}</b>
                     </div>
                     <span className="dl-sub">{[d.district, d.customer, q ? shortDate(d.date) : ''].filter(Boolean).join(' · ')}</span>
@@ -173,7 +173,7 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
           <div className="row" style={{ alignItems: 'flex-start' }}>
             <span className="badge-ic"><Icon name="pin" /></span>
             <div className="grow">
-              <h2>{addrLine(d) || 'Sem morada'}</h2>
+              <h2>{addrLine(d) || 'Sem endereço'}</h2>
               <p className="muted">{[d.district, d.city, d.cep && d.cep.replace(/(\d{5})(\d{3})/, '$1-$2')].filter(Boolean).join(' · ')}</p>
             </div>
           </div>
@@ -205,7 +205,7 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
         {d.status === 'pendente' ? (
           <div className="row">
             <button className="btn line grow" onClick={() => setFail(true)}><Icon name="calendarX" size={18} /> Não entregue</button>
-            <button className="btn lime grow lg" onClick={() => setDeliver(true)}><Icon name="check" /> Marcar como entregue</button>
+            <button className="btn lime grow" onClick={() => setDeliver(true)}><Icon name="check" size={18} /> Entregue</button>
           </div>
         ) : (<>
           {d.returnState === 'devolver' && <button className="btn lime lg" onClick={async () => { await patch<Delivery>(d.id, { returnState: 'devolvido', returnedAt: new Date().toISOString(), returnedBy: getSession()?.name }); toast('Pacote devolvido', 'ok'); }}><Icon name="check" /> Devolvi à base</button>}
@@ -250,7 +250,7 @@ function CsvImport({ open, onClose, data, day }: { open: boolean; onClose: () =>
   const load = async (f?: File) => {
     if (!f) return;
     const all = parseCsv(await f.text());
-    if (all.length < 2) { toast('O ficheiro não tem linhas.', 'err'); return; }
+    if (all.length < 2) { toast('O arquivo não tem linhas.', 'err'); return; }
     const head = all[0].map(h => h.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
     const idx: Record<string, number> = {};
     for (const [k, names] of Object.entries(COLS)) { const i = head.findIndex(h => names.map(n => n.normalize('NFD').replace(/[̀-ͯ]/g, '')).includes(h)); if (i >= 0) idx[k] = i; }
@@ -264,12 +264,12 @@ function CsvImport({ open, onClose, data, day }: { open: boolean; onClose: () =>
       if (r.date) { const m = r.date.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (m) date = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; else if (/^\d{4}-\d{2}-\d{2}$/.test(r.date)) date = r.date; }
       await save<Delivery>({ kind: 'delivery', date, status: 'pendente', customer: r.customer || '', phone: r.phone || '', street: r.street || '', number: r.number || '', complement: r.complement || '', district: r.district || '', city: r.city || 'Três Lagoas', cep: (r.cep || '').replace(/\D/g, ''), product: r.product || '', tracking: r.tracking || '', supplierId: sup?.id, packages: 1, notes: r.notes || '' } as any);
     }
-    setBusy(false); toast(`${rows.length} entregas importadas. A localizar no mapa…`); onClose();
+    setBusy(false); toast(`${rows.length} entregas importadas. Localizando no mapa…`); onClose();
   };
   return (
     <Sheet open={open} onClose={onClose} title="Importar lista (CSV)">
       <div className="col">
-        <p className="muted small">Colunas aceites: nome, telefone, rua, número, complemento, bairro, cep, cidade, produto, rastreio, fornecedor, data. Separador vírgula ou ponto e vírgula.</p>
+        <p className="muted small">Colunas aceitas: nome, telefone, rua, número, complemento, bairro, cep, cidade, produto, rastreio, fornecedor, data. Separador vírgula ou ponto e vírgula.</p>
         <input type="file" accept=".csv,text/csv" className="input" onChange={e => load(e.target.files?.[0])} />
         {rows.length > 0 && (
           <>

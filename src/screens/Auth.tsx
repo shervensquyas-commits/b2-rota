@@ -21,7 +21,7 @@ export function Logo({ size = 1 }: { size?: number }) {
   );
 }
 
-export function Splash({ text = 'A carregar o seu centro de entregas…' }: { text?: string }) {
+export function Splash({ text = 'Carregando o seu centro de entregas…' }: { text?: string }) {
   useCarregando();
   return (
     <div className="splash">
@@ -106,7 +106,7 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
           <img src="/icons/icon-192.png" alt="" style={{ width: 64, height: 64, borderRadius: 18, boxShadow: '0 16px 36px -12px rgba(0,0,0,.6)' }} />
           <div className="wordmark" style={{ fontSize: '2.2rem' }}><b>B2</b><br /><i>Rota</i></div>
         </div>
-        <p style={{ color: '#d9ccff', fontWeight: 600, marginTop: -6 }}>Menos quilómetros. Mais resultados.</p>
+        <p style={{ color: '#d9ccff', fontWeight: 600, marginTop: -6 }}>Menos quilômetros. Mais resultados.</p>
         <form className="auth-card" onSubmit={e => { e.preventDefault(); void submit(); }}>
           <h1 style={{ textAlign: 'center', fontSize: '1.3rem' }}>{mode === 'entrar' ? 'Acesse a sua conta' : 'Criar conta nova'}</h1>
           {upgrading ? <p className="callout info small" style={{ padding: 10 }}>Depois de entrar, confirme se quer passar para a conta os dados que já tem neste celular. Nada se perde.</p>
@@ -138,7 +138,7 @@ export function Login({ onDone, upgrading }: { onDone: (s: Session) => void; upg
             </>
           ) : (
             <>
-              <p className="muted small">A nuvem ainda não está ligada. Pode usar já; os dados ficam guardados neste aparelho.</p>
+              <p className="muted small">A nuvem ainda não está conectada. Pode usar já; os dados ficam salvos neste aparelho.</p>
               {nameField}
               {err && <p className="err">{err}</p>}
               <button type="button" className="btn lime lg block" onClick={local}>Começar <Icon name="right" /></button>
@@ -192,7 +192,7 @@ export function TeamSetup({ session, onDone }: { session: Session; onDone: (s: S
 
   const opts: { k: Kind; icon: string; t: string; d: string }[] = [
     { k: 'solo', icon: 'user', t: 'Só eu', d: 'Trabalho sozinho(a). Pode convidar alguém depois.' },
-    { k: 'nova', icon: 'users', t: 'Criar uma equipe', d: 'Duas ou mais pessoas a partilhar entregas, rotas e contas.' },
+    { k: 'nova', icon: 'users', t: 'Criar uma equipe', d: 'Duas ou mais pessoas compartilhando entregas, rotas e contas.' },
     { k: 'codigo', icon: 'key', t: 'Entrar numa equipe', d: 'Alguém já criou e passou-me um código.' },
   ];
 
@@ -251,7 +251,7 @@ function WelcomeVideo({ src, name, onClose, onSkip }: { src: string; name: strin
 }
 
 const TOUR = (first: string) => [
-  { icon: 'camera', t: `${first}, comece pela lista do dia`, d: 'Tire foto ou mande o PDF da lista da transportadora. O app lê as moradas e põe tudo no mapa.' },
+  { icon: 'camera', t: `${first}, comece pela lista do dia`, d: 'Tire foto ou mande o PDF da lista da transportadora. O app lê os endereços e põe tudo no mapa.' },
   { icon: 'route', t: 'Um toque e a rota fica pronta', d: 'A melhor ordem das paradas, a hora de cada entrega e navegação pelo app, Waze ou Google Maps.' },
 ];
 

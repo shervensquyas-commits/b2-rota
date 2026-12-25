@@ -247,22 +247,22 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                 <Icon name="right" size={16} />
               </button>
             </div>
-            {(!cache || stale) && pending.length > 0 && <p className="small muted" role="status">Origem escolhida: {startC.type === 'gps' ? 'GPS atual' : startC.type === 'auto' && isToday ? 'Automático (GPS atual)' : startLabel(startC, pendingAll)} — toque em <b>Otimizar rota</b> para calcular. {!provisionalStart && 'Estimativa parcial, sem o trecho de saída.'} {cache && 'A ordem guardada não mudou.'}</p>}
+            {(!cache || stale) && pending.length > 0 && <p className="small muted" role="status">Origem escolhida: {startC.type === 'gps' ? 'GPS atual' : startC.type === 'auto' && isToday ? 'Automático (GPS atual)' : startLabel(startC, pendingAll)} — toque em <b>Otimizar rota</b> para calcular. {!provisionalStart && 'Estimativa parcial, sem o trecho de saída.'} {cache && 'A ordem salva não mudou.'}</p>}
             {recentManualPin && stale && <p className="small muted" role="status">Pino alterado. Confira e otimize a rota quando estiver pronta.</p>}
             {legacy && <p className="small muted" role="status">Rota anterior preservada. Confira os pontos; a linha não aparece e os tempos são aproximados. Refaça a rota para atualizar.</p>}
             {orderChanged && !legacy && <p className="small muted" role="status">A ordem mudou depois do cálculo. Vale a ordem da lista; a linha, os km e os tempos são aproximados.</p>}
-            {cache && !stale && <p className="small muted" role="status">Origem calculada: {cache.startSource === 'gps' ? 'GPS da montagem' : cache.startSource === 'base' ? 'Base: ' + (cache.start?.label || 'cadastrada') : cache.start?.label || (s.base && cache.startSource !== 'free' ? 'Base (rota guardada)' : 'Início livre / não informado')}{cache.startFallback ? ' · GPS indisponível' : ''}. Para mudar, escolha o início e recalcule.</p>}
+            {cache && !stale && <p className="small muted" role="status">Origem calculada: {cache.startSource === 'gps' ? 'GPS da montagem' : cache.startSource === 'base' ? 'Base: ' + (cache.start?.label || 'cadastrada') : cache.start?.label || (s.base && cache.startSource !== 'free' ? 'Base (rota salva)' : 'Início livre / não informado')}{cache.startFallback ? ' · GPS indisponível' : ''}. Para mudar, escolha o início e recalcule.</p>}
             <p className="small muted" style={{ margin: 0 }}>B = base cadastrada · números = paradas · ▶ = origem da montagem (quando calculada), não localização ao vivo. Sua posição atual aparece na navegação com GPS disponível.</p>
             {cache && !stale && ordered.length > 0 && (
               <div className="row wrap small" style={{ gap: 10 }}>
-                <span className="muted" style={{ width: '100%' }}>Os números são a <b>ordem das paradas</b>. “5·3” = parada 5 com 3 pacotes na mesma morada.</span>
+                <span className="muted" style={{ width: '100%' }}>Os números são a <b>ordem das paradas</b>. “5·3” = parada 5 com 3 pacotes no mesmo endereço.</span>
                 <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#16a34a' }} /> começa: {addrLine(ordered[0])}</span>
                 <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#e11d48' }} /> termina: {addrLine(ordered[ordered.length - 1])}</span>
                 {s.base && <span className="row" style={{ gap: 4 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: '#1f0b4d', border: '2px solid var(--lime)' }} /> B = base cadastrada (não necessariamente início)</span>}
               </div>
             )}
             <div className="row between wrap" style={{ gap: 8 }}>
-              <p className="small muted" style={{ margin: 0 }}>Moradas e tempos: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a> · © OpenStreetMap</p>
+              <p className="small muted" style={{ margin: 0 }}>Endereços e tempos: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a> · © OpenStreetMap</p>
               {cache && ordered.length > 1 && <button className="btn ghost sm" onClick={() => setReportOpen(true)}><Icon name="alert" size={16} /> Reportar problema na rota</button>}
             </div>
             {mapOk === false && <button className="callout info" style={{ border: 0, textAlign: 'left', width: '100%' }} onClick={() => go('perfil/mapa')}><Icon name="download" /><p className="grow">Baixe o mapa de Três Lagoas para usar a rota sem internet.</p><Icon name="right" size={18} /></button>}
@@ -274,7 +274,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
               <>
                 <div className="card">
                   <div className="row between" style={{ marginBottom: 10 }}>
-                    <div className="row"><Icon name="pin" size={18} style={{ color: 'var(--brand)' }} /><h3>{!cache || stale ? 'Rota por otimizar' : legacy ? 'Rota guardada' : orderChanged ? 'Ordem alterada' : 'Rota otimizada'}</h3>{cache && !stale && !legacy && !orderChanged && <span className="chip lime">{cache.source === 'osrm' ? 'pelas ruas' : 'estimada'}</span>}</div>
+                    <div className="row"><Icon name="pin" size={18} style={{ color: 'var(--brand)' }} /><h3>{!cache || stale ? 'Rota por otimizar' : legacy ? 'Rota salva' : orderChanged ? 'Ordem alterada' : 'Rota otimizada'}</h3>{cache && !stale && !legacy && !orderChanged && <span className="chip lime">{cache.source === 'osrm' ? 'pelas ruas' : 'estimada'}</span>}</div>
                   </div>
                   <div className="grid g4 collapse">
                     <div className="stat"><b>{unitsOf(pending)}</b><span>{unitsOf(pending) !== pending.length ? 'Pacotes' : 'Entregas'}{cache && !stale && nStops !== unitsOf(pending) ? ` · ${nStops} paradas` : ''}</span></div>
@@ -299,8 +299,8 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                     <button className="btn lime grow" disabled={busy || !pending.length} onClick={async () => { const a = startAction({ cached: !!cache, stale: !!stale, ordered: hasOrder(ordered) }); if (a === 'perguntar') return setAsk('iniciar'); if (a === 'calcular' && !await optimize()) return; go('rotas/nav'); }}>Iniciar rota <Icon name="play" size={16} /></button>
                   </div>
                   <div className="row wrap" style={{ marginTop: 8, gap: 6 }}>
-                    <button className="btn ghost sm grow" disabled={!ordered.length} onClick={() => setStopSheet({ edit: null })}><Icon name="plus" size={16} /> Paragem</button>
-                    {cache && !stale && <button className="btn ghost sm grow" onClick={() => setShare(true)}><Icon name="share" size={16} /> Partilhar</button>}
+                    <button className="btn ghost sm grow" disabled={!ordered.length} onClick={() => setStopSheet({ edit: null })}><Icon name="plus" size={16} /> Parada</button>
+                    {cache && !stale && <button className="btn ghost sm grow" onClick={() => setShare(true)}><Icon name="share" size={16} /> Compartilhar</button>}
                     <button className="btn ghost sm grow" disabled={!all.length} onClick={() => setClear(true)}><Icon name="trash" size={16} /> Apagar rota</button>
                   </div>
                 </div>
@@ -310,7 +310,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
                 )}
                 {missing.length > 0 && (
                   <div className="callout warn"><Icon name="alert" /><div className="grow"><p><b>{missing.length} sem ponto no mapa</b> {online ? '(a localizar…)' : '(sem internet)'}. Toque para marcar:</p>
-                    <div className="row wrap" style={{ marginTop: 6 }}>{missing.slice(0, 6).map(d => <a key={d.id} className="chip gray" href={'#entregas/editar/' + d.id}>{addrLine(d) || d.customer || 'sem morada'}</a>)}</div></div></div>
+                    <div className="row wrap" style={{ marginTop: 6 }}>{missing.slice(0, 6).map(d => <a key={d.id} className="chip gray" href={'#entregas/editar/' + d.id}>{addrLine(d) || d.customer || 'sem endereço'}</a>)}</div></div></div>
                 )}
                 <div className="card pad0">
                   <div className="list">
@@ -388,11 +388,11 @@ function StopRow({ s, onEdit }: { s: RouteStop; onEdit: () => void }) {
 function LearnCard({ runs, model, settings }: { runs: ReturnType<typeof routeRuns>; model: ReturnType<typeof routeModel>; settings: Data['settings'] }) {
   return (
     <div className="card col">
-      <div className="row"><span className="badge-ic"><Icon name="chart" size={18} /></span><div className="grow"><h3>O app a aprender</h3>
+      <div className="row"><span className="badge-ic"><Icon name="chart" size={18} /></span><div className="grow"><h3>O app está aprendendo</h3>
         <p className="small muted">{model.learned
-          ? `Com ${model.samples} entregas medidas: ${num(model.stopMin, 1)} min na porta e o carro ${model.driveFactor >= 1 ? Math.round((model.driveFactor - 1) * 100) + '% mais lento' : Math.round((1 - model.driveFactor) * 100) + '% mais rápido'} que o mapa. As próximas rotas já usam isto.`
-          : `Ainda a medir (${model.samples}/8 entregas). Basta marcar “Entregue” na hora em cada porta, seguindo a rota otimizada.`}</p></div></div>
-      {model.learned && <button className="btn ghost sm" onClick={async () => { await saveSettings(settings, { learnSince: new Date().toISOString() }); toast('Aprendizagem recomeçada: volta a usar os valores de partida.', 'ok'); }}>Os tempos estão estranhos? Recomeçar a aprendizagem</button>}
+          ? `Com ${model.samples} entregas medidas: ${num(model.stopMin, 1)} min na porta e ${Math.abs(model.driveFactor - 1) < .005 ? 'o carro no mesmo ritmo do mapa' : `o carro ${Math.round(Math.abs(model.driveFactor - 1) * 100)}% mais ${model.driveFactor > 1 ? 'lento' : 'rápido'} que o mapa`}. As próximas rotas já usam isto.`
+          : `Ainda medindo (${model.samples}/8 entregas). Basta marcar “Entregue” na hora em cada porta, seguindo a rota otimizada.`}</p></div></div>
+      {model.learned && <button className="btn ghost sm" style={{ whiteSpace: 'normal' }} onClick={async () => { await saveSettings(settings, { learnSince: new Date().toISOString() }); toast('Aprendizagem recomeçada: volta a usar os valores de partida.', 'ok'); }}>Tempos estranhos? Recomeçar</button>}
       {runs.length > 0 && (
         <div className="list" style={{ margin: '0 -16px' }}>
           {runs.slice(0, 5).map(r => (
@@ -465,7 +465,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
   // paragem a seguir (abastecer, comer…): avisa por voz uma vez
   const stopSaid = useRef('');
   useEffect(() => {
-    if (nextStop && stopSaid.current !== nextStop.id && (inApp || done > 0)) { stopSaid.current = nextStop.id; speak(`Agora é hora de ${nextStop.type === 'abastecer' ? 'abastecer' : nextStop.type === 'comer' ? 'comer' : 'uma paragem'}: ${nextStop.durMin} minutos.`); }
+    if (nextStop && stopSaid.current !== nextStop.id && (inApp || done > 0)) { stopSaid.current = nextStop.id; speak(`Agora é hora de ${nextStop.type === 'abastecer' ? 'abastecer' : nextStop.type === 'comer' ? 'comer' : 'uma parada'}: ${nextStop.durMin} minutos.`); }
   }, [nextStop?.id, done]);
 
   // origem: GPS → entrega anterior → base
@@ -607,7 +607,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
                 {next.notes && <p className="small" style={{ background: 'rgba(255,255,255,.1)', padding: 8, borderRadius: 10 }}>📝 {next.notes}</p>}
                 {!inApp && (
                   <div className="row">
-                    <button className="btn lime grow" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={18} /> {busy ? 'A calcular…' : 'Navegar no app'}</button>
+                    <button className="btn lime grow" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={18} /> {busy ? 'Calculando…' : 'Navegar no app'}</button>
                     <button className="btn line sm" disabled={busy} onClick={() => startInApp(true)} title="Ver o percurso animado"><Icon name="play" size={16} /> Simular</button>
                   </div>
                 )}
@@ -658,7 +658,7 @@ function NavMode({ data, ordered, pins, lines, date, model, slots }: { data: Dat
 const PROBLEMS = [
   ['vai-e-volta', 'Vai e volta / ordem estranha'],
   ['caminho-longo', 'Caminho mais longo que o normal'],
-  ['pino-errado', 'Pino no sítio errado'],
+  ['pino-errado', 'Pino no lugar errado'],
   ['tempo-errado', 'Tempo muito diferente do real'],
   ['outro', 'Outro'],
 ] as const;
@@ -672,7 +672,7 @@ function ReportSheet({ open, onClose, snap }: { open: boolean; onClose: () => vo
     setBusy(true);
     const ok = await manualReport(snap(), probs, txt);
     setBusy(false); onClose();
-    toast(ok ? 'Obrigado! O problema foi enviado para melhorarmos as rotas.' : 'Ainda não foi enviado. Ficou guardado neste aparelho e tento de novo quando a internet voltar ou ao abrir o app.', ok ? 'ok' : 'info');
+    toast(ok ? 'Obrigado! O problema foi enviado para melhorarmos as rotas.' : 'Ainda não foi enviado. Ficou salvo neste aparelho e tento de novo quando a internet voltar ou ao abrir o app.', ok ? 'ok' : 'info');
   };
   return (
     <Sheet open={open} onClose={onClose} title="Reportar problema na rota">
@@ -685,9 +685,9 @@ function ReportSheet({ open, onClose, snap }: { open: boolean; onClose: () => vo
           </label>
         ))}
         <textarea id="report-txt" className="input" rows={3} placeholder="Ex.: da parada 7 foi para o outro lado da cidade e voltou para a 9" value={txt} onChange={e => setTxt(e.target.value)} />
-        <p className="tiny muted" style={{ margin: 0 }}>Vão as moradas (rua, número, bairro) e as coordenadas. Não vão nomes de clientes, telefones nem fotos.</p>
+        <p className="tiny muted" style={{ margin: 0 }}>Vão os endereços (rua, número, bairro) e as coordenadas. Não vão nomes de clientes, telefones nem fotos.</p>
         <a className="small" href="#perfil/ajuda" onClick={onClose}>Outro problema ou sugestão sobre o app?</a>
-        <button className="btn lime lg block" disabled={busy || (!probs.length && txt.trim().length < 3)} onClick={send}>{busy ? 'A enviar…' : 'Enviar relatório'}</button>
+        <button className="btn lime lg block" disabled={busy || (!probs.length && txt.trim().length < 3)} onClick={send}>{busy ? 'Enviando…' : 'Enviar relatório'}</button>
       </div>
     </Sheet>
   );

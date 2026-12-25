@@ -118,7 +118,7 @@ function Miolo() {
     return () => { live = false; };
   }, [session?.mode, session?.teamId, session?.userId]);
   const moveLocalData = async (o: MigrationOffer) => {
-    try { const n = await confirmMigration(o); toast(`${n} registos deste celular passaram para a conta. ☁️`, 'ok'); }
+    try { const n = await confirmMigration(o); toast(`${n} registros deste celular passaram para a conta. ☁️`, 'ok'); }
     catch (e: any) { toast(String(e?.message || e), 'err'); }
   };
 
@@ -142,7 +142,7 @@ function Miolo() {
     <>
       <Main key={session.mode + session.userId + session.teamId} />
       {offer && <Confirm open onClose={() => setOffer(null)} title="Passar os dados para a conta?" ok="Passar"
-        text={`Há ${offer.count} registos de ${offer.from} guardados só neste aparelho. Passam para a conta ${offer.email}${offer.teamName ? `, equipe ${offer.teamName}` : ''}, e toda a equipe os vê. Se cancelar, continuam guardados aqui, sem aparecer nesta conta.`}
+        text={`Há ${offer.count} registros de ${offer.from} salvos só neste aparelho. Passam para a conta ${offer.email}${offer.teamName ? `, equipe ${offer.teamName}` : ''}, e toda a equipe os vê. Se cancelar, continuam salvos aqui, sem aparecer nesta conta.`}
         onOk={() => void moveLocalData(offer)} />}
       {welcome && <Welcome name={session.name} onClose={() => { setWelcome(false); void db.meta.put({ key: 'welcome:' + session.name, value: Date.now() }); }} />}
     </>
@@ -183,7 +183,7 @@ function Main() {
   useEffect(() => { const on = () => { void geocodeMissing(() => dataRef.current.deliveries); void flushReports(); void flushFeedback(); }; addEventListener('online', on); return () => removeEventListener('online', on); }, []);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
-  if (!data.ready) return <Splash text="A abrir os seus dados…" />;
+  if (!data.ready) return <Splash text="Abrindo os seus dados…" />;
   if (!data.settings.onboarded) return <><Onboarding data={data} /><Toasts /></>;
 
   const screen = route.screen;
@@ -219,7 +219,7 @@ function Main() {
       </nav>
       <main className="main">
         <UpdateBar /><MaintBar /><PreviewBar /><LiveBar key={session.userId} uid={session.userId} data={data} pending={sync?.pending || 0} />
-        {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica guardado e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
+        {!online && <div className="offline-bar" role="status"><Icon name="wifiOff" size={14} /> Modo offline · tudo fica salvo e sincroniza quando a internet voltar{sync?.pending ? ` (${sync.pending} por enviar)` : ''}</div>}
         {showGoal && <DailyGoalBar />}
         <ScreenGuard key={screen}><Suspense fallback={<div className="page"><div className="skeleton" style={{ height: 300 }} /></div>}>{el}</Suspense></ScreenGuard>
       </main>
@@ -246,7 +246,7 @@ function Main() {
 export function syncLabel(s?: SyncState) {
   if (!s || s.status === 'off' || getSession()?.mode === 'local') return s?.held ? `Só neste aparelho · ${s.held} à parte` : 'Só neste aparelho';
   if (s.status === 'offline') return s.pending ? `Offline · ${s.pending} por enviar` : 'Offline';
-  if (s.status === 'syncing') return 'A sincronizar…';
+  if (s.status === 'syncing') return 'Sincronizando…';
   if (s.status === 'error') return 'Erro ao sincronizar';
   if (s.conflicts) return `${s.conflicts} em conflito · reveja`;
   if (s.failed) return `${s.pending} por enviar · ${s.failed} com erro`;

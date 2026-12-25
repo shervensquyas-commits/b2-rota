@@ -26,7 +26,7 @@ export async function offlineStatus(): Promise<OfflineStatus | null> {
 
 // Baixa o mapa de Três Lagoas (ruas, nomes, ícones) para funcionar sem internet.
 export async function downloadRegion(onProgress: (done: number, total: number) => void, signal?: AbortSignal) {
-  if (!('caches' in window)) throw new Error('Este navegador não permite guardar o mapa.');
+  if (!('caches' in window)) throw new Error('Este navegador não permite salvar o mapa.');
   const cache = await caches.open(CACHE);
   const get = async (url: string) => {
     const hit = await cache.match(url);

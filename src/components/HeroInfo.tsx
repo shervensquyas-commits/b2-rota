@@ -85,7 +85,7 @@ export function HeroInfo({ data }: { data: Data }) {
               <span className="wx-place">📍 {here.gps ? (here.city || 'Aqui') : (data.settings.base ? 'Base' : 'Três Lagoas')}{!here.gps ? ' (sem GPS)' : ''}</span>
             </div>
           </>
-        ) : <span className="small" style={{ color: '#d9ccff' }}>{failed ? 'Clima sem ligação' : 'A carregar o clima…'}</span>}
+        ) : <span className="small" style={{ color: '#d9ccff' }}>{failed ? 'Clima sem conexão' : 'Carregando o clima…'}</span>}
       </div>
       {v && (
         <div className={'wx-verdict ' + v.tone}>

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Sheet } from './ui';
 import { Icon } from './Icon';
 import { searchKB, KB_ITEMS } from '../lib/kb';
-import { go, useData, useOnline } from '../lib/store';
+import { go, useData, useOnline, useRoute } from '../lib/store';
 import { periodToday, periodWeek, periodMonth } from '../lib/calc';
 import { brl } from '../lib/format';
 import { getSession } from '../lib/db';
@@ -63,12 +63,12 @@ export function Assistant() {
     setMsgs([...next, reply]); setBusy(false);
   };
 
-  useSeason();
+  useSeason(); const rt = useRoute();
   const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
 
   return (
     <>
-      <button className="fab" aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
+      <button className={'fab' + (rt.screen === 'inicio' ? '' : ' canto')} aria-label="Abrir assistente B2-Bot" onClick={() => setOpen(true)}>
         <Bot head live />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="B2-Bot · ajuda">
@@ -76,7 +76,7 @@ export function Assistant() {
         <div className="chat">
           <div className="bubble bot">
             Olá{name ? `, ${name}` : ''}! Sou o B2-Bot 💜 Pergunte-me qualquer coisa sobre o app.
-            {!online && <><br /><span className="small muted">Sem internet agora: respondo com o guia guardado no celular.</span></>}
+            {!online && <><br /><span className="small muted">Sem internet agora: respondo com o guia salvo no celular.</span></>}
           </div>
           {msgs.map((m, i) => (
             <div key={i} className={'bubble ' + (m.role === 'user' ? 'me' : 'bot')}>

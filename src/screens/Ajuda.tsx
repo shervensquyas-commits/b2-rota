@@ -37,7 +37,7 @@ export function Ajuda() {
     setBusy(true);
     const ok = await sendFeedback({ kind, area, message: msg.trim(), image: img || undefined });
     setBusy(false);
-    toast(ok ? 'Recebido, obrigado! Vamos analisar e responder aqui.' : 'Sem internet: guardei e envio sozinho quando voltar a ligação.', ok ? 'ok' : 'info');
+    toast(ok ? 'Recebido, obrigado! Vamos analisar e responder aqui.' : 'Sem internet: salvei e envio sozinho quando voltar a conexão.', ok ? 'ok' : 'info');
     setKind(null); setArea(''); setMsg(''); setImg(''); void load();
   };
 
@@ -68,8 +68,8 @@ export function Ajuda() {
               <label className="btn soft sm" style={{ cursor: 'pointer' }}><Icon name="camera" size={16} /> {img ? 'Trocar imagem' : 'Juntar print (opcional)'}<input type="file" accept="image/*" hidden onChange={e => void pick(e.target.files?.[0])} /></label>
               {img && <><img src={img} alt="Print anexado" style={{ height: 56, borderRadius: 8, border: '1px solid var(--line)' }} /><button className="btn ghost sm" onClick={() => setImg('')}>Tirar</button></>}
             </div>
-            <p className="tiny muted" style={{ margin: 0 }}>Vai junto: o seu nome, e-mail, a versão do app e o tipo de celular. Não vão as suas entregas nem moradas.</p>
-            <button className="btn lime lg block" disabled={busy || !area || msg.trim().length < 5} onClick={send}>{busy ? 'A enviar…' : 'Enviar'} <Icon name="right" size={18} /></button>
+            <p className="tiny muted" style={{ margin: 0 }}>Vai junto: o seu nome, e-mail, a versão do app e o tipo de celular. Não vão as suas entregas nem endereços.</p>
+            <button className="btn lime lg block" disabled={busy || !area || msg.trim().length < 5} onClick={send}>{busy ? 'Enviando…' : 'Enviar'} <Icon name="right" size={18} /></button>
           </>
         )}
       </div>
