@@ -1,7 +1,6 @@
 import { resolveRouteStart, usableGps, RouteStartError, lastRouteStop } from '../lib/routeStart';
 import { liveWhy } from '../lib/live';
 import { arrive, failed, feed, metres, newTrack, offRoute, signal, SURE_ACC, type Fix, type Near, type Off, type Signal, type Track } from '../lib/gpsTrack';
-import {recordDiagnostic} from '../lib/diagnostic';
 import { mascot } from '../lib/season';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { navRoute, pointAt, project, speak, setVoice, stepAlong, fmtDist, type NavRoute, type Step } from '../lib/nav';
@@ -105,12 +104,12 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       liveWhy(auto ? 'o app recalculou sozinho, antes de a rota começar' : here ? 'ela tocou em Refazer daqui' : 'ela tocou em Otimizar');
       const r = await runOptimize({ all, pending: pendingRaw, date, s, model, sp: chosen.point, sigOf, base: located, startSource: chosen.source, startFallback: chosen.fallback, plans: data.plans, allow });
       if (!r) return false;
-      void recordDiagnostic(chosen.source,chosen.fallback); const plan = r.plan; setCache(r.cached); setManual(date, false); startChoicePending.current = false;
+      const plan = r.plan; setCache(r.cached); setManual(date, false); startChoicePending.current = false;
       if (chosen.fallback) toast('GPS indisponível. Rota calculada com ' + chosen.label + ', não com a posição atual.', 'info');
       toast(plan.source === 'osrm' ? 'Rota otimizada pelas ruas ✨' : 'Rota otimizada (estimativa, sem internet)', plan.source === 'osrm' ? 'ok' : 'info');
       return true;
     } catch (e) {
-      void recordDiagnostic('unknown',false,e instanceof RouteStartError&&(here||startC.type==='gps'||(startC.type==='auto'&&date===today()))?'gps_unavailable':'route_failed'); toast(e instanceof RouteStartError || e instanceof RouteChanged ? e.message : 'Não consegui otimizar agora. Tente de novo.', 'err'); if (e instanceof RouteStartError && e.needsChoice) setStartSheet(true); return false;
+      toast(e instanceof RouteStartError || e instanceof RouteChanged ? e.message : 'Não consegui otimizar agora. Tente de novo.', 'err'); if (e instanceof RouteStartError && e.needsChoice) setStartSheet(true); return false;
     } finally { setBusy(false); }
   };
 

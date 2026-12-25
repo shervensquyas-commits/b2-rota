@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import {diagnosticEnabled,diagnosticCanReview,diagnosticEligibility,subscribeDiagnostic,diagnosticState} from '../lib/diagnostic'; import {DiagnosticScreen,DiagnosticReviewer} from './Diagnostic';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Confirm, Field, NumInput, Seg, Sheet, Toggle, TopBar, avatarFor, compressImage } from '../components/ui';
 import { AddressSearch } from '../components/AddressSearch';
@@ -26,8 +25,6 @@ import { isMobile, useInstall } from '../components/InstallBanner';
 
 export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const sub = route.sub;
-  if (diagnosticEnabled && sub === 'diagnostic') return <Wrap title="Diagnóstico"><DiagnosticScreen /></Wrap>;
-  if (diagnosticEnabled && sub === 'diagnostic-review') return <Wrap title="Revisão de diagnóstico"><DiagnosticReviewer /></Wrap>;
   if (sub === 'carro') return <Wrap title="Carro e combustível"><CarroCfg data={data} /></Wrap>;
   if (sub === 'ganhos') return <Wrap title="Ganhos"><GanhosCfg data={data} /></Wrap>;
   if (sub === 'fornecedores') return <Wrap title="Fornecedores"><Fornecedores data={data} /></Wrap>;
@@ -55,12 +52,9 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const [sounds, setSounds] = useState(() => { try { return localStorage.getItem('b2-sons') !== '0'; } catch { return true; } });
   useEffect(() => { teamMembers().then(setMembers); }, []);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [diagReviewer,setDiagReviewer]=useState(false);const [diagEligible,setDiagEligible]=useState(false);const diagSession=useSyncExternalStore(subscribeDiagnostic,diagnosticState);useEffect(()=>{if(diagSession.session||diagSession.pendingRevoke)setDiagEligible(false)},[diagSession.session?.id,diagSession.pendingRevoke]);useEffect(()=>{let on=true;setDiagReviewer(false);setDiagEligible(false);if(diagnosticEnabled&&s.mode==='cloud'){void diagnosticCanReview().then(v=>{if(on)setDiagReviewer(v)});void diagnosticEligibility().then(v=>{if(on)setDiagEligible(!!v)})}return()=>{on=false}},[s.userId,s.mode]);
   useEffect(() => { if (s.mode === 'cloud' && supabase) void supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => {}); }, [s.mode]);
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
   const items: [string, string, string, string][] = [
-    ...(diagnosticEnabled && s.mode==='cloud' && (diagEligible||!!diagSession.session||!!diagSession.pendingRevoke) ? [['perfil/diagnostic','route','Compartilhar diagnóstico','Opcional; somente categorias e contagens'] as [string,string,string,string]] : []),
-    ...(diagnosticEnabled && diagReviewer ? [['perfil/diagnostic-review','bars','Revisão de diagnóstico','Consulta com consentimento'] as [string,string,string,string]] : []),
     ['perfil/ajuda', 'chat', 'Problemas e sugestões', 'Reportar um erro, sugerir melhorias ou tirar dúvidas'],
     ['perfil/carro', 'car', 'Carro e combustível', `${data.vehicle?.model || '—'} · ${brl(data.settings.fuelPrice)}/L`],
     ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por pacote${(data.settings.payHolidayX ?? 1) !== 1 ? ` · feriado ${data.settings.payHolidayX}×` : ''} · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
