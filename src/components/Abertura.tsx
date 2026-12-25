@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { calmo, visual3d } from '../lib/visual3d';
-import { useSeason, type Season } from '../lib/season';
+import { season, useSeason, type Season } from '../lib/season';
 import { onRoute } from '../lib/version';
 import { novo } from '../novo/novo';
 import './Tresd.css';
@@ -14,17 +14,27 @@ const FRASES: Record<string, string> = { natal: 'Carregando o trenó…', anonov
 
 // Filmes prontos (feitos no Blender): mais bonitos e mais leves para o celular do que desenhar o 3D na hora.
 const V = '3', filmeDe = (f: Season | null) => f?.img || 'b2'; // um filme por roupa do mascote
-const pega = async (n: string) => { const r = await fetch(`/media/abertura/${n}.mp4?v=${V}`); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
-const baixa = (f: Season | null) => pega(filmeDe(f)).catch(e => { if (!f || !navigator.onLine) throw e; return pega('b2'); });
+const pega = async (n: string, sig?: AbortSignal) => { const r = await fetch(`/media/abertura/${n}.mp4?v=${V}`, { signal: sig }); if (!r.ok || !/video/.test(r.headers.get('content-type') || '')) throw Error('filme ' + r.status); return URL.createObjectURL(await r.blob()); };
+const baixa = (f: Season | null, sig: AbortSignal) => pega(filmeDe(f), sig).catch(e => { if (!f || sig.aborted || !navigator.onLine) throw e; return pega('b2', sig); });
+// A abertura nunca disputa a internet com as entregas: o filme é baixado depois, com calma, e só toca quando já está no celular.
+const GUARDADO = 'b2-filme', TOCOU = 'b2-filme-hora', PAUSA = 3 * 36e5;
+const le = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, grava = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
+const pronto = () => le(GUARDADO) === filmeDe(season()) + V, descansou = () => Math.abs(Date.now() - Number(le(TOCOU))) > PAUSA;
+/** Guarda o filme da época no celular. Fica para outra hora se a internet for fraca ou estiver em economia de dados. */
+export async function guardaFilme() {
+  const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection, n = filmeDe(season());
+  if (pronto() || calmo() || onRoute() || !navigator.onLine || !navigator.serviceWorker?.controller || c?.saveData || (c?.effectiveType && c.effectiveType !== '4g')) return;
+  try { URL.revokeObjectURL(await pega(n)); grava(GUARDADO, n + V); } catch { /* tenta na próxima vez */ }
+}
 
-export function Abertura() { const f = useSeason(), [vai] = useState(() => (visual3d() || novo()) && !calmo() && !onRoute() && !/ver-rota|confirmado/.test(location.href) && !document.hidden); return vai ? <Video festa={f} /> : null; }
+export function Abertura() { const f = useSeason(), [vai] = useState(() => pronto() && descansou() && (visual3d() || novo()) && !calmo() && !onRoute() && !/ver-rota|confirmado/.test(location.href) && !document.hidden); return vai ? <Video festa={f} /> : null; }
 /** Abertura em filme. Fica no último quadro enquanto o app ainda carrega. */
 export function Video({ festa: f, ver, fim }: { festa: Season | null; ver?: boolean; fim?: () => void }) {
   const ocupado = useOcupado(), v = useRef<HTMLVideoElement>(null), [src, setSrc] = useState(''), [viu, setViu] = useState(false), [acabou, setAcabou] = useState(false), [sai, setSai] = useState(false), [on, setOn] = useState(true);
   const fecha = () => setSai(true);
-  useEffect(() => { let vivo = true, url = ''; const desiste = setTimeout(() => { if (!v.current || v.current.currentTime < .05) fecha(); }, ver ? 15000 : 2600);
-    void baixa(f).then(u => { url = u; if (vivo) setSrc(u); else URL.revokeObjectURL(u); }).catch(e => { console.warn('abertura', e); if (vivo) fecha(); });
-    return () => { vivo = false; clearTimeout(desiste); if (url) URL.revokeObjectURL(url); }; }, []);
+  useEffect(() => { let vivo = true, url = ''; const corta = new AbortController(); if (!ver) grava(TOCOU, String(Date.now())); const desiste = setTimeout(() => { if (!v.current || v.current.currentTime < .05) fecha(); }, ver ? 15000 : 2600);
+    void baixa(f, corta.signal).then(u => { url = u; if (vivo) setSrc(u); else URL.revokeObjectURL(u); }).catch(e => { if (vivo) { console.warn('abertura', e); fecha(); } });
+    return () => { vivo = false; corta.abort(); clearTimeout(desiste); if (url) URL.revokeObjectURL(url); }; }, []);
   useEffect(() => { if (src) v.current?.play().catch(() => fecha()); }, [src]);
   useEffect(() => { if (acabou && (ver || !ocupado)) { const t = setTimeout(fecha, 250); return () => clearTimeout(t); } }, [acabou, ocupado]);
   useEffect(() => { if (!sai) return; const t = setTimeout(() => { setOn(false); fim?.(); }, 520); return () => clearTimeout(t); }, [sai]);

@@ -38,20 +38,8 @@ import { Historico } from './screens/Historico';
 import { Relatorio } from './screens/Relatorio';
 import { startReminderLoop } from './lib/notify';
 import { autoFuel } from './lib/fuelAuto';
+import { lazyRetry } from './lib/lazy';
 
-// Depois de uma atualização, a versão antiga pode pedir ficheiros que já não existem:
-// em vez de ecrã preto, recarrega uma vez para apanhar a versão nova.
-function lazyRetry<P>(load: () => Promise<{ default: React.ComponentType<P> }>) {
-  return lazy(() => load().then(m => { try { sessionStorage.removeItem('b2-chunk-reload'); } catch { /* */ } return m; }).catch(async (e) => {
-    let tried = false; try { tried = sessionStorage.getItem('b2-chunk-reload') === '1'; sessionStorage.setItem('b2-chunk-reload', '1'); } catch { /* */ }
-    if (!tried) {
-      try { for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.update(); } catch { /* */ }
-      location.reload();
-      return new Promise<{ default: React.ComponentType<P> }>(() => {});
-    }
-    throw e;
-  }));
-}
 const Rotas = lazyRetry(() => import('./screens/Rotas'));
 const Carro = lazyRetry(() => import('./screens/Carro'));
 const Admin = lazyRetry(() => import('./screens/Admin'));

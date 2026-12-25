@@ -34,3 +34,6 @@ startUpdates();
 
 // acesso para diagnóstico na consola (suporte)
 import('./lib/db').then(async m => { (window as any).__b2 = { db: m.db, save: m.save, setSession: m.setSession, botSay: (await import('./lib/botSay')).botSay }; });
+
+// peças pesadas: só depois de o app estar na tela
+setTimeout(() => { void import('./components/MapView').then(m => m.adiantaMapa()); void import('./components/Abertura').then(m => m.guardaFilme()); }, 4000);
