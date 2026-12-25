@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { payRate } from '../lib/pay';
 import { Packs } from './Packs';
 import { Icon, WhatsIcon } from './Icon';
@@ -47,21 +47,24 @@ export function ContactRow({ d, dark }: { d: Delivery; dark?: boolean }) {
 
 const EMPTY_FORM = { customer: '', phone: '', street: '', number: '', complement: '', district: '', city: 'Três Lagoas', cep: '', product: '', tracking: '', supplierId: '', packages: 1, notes: '', date: today(), lat: undefined as number | undefined, lng: undefined as number | undefined };
 
-export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { data: Data; initial?: Delivery; autoPhoto?: boolean; onSaved: (d: Delivery, another: boolean) => void; onCancel: () => void }) {
+/** No modo "Escrever" o endereço basta: o resto fica guardado até a pessoa querer. */
+const Mais = ({ liga, children }: { liga: boolean; children: ReactNode }) => liga ? <details className="mais-dados"><summary>Cliente, telefone, dia e rastreio<Icon name="down" size={18} /></summary>{children}</details> : <>{children}</>;
+
+export function DeliveryForm({ data, initial, autoPhoto, modo, onSaved, onCancel }: { data: Data; initial?: Delivery; autoPhoto?: boolean; modo?: 'etiqueta' | 'escrever'; onSaved: (d: Delivery, another: boolean) => void; onCancel: () => void }) {
   const [f, setF] = useState(() => initial ? { ...EMPTY_FORM, ...initial, supplierId: initial.supplierId || '' } : { ...EMPTY_FORM });
   const original=useRef(initial).current; const formSession=useRef(getSession()).current;
   // morada para a qual o ponto atual foi obtido; se a morada mudar, volta a localizar
   const addrKey = pinAddressKey;
   const geoFor = useRef<string | null>(initial && initial.lat != null ? addrKey(initial) : null);
   const geoKind = useRef<Delivery['geo']>(initial?.geo);
-  const [reading, setReading] = useState('');
+  const [reading, setReading] = useState(''), [naMao, setNaMao] = useState(false);
   const [labelInfo, setLabelInfo] = useState<LabelFields | null>(null);
   const [pick, setPick] = useState(false);const pickSeq=useRef(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const galRef = useRef<HTMLInputElement>(null);
-  const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }));
+  const set = (p: Partial<typeof f>) => { setErr(''); setF(x => ({ ...x, ...p })); };
 
   useEffect(() => { if (autoPhoto) setTimeout(() => fileRef.current?.click(), 300); }, [autoPhoto]);
 
@@ -88,7 +91,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
       setReading('');
       toast(L.source === 'ia' ? 'Etiqueta lida. Confira os campos.' : 'Lida no celular. Confira com atenção.', 'info');
     } catch {
-      setReading('');
+      setReading(''); setNaMao(true);
       toast('Não consegui ler a etiqueta. Preencha à mão.', 'err');
     }
   };
@@ -119,7 +122,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
     setBusy(false);
     if(!rec)return setErr('A entrega foi alterada. Feche e abra novamente antes de salvar.');
     if (lat == null) toast(navigator.onLine ? 'Endereço não localizado: marque no mapa depois.' : 'Salva. Localizo o endereço quando houver internet.', 'info');
-    if (another) { setF({ ...EMPTY_FORM, date: f.date, supplierId: f.supplierId }); setLabelInfo(null); }
+    if (another) { setF({ ...EMPTY_FORM, date: f.date, supplierId: f.supplierId }); setLabelInfo(null); setNaMao(false); scrollTo({ top: 0 }); }
     onSaved(rec, another);
   };
 
@@ -128,15 +131,15 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
 
   return (
     <div className="col" style={{ gap: 14 }}>
-      {!initial && (
+      {!initial && !modo && (
         <button type="button" className="card row" style={{ textAlign: 'left', width: '100%', cursor: 'pointer', borderColor: 'var(--lime-600)' }} onClick={() => go('entregas/lista')}>
           <span className="badge-ic" style={{ background: 'var(--brand)', color: '#fff' }}><Icon name="list" /></span>
           <span className="grow"><h3>Ler a lista da rota inteira</h3><span className="small muted">Foto da CAF / romaneio: importa todas as entregas e monta a rota.</span></span>
           <Icon name="right" size={18} />
         </button>
       )}
-      {!initial && (
-        <div className="card" style={{ background: 'linear-gradient(140deg, var(--brand-50), var(--surface))' }}>
+      {!initial && modo !== 'escrever' && (
+        <div className={'card' + (modo && !labelInfo && !naMao ? ' etq' : '')} style={{ background: 'linear-gradient(140deg, var(--brand-50), var(--surface))' }}>
           <div className="row">
             <span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="scan" /></span>
             <div className="grow"><h3>Fotografar etiqueta</h3><p className="small muted">Shopee, TikTok, Total Express, Amazon… preenche tudo sozinho.</p></div>
@@ -151,7 +154,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
         </div>
       )}
 
-      <div className="card col">
+      {(modo !== 'etiqueta' || labelInfo || naMao) && <><div className="card col">
         <h3>Endereço</h3>
         <AddressSearch onPick={h => { const next={...f,street:h.street||h.label,number:h.number||f.number,district:h.district||f.district,city:h.city||f.city,cep:h.cep||f.cep}; geoFor.current=addrKey(next);geoKind.current=selectedPinPrecision(h); const canUse=!!h.number||!next.number; set({...next,lat:canUse&&Number.isFinite(h.lat)?h.lat:undefined,lng:canUse&&Number.isFinite(h.lng)?h.lng:undefined}); }} />
         <div className="form-grid">
@@ -169,7 +172,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
         </div>
       </div>
 
-      <div className="card col">
+      <Mais liga={modo === 'escrever'}><div className="card col">
         <h3>Cliente e pacote</h3>
         <div className="form-grid">
           <Field className="s3" label="Nome do cliente"><input className="input" value={f.customer} onChange={e => set({ customer: e.target.value })} autoComplete="off" /></Field>
@@ -193,7 +196,7 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
           <button type="button" className={'chip ' + (f.date === today() ? 'lime' : 'gray')} style={{ border: 0 }} onClick={() => set({ date: today() })}>Hoje</button>
           <button type="button" className={'chip ' + (f.date === tomorrow() ? 'lime' : 'gray')} style={{ border: 0 }} onClick={() => set({ date: tomorrow() })}>Amanhã</button>
         </div>
-      </div>
+      </div></Mais>
 
       {err && <p className="err">{err}</p>}
       <div className="col" style={{ gap: 8 }}>
@@ -201,8 +204,8 @@ export function DeliveryForm({ data, initial, autoPhoto, onSaved, onCancel }: { 
           <button type="button" className="btn line" onClick={onCancel}>Cancelar</button>
           <button type="button" className="btn lime grow lg" disabled={busy} onClick={() => submit(false)}><Icon name="check" size={18} /> {busy ? 'Salvando…' : 'Salvar'}</button>
         </div>
-        {!initial && <button type="button" className="btn soft block" disabled={busy} onClick={() => submit(true)}><Icon name="plus" size={18} /> Salvar e adicionar outra</button>}
-      </div>
+        {!initial && <button type="button" className="btn soft block" disabled={busy} onClick={() => submit(true)}><Icon name="plus" size={18} /> {modo === 'etiqueta' ? 'Salvar e ler outra' : 'Salvar e adicionar outra'}</button>}
+      </div></>}
 
       <Sheet open={pick} onClose={() => setPick(false)} title="Toque no mapa onde fica a entrega" wide>
         <MapView className="tall" pins={f.lat != null ? [{ id: 'x', lat: f.lat, lng: f.lng!, label: '•', cls: 'draft' }] : data.settings.base ? [{ id: 'b', ...data.settings.base, label: 'B', cls: 'base' }] : []}

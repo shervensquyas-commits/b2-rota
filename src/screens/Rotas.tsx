@@ -1,3 +1,4 @@
+import { Entradas } from '../novo/Entradas';
 import { resolveRouteStart, usableGps, RouteStartError, lastRouteStop } from '../lib/routeStart';
 import { liveWhy } from '../lib/live';
 import { arrive, failed, feed, metres, newTrack, offRoute, signal, SURE_ACC, type Fix, type Near, type Off, type Signal, type Track } from '../lib/gpsTrack';
@@ -80,6 +81,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const [stopSheet, setStopSheet] = useState<{ edit: RouteStop | null } | null>(null);
   const [rowAct, setRowAct] = useState<Delivery | null>(null);
   const [clear, setClear] = useState(false);
+  const nAmanha = date === tomorrow() ? 0 : data.deliveries.filter(d => d.date === tomorrow()).length;
   const nova = useNovo(), festa = useSeason(), folha = useRef<FolhaRef>(null), [tapa, setTapa] = useState(330), [aberta, setAberta] = useState('meia'), [sel, setSel] = useState<string | null>(null), [sim, setSim] = useState<Delivery | null>(null), [nao, setNao] = useState<Delivery | null>(null);
   const dayStops = data.routeStops.filter(x => x.date === date);
 
@@ -268,8 +270,8 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
             {mapMode === 'zona' && zone.mode === 'circulo' && <input type="range" min={0.3} max={5} step={0.1} value={zone.km} onChange={e => setZone({ ...zone, km: +e.target.value })} aria-label="Raio da zona em km" />}
             <button className="btn lime sm" onClick={() => setMapMode(null)}>Pronto</button></div>}
         </div>
-        <Folha ref={folha} vazia={!all.length} baixa={all.length ? 262 : 250} aoMudar={(a, px) => { setAberta(a); if (a !== 'cheia') setTapa(px); }}
-          cabeca={all.length === 0 ? <div className="rn-res"><div><b className="rn-g">Sem entregas {dayLabel(date).toLowerCase()}</b><span>Leia a lista e o app monta a rota.</span></div></div> : esc ? (
+        <Folha ref={folha} vazia={!all.length} baixa={all.length ? 262 : 286} aoMudar={(a, px) => { setAberta(a); if (a !== 'cheia') setTapa(px); }}
+          cabeca={all.length === 0 ? <div className="rn-res"><div><b className="rn-g">Sem entregas {dayLabel(date).toLowerCase()}</b><span>{nAmanha ? <button className="rn-link" onClick={() => setDate(tomorrow())}>Ver {nAmanha === 1 ? 'a entrega' : `as ${nAmanha} entregas`} de amanhã</button> : 'Escolha como adicionar e o app monta a rota.'}</span></div></div> : esc ? (
             <div className="rn-esc" key={esc.id}>
               <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(esc.id)}</span><div className="grow"><b className="rn-m">{addrLine(esc)}</b><span>{[esc.district, esc.customer, etaOf(esc)?.at && 'chega ' + etaOf(esc)!.at].filter(Boolean).join(' · ')}</span></div><button className="iconbtn ghost" aria-label="Fechar esta parada" onClick={() => escolhe(null)}><Icon name="x" size={20} /></button></div>
               <div className="rn-esc-b"><button className="btn soft" onClick={() => setNao(esc)}><Icon name="x" size={18} /> Não deu</button><button className="btn lime grow" onClick={() => setSim(esc)}><Icon name="check" size={20} /> Entregue</button></div>
@@ -290,7 +292,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
               {estado && pending.length > 0 && <p className="rn-est" role="status">{estado}</p>}
             </>
           )}>
-          {all.length === 0 ? <div className="rn-vazio"><button className="btn lime" onClick={() => go('entregas/lista')}><Icon name="list" size={18} /> Ler a lista</button><button className="btn soft" onClick={() => go('entregas/nova')}><Icon name="plus" size={18} /> Adicionar</button></div> : <>
+          {all.length === 0 ? <Entradas /> : <>
             {missing.length > 0 && <div className="rn-aviso"><Icon name="alert" size={18} /><div><b>{missing.length} sem ponto no mapa</b><div>{missing.slice(0, 6).map(d => <a key={d.id} href={'#entregas/editar/' + d.id}>{addrLine(d) || d.customer || 'sem endereço'}</a>)}</div></div></div>}
             <div className="pr-lista">{linhas}{slots.filter(x => x.before >= ordered.length).map(x => <StopRow key={x.stop.id} s={x.stop} onEdit={() => setStopSheet({ edit: x.stop })} />)}</div>
             {ordered.length > 1 && <p className="rn-dica"><Icon name="check" size={15} /> Deslize para a direita: entregue. Para a esquerda: não deu.</p>}

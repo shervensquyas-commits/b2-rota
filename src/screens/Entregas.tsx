@@ -1,4 +1,5 @@
 import { numeros } from '../novo/paradas';
+import { mascot } from '../lib/season';
 import { ListaRota } from './ListaRota';
 import { useEffect, useMemo, useState } from 'react';
 import { Packs } from '../components/Packs';
@@ -15,6 +16,7 @@ import { proofUrl } from '../lib/sync';
 
 import { useNovo } from '../novo/novo';
 import { Desliza } from '../novo/Desliza';
+import { Entradas, TrocaModo } from '../novo/Entradas';
 
 export function Entregas({ data, route }: { data: Data; route: ReturnType<typeof UR> }) {
   if (route.sub === 'lista') return <ListaRota data={data} />;
@@ -25,11 +27,13 @@ export function Entregas({ data, route }: { data: Data; route: ReturnType<typeof
 }
 
 function Nova({ data, photo }: { data: Data; photo: boolean }) {
+  const nova = useNovo(), modo = photo ? 'etiqueta' as const : 'escrever' as const;
   return (
     <>
-      <TopBar title="Nova entrega" backTo="entregas" />
+      <TopBar title={nova ? 'Adicionar' : 'Nova entrega'} backTo="entregas" />
       <div className="page" style={{ maxWidth: 760 }}>
-        <DeliveryForm data={data} autoPhoto={photo} onCancel={() => back('entregas')} onSaved={(d, another) => { toast('Entrega salva'); if (!another) go('entregas'); }} />
+        {nova && <TrocaModo modo={modo} />}
+        <DeliveryForm key={modo} modo={nova ? modo : undefined} data={data} autoPhoto={photo} onCancel={() => back('entregas')} onSaved={(d, another) => { toast('Entrega salva'); if (!another) go('entregas'); }} />
       </div>
     </>
   );
@@ -74,7 +78,7 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
   const [filter, setFilter] = useState<'todas' | 'pendente' | 'entregue' | 'falhou'>('todas');
   const [q, setQ] = useState('');
   const nova = useNovo();
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState(false), [busca, setBusca] = useState(false);
   const [csv, setCsv] = useState(false);
   const [deliver, setDeliver] = useState<Delivery | null>(null);
   const [fail, setFail] = useState<Delivery | null>(null);
@@ -100,14 +104,14 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
     <>
       <TopBar title="Entregas" noBack right={<>
         <button className="iconbtn" aria-label="Mais opções" onClick={() => setMenu(true)}><Icon name="more" /></button>
-        <button className="btn lime sm" onClick={() => go('entregas/nova')}><Icon name="plus" size={18} /> Nova</button>
+        <button className="btn lime sm nova-b" aria-label="Nova entrega" onClick={() => go('entregas/nova')}><Icon name="plus" size={18} /> <span>Nova</span></button>
       </>} />
       <div className="page">
-        <div className="hscroll noscroll">
+        <div className={nova ? 'dias' : undefined}><div className="hscroll noscroll">
           {days.map(d => <button key={d} className={'chip ' + (d === day ? 'lime' : 'gray')} style={{ padding: '10px 14px', border: 0, fontSize: '.85rem' }} onClick={() => setDay(d)}>{dayLabel(d)} · {data.deliveries.filter(x => x.date === d).length}</button>)}
           <label className="chip gray" style={{ padding: '6px 10px' }}><Icon name="calendar" size={14} /><input type="date" value={day} onChange={e => e.target.value && setDay(e.target.value)} style={{ border: 0, background: 'transparent', font: 'inherit', width: 120 }} aria-label="Escolher dia" /></label>
-        </div>
-        <div className="input-wrap"><Icon name="search" size={18} /><input className="input" placeholder="Buscar nome, rua ou rastreio" value={q} onChange={e => setQ(e.target.value)} /></div>
+        </div>{nova && <button className="iconbtn" aria-label={busca ? 'Fechar a busca' : 'Buscar entrega'} aria-expanded={busca} onClick={() => { setBusca(!busca); setQ(''); }}><Icon name={busca ? 'x' : 'search'} size={20} /></button>}</div>
+        {(!nova || busca) && <div className="input-wrap"><Icon name="search" size={18} /><input className="input" autoFocus={nova} placeholder="Buscar nome, rua ou rastreio" value={q} onChange={e => setQ(e.target.value)} /></div>}
         {toReturn.length > 0 && (
           <button className="callout warn returns" onClick={() => setRets(true)}>
             <Icon name="undo" />
@@ -115,12 +119,13 @@ function Lista({ data, openReturns }: { data: Data; openReturns?: boolean }) {
             <Icon name="right" size={18} />
           </button>
         )}
-        <div className="seg dl-filter">
-          {(['todas', 'pendente', 'entregue', 'falhou'] as const).map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{{ todas: 'Todas', pendente: 'Faltam', entregue: 'Feitas', falhou: 'Falharam' }[k]}<span className="cnt">{counts[k]}</span></button>)}
-        </div>
+        {(!nova || (counts.todas > 0 && !q)) && <div className="seg dl-filter">
+          {(['todas', 'pendente', 'entregue', 'falhou'] as const).map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{{ todas: 'Todas', pendente: 'Faltam', entregue: 'Feitas', falhou: nova ? 'Não deu' : 'Falharam' }[k]}<span className="cnt">{counts[k]}</span></button>)}
+        </div>}
 
         {list.length === 0 ? (
           q ? <p className="muted">Nada encontrado para “{q}”.</p> :
+            nova ? (counts.todas ? <p className="muted">Nenhuma entrega aqui.</p> : <section className="evazio"><img src={mascot()} alt="" /><h2>Nada {dayLabel(day).toLowerCase() === 'hoje' ? 'para hoje' : 'neste dia'} ainda</h2><p>Como você quer adicionar?</p><Entradas /></section>) :
             <Empty title={`Sem entregas ${dayLabel(day).toLowerCase() === 'hoje' ? 'para hoje' : 'neste dia'}`} text="Adicione pela foto da etiqueta, pelo endereço ou importe uma lista."
               action={<div className="row wrap"><button className="btn lime sm" onClick={() => go('entregas/lista')}><Icon name="list" size={16} /> Lista da rota</button><button className="btn soft sm" onClick={() => go('entregas/nova/foto')}><Icon name="camera" size={16} /> Foto da etiqueta</button><button className="btn soft sm" onClick={() => go('entregas/nova')}>Escrever</button></div>} />
         ) : nova ? <ListaNova list={list} data={data} day={day} q={q.trim()} sim={setDeliver} nao={setFail} /> : (

@@ -1,3 +1,4 @@
+import { semUF } from './cidade';
 import { solveOrder } from './ordem';
 import type { LatLng, Place } from './db';
 import { TL_BBOX, TRES_LAGOAS } from './cars';
@@ -305,6 +306,7 @@ async function manualPoint(p: {street:string;number:string;district?:string;city
 }
 
 export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string; complement?:string }): Promise<GeoHit | null> {
+  if (p.city) p = { ...p, city: semUF(p.city) };
   const street = normStreet(p.street);
   const number = canonicalNumber(p.number);
   const numeric = onlyNum(number);

@@ -1,7 +1,7 @@
 import { BotTopo } from '../novo/BotTopo';
 import { useNovo } from '../novo/novo';
 import { mascot } from '../lib/season';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, useId, isValidElement, cloneElement } from 'react';
 import { Icon } from './Icon';
 import { back, photoFor, useToasts } from '../lib/store';
 import { getSession } from '../lib/db';
@@ -47,10 +47,12 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
 }
 
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+  // liga o rótulo ao campo: tocar no nome abre o teclado e o leitor de tela sabe o que é
+  const id = useId(), campo = isValidElement<any>(children) && (children.type === NumInput || (typeof children.type === 'string' && /^(input|select|textarea)$/.test(children.type))) ? children : null, alvo = campo ? campo.props.id || id : undefined;
   return (
     <div className={'field ' + (className || '')}>
-      <label>{label}</label>
-      {children}
+      <label htmlFor={alvo}>{label}</label>
+      {campo ? cloneElement(campo, { id: alvo }) : children}
       {hint && <span className="hint">{hint}</span>}
     </div>
   );

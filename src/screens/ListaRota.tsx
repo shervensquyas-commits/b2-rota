@@ -11,10 +11,13 @@ import { addrKey, geocodeParts } from '../lib/geo';
 import { canonicalNumber, pinContext } from '../lib/geoSafety';
 import { payRate } from '../lib/pay';
 import { brl, dayLabel, today } from '../lib/format';
+import { useNovo } from '../novo/novo';
+import { TrocaModo } from '../novo/Entradas';
 
 type Step = 'fotos' | 'conferir' | 'importar';
 
 export function ListaRota({ data }: { data: Data }) {
+  const nova = useNovo();
   const [step, setStep] = useState<Step>('fotos');
   const [pages, setPages] = useState<{ blob: Blob; url: string }[]>([]);
   const [stage, setStage] = useState('');
@@ -115,13 +118,14 @@ export function ListaRota({ data }: { data: Data }) {
 
   return (
     <>
-      <TopBar title="Lista da rota" backTo="entregas" />
+      <TopBar title={nova ? 'Adicionar' : 'Lista da rota'} backTo="entregas" />
       <div className="page" style={{ maxWidth: 820 }}>
         {step === 'fotos' && (
           <>
+            {nova && !stage && <TrocaModo modo="lista" />}
             <div className="card col">
               <div className="row"><span className="badge-ic" style={{ background: 'var(--lime)', color: 'var(--lime-ink)' }}><Icon name="list" /></span>
-                <div className="grow"><h3>Lista do dia</h3><p className="small muted">CAF Consolidada da Total Express, romaneio ou manifesto. Junte todas as páginas (até 10): fotos, prints ou o PDF do WhatsApp. O app lê todas como uma lista só, seguindo a numeração.</p></div></div>
+                <div className="grow"><h3>Lista do dia</h3><p className="small muted">{nova ? 'Fotos, prints ou o PDF que veio no WhatsApp. Até 10 páginas de uma vez.' : 'CAF Consolidada da Total Express, romaneio ou manifesto. Junte todas as páginas (até 10): fotos, prints ou o PDF do WhatsApp. O app lê todas como uma lista só, seguindo a numeração.'}</p></div></div>
               <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
               <input ref={galRef} type="file" accept="image/*,application/pdf,.pdf" multiple hidden onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
               {pages.length > 0 && (
@@ -136,8 +140,8 @@ export function ListaRota({ data }: { data: Data }) {
                 </div>
               )}
               <div className="row">
-                <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {pages.length ? 'Outra foto' : 'Tirar foto'}</button>
-                <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> {pages.length ? 'Galeria' : 'Galeria / PDF'}</button>
+                <button className={'btn grow ' + (nova && !pages.length ? 'lime' : 'soft')} disabled={pages.length >= 10 || !!stage} onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> {pages.length ? 'Outra foto' : 'Tirar foto'}</button>
+                <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> {pages.length ? 'Galeria' : nova ? 'Galeria ou PDF' : 'Galeria / PDF'}</button>
               </div>
               {pages.length > 0 && !stage && <button className="btn lime block lg" onClick={read}><Icon name="scan" size={18} /> {`Ler ${pages.length} ${pages.length === 1 ? 'página' : 'páginas'}`}</button>}
               {stage && (
@@ -147,7 +151,7 @@ export function ListaRota({ data }: { data: Data }) {
                 </div>
               )}
             </div>
-            <p className="small muted">O app lê cada linha (rastreio, destinatário, rua, número e bairro), mostra tudo para conferir e depois monta a rota mais curta.</p>
+            {nova ? !pages.length && <ol className="passos3"><li><b>Fotografe</b>Todas as páginas, de frente e com luz.</li><li><b>Confira</b>O app mostra o que leu antes de salvar.</li><li><b>Saia</b>A rota mais curta fica pronta no mapa.</li></ol> : <p className="small muted">O app lê cada linha (rastreio, destinatário, rua, número e bairro), mostra tudo para conferir e depois monta a rota mais curta.</p>}
           </>
         )}
 

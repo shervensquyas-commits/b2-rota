@@ -2,6 +2,7 @@
 // 1) Com internet: a foto vai para /api/label (IA de visão) e volta em campos.
 // 2) Sem internet: OCR no próprio celular (Tesseract) + regras abaixo.
 import { onlyDigits } from './format';
+import { semUF } from './cidade';
 
 export interface LabelFields {
   customer: string; phone: string; street: string; number: string; complement: string; district: string;
@@ -34,7 +35,8 @@ export async function readLabel(img: Blob, onStage?: (s: string) => void): Promi
   }
   onStage?.('Lendo no celular (sem internet)…');
   const { createWorker } = await import('tesseract.js');
-  const w = await createWorker('por');
+  // sem os ficheiros da leitura guardados, o leitor pode nunca responder: desiste e deixa a pessoa escrever
+  const w = await Promise.race([createWorker('por'), new Promise<never>((_, nao) => setTimeout(() => nao(new Error('ocr')), 20000))]);
   try {
     const { data } = await w.recognize(img);
     const f = parseLabelText(data.text);
@@ -46,7 +48,7 @@ function clean(j: any): Partial<LabelFields> {
   const s = (v: any) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v));
   return {
     customer: s(j.customer), phone: s(j.phone), street: s(j.street), number: s(j.number), complement: s(j.complement),
-    district: s(j.district), city: s(j.city), cep: onlyDigits(s(j.cep)).slice(0, 8), product: s(j.product), tracking: s(j.tracking), supplier: s(j.supplier),
+    district: s(j.district), city: semUF(s(j.city)), cep: onlyDigits(s(j.cep)).slice(0, 8), product: s(j.product), tracking: s(j.tracking), supplier: s(j.supplier),
   };
 }
 
