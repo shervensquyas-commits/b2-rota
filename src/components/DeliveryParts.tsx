@@ -25,6 +25,11 @@ export function StatusChip({ d }: { d: Delivery }) {
   return <span className="chip purple">Pendente</span>;
 }
 
+/** Morada numa linha: se não couber, corta o nome da rua, nunca o número da casa. */
+export function Morada({ d }: { d: Pick<Delivery, 'street' | 'number' | 'complement'> }) {
+  const t = addrLine(d as Delivery), n = (d.number || '').trim(), i = n && d.street ? t.indexOf(n, d.street.length) : -1;
+  return i < 0 ? <>{t}</> : <span className="mor"><span>{t.slice(0, i).replace(/,\s*$/, '')}</span><i>, {n}</i></span>;
+}
 export function addrLine(d: Pick<Delivery, 'street' | 'number' | 'complement'>) {
   return [d.street, d.number].filter(Boolean).join(', ') + (d.complement ? ` · ${d.complement}` : '');
 }

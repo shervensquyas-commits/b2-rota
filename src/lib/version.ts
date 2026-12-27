@@ -10,6 +10,12 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2026-12-27-certo', date: '2026-12-27', title: 'Erros corrigidos', items: [
+    { i: 'check', t: 'A tela Entregas abre sempre', d: 'Ela fechava com erro quando um endereço estava sem número e sem ponto no mapa. Já foi corrigido.' },
+    { i: 'phone', t: 'iPhone mais firme', d: 'Ao voltar de outro app durante a leitura da lista, o app continua de onde parou.' },
+    { i: 'route', t: 'Otimizar sem pedir de novo', d: 'Se a lista mudar no meio da conta, o app refaz sozinho.' },
+    { i: 'nav', t: 'Número da casa sempre visível', d: 'Nas listas ele não é mais cortado, e na navegação aparece grande. E quem usa sempre o Waze ganha o botão grande para ele.' },
+  ] },
   { id: '2026-12-25-novo', date: '2026-12-25', title: 'O B2 Rota está de cara nova', items: [
     { i: 'sparkle', t: 'Telas novas', d: 'Início, rota, entregas e navegação ficaram mais fáceis de usar. Prefere o jeito antigo? Perfil → Visual do app.' },
     { i: 'send', t: 'Avise o cliente antes de chegar', d: 'Na rota, toque em Avisar: o WhatsApp abre com a mensagem e o horário prontos. É só enviar.' },

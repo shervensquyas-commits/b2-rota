@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Packs } from '../components/Packs';
 import { Icon } from '../components/Icon';
 import { Confirm, Empty, Sheet, TopBar } from '../components/ui';
-import { DeliveryForm, DeliverSheet, FailSheet, ReturnsSheet, StatusChip, ContactRow, addrLine } from '../components/DeliveryParts';
+import { DeliveryForm, DeliverSheet, FailSheet, ReturnsSheet, StatusChip, ContactRow, addrLine, Morada } from '../components/DeliveryParts';
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, back, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Delivery } from '../lib/db';
@@ -62,14 +62,14 @@ function ListaNova({ list, data, day, q, sim, nao }: { list: Delivery[]; data: D
   return (
     <>
       {prox && <Desliza className="eprox" sim={() => sim(prox)} nao={() => nao(prox)}><section aria-label="Próxima entrega">
-        <button className="eprox-l" onClick={() => go('entregas/ver/' + prox.id)}><span className="pr-n g">{nos.get(prox.id) || 1}</span><span className="pr-t"><b>{addrLine(prox) || 'Sem endereço'}</b><span>{[sub(prox), nome(prox.supplierId)].filter(Boolean).join(' · ')}</span></span><b className="num eprox-v">{brl(payFor(prox, data))}</b></button>
+        <button className="eprox-l" onClick={() => go('entregas/ver/' + prox.id)}><span className="pr-n g">{nos.get(prox.id) || 1}</span><span className="pr-t"><b>{addrLine(prox) ? <Morada d={prox} /> : 'Sem endereço'}</b><span>{[sub(prox), nome(prox.supplierId)].filter(Boolean).join(' · ')}</span></span><b className="num eprox-v">{brl(payFor(prox, data))}</b></button>
         <NoCarro d={prox} />{prox.notes && <p className="eprox-n">{prox.notes}</p>}
         <div className="eprox-b"><button className="btn vidro" onClick={() => nao(prox)}><Icon name="x" size={18} /> Não deu</button><button className="btn lime grow" onClick={() => sim(prox)}><Icon name="check" size={20} /> Entregue</button></div>
       </section></Desliza>}
-      {resto.length > 0 && <div className="pr-lista cartao">{resto.map((d, i) => <Desliza key={d.id} sim={() => sim(d)} nao={() => nao(d)}><div className="pr"><button className="pr-toca" onClick={() => go('entregas/ver/' + d.id)}><span className="pr-n">{nos.get(d.id) || i + 1}</span><span className="pr-t"><b>{addrLine(d) || 'Sem endereço'}</b><span>{sub(d)}</span></span>{d.lat == null || d.geo === 'rua' || d.geo === 'cep' ? <span className="pr-av">{d.lat == null ? 'sem mapa' : 'confirmar'}</span> : <b className="pr-h num">{brl(payFor(d, data))}</b>}</button></div></Desliza>)}</div>}
+      {resto.length > 0 && <div className="pr-lista cartao">{resto.map((d, i) => <Desliza key={d.id} sim={() => sim(d)} nao={() => nao(d)}><div className="pr"><button className="pr-toca" onClick={() => go('entregas/ver/' + d.id)}><span className="pr-n">{nos.get(d.id) || i + 1}</span><span className="pr-t"><b>{addrLine(d) ? <Morada d={d} /> : 'Sem endereço'}</b><span>{sub(d)}</span></span>{d.lat == null || d.geo === 'rua' || d.geo === 'cep' ? <span className="pr-av">{d.lat == null ? 'sem mapa' : 'confirmar'}</span> : <b className="pr-h num">{brl(payFor(d, data))}</b>}</button></div></Desliza>)}</div>}
       {(prox || resto.length > 0) && <p className="rn-dica"><Icon name="check" size={15} /> Deslize para a direita: entregue. Para a esquerda: não deu.</p>}
       {feitas.length > 0 && <div className="efeitas"><button aria-expanded={mostra} onClick={() => setAbre(!abre)}><span><b>{feitas.length} {feitas.length === 1 ? 'resolvida' : 'resolvidas'}</b> · {brl(total)}</span><Icon name={mostra ? 'up' : 'down'} size={18} /></button>
-        {mostra && <div className="pr-lista cartao">{feitas.map(d => <button key={d.id} className="pr pr-toca" onClick={() => go('entregas/ver/' + d.id)}><span className={'pr-n ' + (d.status === 'entregue' ? 'ok' : 'ruim')}><Icon name={d.status === 'entregue' ? 'check' : 'x'} size={16} /></span><span className="pr-t"><b>{addrLine(d)}</b><span>{d.status === 'entregue' ? `Entregue por ${d.doneBy || '—'}` : `${d.failReason || 'Não entregue'}${d.returnState === 'devolver' ? ' · a devolver' : ''}`}</span></span></button>)}</div>}</div>}
+        {mostra && <div className="pr-lista cartao">{feitas.map(d => <button key={d.id} className="pr pr-toca" onClick={() => go('entregas/ver/' + d.id)}><span className={'pr-n ' + (d.status === 'entregue' ? 'ok' : 'ruim')}><Icon name={d.status === 'entregue' ? 'check' : 'x'} size={16} /></span><span className="pr-t"><b><Morada d={d} /></b><span>{d.status === 'entregue' ? `Entregue por ${d.doneBy || '—'}` : `${d.failReason || 'Não entregue'}${d.returnState === 'devolver' ? ' · a devolver' : ''}`}</span></span></button>)}</div>}</div>}
     </>
   );
 }

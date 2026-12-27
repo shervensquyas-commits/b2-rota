@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { TopBar } from '../components/ui';
 import { Icon } from '../components/Icon';
-import { addrLine } from '../components/DeliveryParts';
+import { addrLine, Morada } from '../components/DeliveryParts';
 import { go, toast } from '../lib/store';
 import { patch, type Delivery } from '../lib/db';
 import { units } from '../lib/calc';
@@ -32,7 +32,7 @@ export function Carregar({ pendentes }: { pendentes: Delivery[] }) {
           <div className="input-wrap"><Icon name="search" size={18} /><input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder="Nome, rua ou rastreio do pacote" aria-label="Achar pacote" />{q && <button className="iconbtn ghost trail" aria-label="Limpar" onClick={() => setQ('')}><Icon name="x" size={16} /></button>}</div>
         </div>
         {mudou && <p className="callout warn small">A ordem da rota mudou depois que você numerou. O número escrito no pacote continua valendo.</p>}
-        <div className="pr-lista cartao">{lista.map(d => <button key={d.id} className={'pr pr-toca carga-l' + (d.lugar ? ' pos' : '')} aria-pressed={!!d.lugar} onClick={() => void toca(d)}><span className="carga-n num">{no(d)}</span><span className="pr-t"><b>{addrLine(d) || 'Sem endereço'}</b><span>{d.lugar ? d.lugar : [d.customer, d.district].filter(Boolean).join(' · ')}{units(d) > 1 ? ` · ${units(d)} pacotes` : ''}</span></span><span className="carga-ok">{d.lugar && <Icon name="check" size={18} />}</span></button>)}</div>
+        <div className="pr-lista cartao">{lista.map(d => <button key={d.id} className={'pr pr-toca carga-l' + (d.lugar ? ' pos' : '')} aria-pressed={!!d.lugar} onClick={() => void toca(d)}><span className="carga-n num">{no(d)}</span><span className="pr-t"><b>{addrLine(d) ? <Morada d={d} /> : 'Sem endereço'}</b><span>{d.lugar ? d.lugar : [d.customer, d.district].filter(Boolean).join(' · ')}{units(d) > 1 ? ` · ${units(d)} pacotes` : ''}</span></span><span className="carga-ok">{d.lugar && <Icon name="check" size={18} />}</span></button>)}</div>
         {!lista.length && <p className="muted">{pendentes.length ? 'Nenhum pacote com esse nome.' : 'Sem entregas pendentes neste dia.'}</p>}
         {pendentes.length > 0 && <button className="btn lime lg block" onClick={() => { if (prontos < pendentes.length) toast(`Faltam ${pendentes.length - prontos} pacotes sem lugar marcado`, 'info'); go('rotas'); }}><Icon name="check" size={20} /> {prontos === pendentes.length ? 'Tudo no carro' : 'Voltar à rota'}</button>}
       </div>

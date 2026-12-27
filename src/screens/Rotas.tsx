@@ -11,7 +11,7 @@ import { Icon, WhatsIcon } from '../components/Icon';
 import { MapView, type Info3D, type Pin } from '../components/MapView';
 import { useVisual3d } from '../lib/visual3d';
 import { Empty, TopBar, Bar, Sheet } from '../components/ui';
-import { DeliverSheet, FailSheet, addrLine, waMessage } from '../components/DeliveryParts';
+import { DeliverSheet, FailSheet, addrLine, Morada, waMessage } from '../components/DeliveryParts';
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, saveSettings, toast, useOnline } from '../lib/store';
 import { RouteChanged, db, getSession, patch, sessionRev, type Delivery, type LatLng } from '../lib/db';
@@ -30,7 +30,7 @@ import { ShareRouteSheet } from '../components/ShareRoute';
 import { StartSheet, ZoneSheet, circleCoords, inZone, loadStart, loadZone, saveStart, saveZone, startLabel, zoneLabel, type StartChoice, type Zone } from '../components/ZoneStart';
 import { ClearRouteSheet, RowActions, StopSheet, STOP_TYPES, finishStop, stopMinutesBefore, stopSlots } from '../components/RouteEdit';
 import type { RouteStop } from '../lib/db';
-import { useNovo } from '../novo/novo';
+import { contaIda, usaWaze, useNovo } from '../novo/novo';
 import { Folha, folgaDe, type FolhaRef } from '../novo/Folha';
 import { Desliza } from '../novo/Desliza';
 import { useSeason } from '../lib/season';
@@ -248,7 +248,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
             <div className={'pr' + (sel === d.id ? ' on' : '') + (i === 0 ? ' prox' : '')}>
               <button className="pr-toca" aria-pressed={sel === d.id} onClick={() => escolhe(sel === d.id ? null : d.id)}>
                 <span className="pr-n" style={{ ...(d.trip && d.trip > 1 ? { background: TRIP_COLORS[(d.trip - 1) % 5] } : {}), ...(igual ? { opacity: .55 } : {}) }}>{n}</span>
-                <span className="pr-t"><b>{addrLine(d)}</b><span>{[d.district, d.customer, (d.packages || 1) > 1 ? `${d.packages} pacotes` : '', d.trip && totals.trips > 1 ? `viagem ${d.trip}` : ''].filter(Boolean).join(' · ')}</span></span>
+                <span className="pr-t"><b><Morada d={d} /></b><span>{[d.district, d.customer, (d.packages || 1) > 1 ? `${d.packages} pacotes` : '', d.trip && totals.trips > 1 ? `viagem ${d.trip}` : ''].filter(Boolean).join(' · ')}</span></span>
                 {d.geo && d.geo !== 'num' && d.geo !== 'manual' ? <span className="pr-av">confirmar</span> : e ? <b className="pr-h num">{e.at}</b> : null}
               </button>
               <button className="iconbtn ghost pr-m" aria-label={`Opções de ${addrLine(d)}`} onClick={() => setRowAct(d)}><Icon name="more" size={18} /></button>
@@ -315,7 +315,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
               <button onClick={() => setClear(true)}><Icon name="trash" size={20} /> Apagar rota</button>
             </div>
             {outZone.length > 0 && <div className="rn-bloco"><b>{outZone.length} fora da zona de hoje</b><p>Não entram na rota nem no tempo.</p><div className="row wrap"><button className="btn soft sm" onClick={() => setZone({ mode: 'tudo' })}>Juntar todas</button><button className="btn soft sm" onClick={async () => { for (const d of outZone) await patch<Delivery>(d.id, { date: tomorrow(), seq: undefined, trip: undefined, legMin: undefined, etaMin: undefined, rescheduledFrom: d.date }); toast(`${outZone.length} entregas passaram para amanhã`, 'ok'); }}>Passar para amanhã</button></div></div>}
-            {feitas > 0 && <details className="rn-feitas"><summary>{feitas} já {feitas === 1 ? 'resolvida' : 'resolvidas'}<Icon name="down" size={18} /></summary>{all.filter(d => d.status !== 'pendente').map(d => <a key={d.id} href={'#entregas/ver/' + d.id}><span className={'pr-n ' + (d.status === 'entregue' ? 'ok' : 'ruim')}><Icon name={d.status === 'entregue' ? 'check' : 'x'} size={16} /></span><span className="pr-t"><b>{addrLine(d)}</b><span>{d.status === 'entregue' ? `Entregue por ${d.doneBy || '—'}` : d.failReason}</span></span></a>)}</details>}
+            {feitas > 0 && <details className="rn-feitas"><summary>{feitas} já {feitas === 1 ? 'resolvida' : 'resolvidas'}<Icon name="down" size={18} /></summary>{all.filter(d => d.status !== 'pendente').map(d => <a key={d.id} href={'#entregas/ver/' + d.id}><span className={'pr-n ' + (d.status === 'entregue' ? 'ok' : 'ruim')}><Icon name={d.status === 'entregue' ? 'check' : 'x'} size={16} /></span><span className="pr-t"><b><Morada d={d} /></b><span>{d.status === 'entregue' ? `Entregue por ${d.doneBy || '—'}` : d.failReason}</span></span></a>)}</details>}
             {pronta && <p className="rn-rod">Saída: {cache!.startSource === 'gps' ? 'onde você estava' : cache!.start?.label || 'livre'}{cache!.startFallback ? ' (GPS indisponível)' : ''} · {cache!.source === 'osrm' ? 'pelas ruas' : 'estimada'} · combustível {brl(fuel)}{totals.trips > 1 ? ` · ${totals.trips} viagens` : ''}</p>}
             <LearnCard runs={runs} model={model} settings={s} />
             <p className="rn-rod">Endereços e tempos: <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Powered by Geoapify</a> · © OpenStreetMap</p>
@@ -684,6 +684,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
   useEffect(() => { if (nova && inApp) folha.current?.vai('baixa'); }, [nova, inApp]);
   const folga = useMemo(() => folgaDe(130, tapa), [tapa]);
   if (nova) {
+    const waze = usaWaze(), pacotesAqui = next ? ordered.filter(d => stopNo.get(d.id) === stopNo.get(next.id)).reduce((n, d) => n + (d.packages || 1), 0) : 0;
     const falta = (remain / 1000 / data.settings.speedKmh) * 60 * model.driveFactor + 1;
     return (
       <div className={'rota-nova nav' + (inApp ? ' andando' : '')}>
@@ -698,18 +699,19 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
         </div>
         <Folha ref={folha} baixa={next ? (inApp ? 214 : 272) + (next.lugar && (here || !inApp) ? 44 : 0) : 300} aoMudar={(a, px) => { if (a !== 'cheia') setTapa(px); }} cabeca={next ? (
           <div className="rn-esc" key={next.id}>
-            <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(next.id) || 1}</span><div className="grow"><b className="rn-m">{addrLine(next)}</b><span>{inApp && nav ? <><b className="num nv-km">{fmtDist(remain)}</b> · {dur(falta)} · chega ≈ {clock(falta)}{sim ? ' · simulação' : ''}{nav.salva ? ' · rota salva (sem internet)' : !nav.online ? ' · sem internet' : ''}</> : [next.district, next.customer, etaAt(next) && `chega ≈ ${etaAt(next)}`].filter(Boolean).join(' · ')}</span></div>{inApp && <button className="btn soft sm" onClick={stopInApp}>Sair</button>}</div>
+            <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(next.id) || 1}</span><div className="grow"><b className="rn-m">{addrLine(next)}</b><span>{inApp && nav ? <><b className="num nv-km">{fmtDist(remain)}</b> · {dur(falta)} · chega ≈ {clock(falta)}{sim ? ' · simulação' : ''}{nav.salva ? ' · rota salva (sem internet)' : !nav.online ? ' · sem internet' : ''}</> : [next.district, next.customer, etaAt(next) && `chega ≈ ${etaAt(next)}`].filter(Boolean).join(' · ')}</span></div>{inApp ? <button className="btn soft sm" onClick={stopInApp}>Sair</button> : next.number && <div className="rn-casa"><small>{pacotesAqui > 1 ? `${pacotesAqui} pacotes` : 'número'}</small><b className="num">{next.number}</b></div>}</div>
             {(here || !inApp) && <NoCarro d={next} />}
-            {!inApp && <div className="rn-cta"><button className="btn purple rn-ir" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={20} /> {busy ? 'Calculando…' : 'Me leva até lá'}</button><button className="btn soft rn-ot" disabled={busy} onClick={() => startInApp(true)}><Icon name="play" size={18} /> Simular</button></div>}
+            {!inApp && waze && <div className="rn-cta"><a className="btn purple rn-ir" href={links!.waze} target="_blank" rel="noreferrer" onClick={() => contaIda(true)}><Icon name="nav" size={20} /> Abrir no Waze</a><button className="btn soft rn-ot" disabled={busy} onClick={() => { contaIda(false); void startInApp(false); }}>{busy ? 'Calculando…' : 'Ir pelo app'}</button></div>}
+            {!inApp && !waze && <div className="rn-cta"><button className="btn purple rn-ir" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={20} /> {busy ? 'Calculando…' : 'Me leva até lá'}</button><button className="btn soft rn-ot" disabled={busy} onClick={() => startInApp(true)}><Icon name="play" size={18} /> Simular</button></div>}
             <div className="rn-esc-b"><button className="btn soft" onClick={() => setFail(next)}><Icon name="x" size={18} /> Não deu</button><button className={'btn lime grow' + (here ? ' brilha' : '')} onClick={() => setDeliver(next)}><Icon name="check" size={20} /> Entregue</button></div>
           </div>
         ) : <div className="nv-fim"><img src={mascot()} alt="" /><div><b className="rn-g">Rota concluída!</b><span>{done} {done === 1 ? 'entrega feita' : 'entregas feitas'}.</span></div></div>}>
           {next ? <>
             {next.notes && <p className="rn-nota" style={{ margin: '0 16px 10px' }}>{next.notes}</p>}
-            <div className="rn-esc-c" style={{ margin: '0 16px 6px' }}><a href={links!.waze} target="_blank" rel="noreferrer"><Icon name="nav" size={16} /> Waze</a><a href={links!.google} target="_blank" rel="noreferrer"><Icon name="pin" size={16} /> Maps</a>{next.phone && <a href={telLink(next.phone)}><Icon name="phone" size={16} /> Ligar</a>}<button aria-label="Avisar clientes no WhatsApp" onClick={() => setAvisa(true)}><WhatsIcon size={18} /> Avisar</button></div>
+            <div className="rn-esc-c" style={{ margin: '0 16px 6px' }}>{(inApp || !waze) && <a href={links!.waze} target="_blank" rel="noreferrer" onClick={() => contaIda(true)}><Icon name="nav" size={16} /> Waze</a>}<a href={links!.google} target="_blank" rel="noreferrer"><Icon name="pin" size={16} /> Maps</a>{next.phone && <a href={telLink(next.phone)}><Icon name="phone" size={16} /> Ligar</a>}<button aria-label="Avisar clientes no WhatsApp" onClick={() => setAvisa(true)}><WhatsIcon size={18} /> Avisar</button></div>
             {(() => { const ap = confirmApp(next, data.suppliers); return ap ? <a className="btn soft" style={{ margin: '0 16px 8px' }} href={ap.url}><Icon name="check" size={16} /> Abrir app {ap.name}</a> : null; })()}
             {nextStop && <><StopRow s={nextStop} onEdit={() => go('rotas')} />{nextStop.type !== 'livre' && <a className="btn soft sm" style={{ margin: '8px 16px' }} href={`https://www.google.com/maps/search/${encodeURIComponent(nextStop.type === 'abastecer' ? 'posto de combustível' : 'restaurante')}/@${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lat},${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lng},15z`} target="_blank" rel="noreferrer"><Icon name="search" size={16} /> {nextStop.type === 'abastecer' ? 'Postos perto' : 'Onde comer perto'}</a>}</>}
-            <div className="pr-lista">{ordered.slice(1).map((d, i) => <a key={d.id} className="pr pr-toca" style={{ textDecoration: 'none' }} href={'#entregas/ver/' + d.id}><span className="pr-n">{stopNo.get(d.id) || i + 2}</span><span className="pr-t"><b>{addrLine(d)}</b><span>{[d.district, d.customer].filter(Boolean).join(' · ')}</span></span>{etaAt(d) && <b className="pr-h num">{etaAt(d)}</b>}</a>)}</div>
+            <div className="pr-lista">{ordered.slice(1).map((d, i) => <a key={d.id} className="pr pr-toca" style={{ textDecoration: 'none' }} href={'#entregas/ver/' + d.id}><span className="pr-n">{stopNo.get(d.id) || i + 2}</span><span className="pr-t"><b><Morada d={d} /></b><span>{[d.district, d.customer].filter(Boolean).join(' · ')}</span></span>{etaAt(d) && <b className="pr-h num">{etaAt(d)}</b>}</a>)}</div>
           </> : <div className="rn-vazio">{data.settings.base && <a className="btn lime" href={navLinks(data.settings.base).waze} target="_blank" rel="noreferrer"><Icon name="home" size={18} /> Voltar à base</a>}<button className="btn soft" onClick={() => go('inicio')}>Terminar o dia</button></div>}
         </Folha>
         <Avisar open={avisa} onClose={() => setAvisa(false)} paradas={ordered.map((d, i) => { const m = live.get(d.id); return { d, min: m == null ? null : m + stopMinutesBefore(slots, i) }; })} />
