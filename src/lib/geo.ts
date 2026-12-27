@@ -30,31 +30,14 @@ export interface AddrHit extends Place {
 
 export async function searchAddress(q: string, near: LatLng = TRES_LAGOAS): Promise<AddrHit[]> {
   if (!q.trim()) return [];
-  // 1º pelo nosso servidor (Geoapify): funciona mesmo onde o Photon está bloqueado ou em baixo
+  // pelo nosso servidor (Geoapify)
   try {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
     const r = await fetch('/api/gmaps', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'search', q }), signal: ctl.signal });
     clearTimeout(t);
     if (r.ok) { const j = await r.json(); if (Array.isArray(j.hits) && j.hits.length) return j.hits; }
-  } catch { /* tenta o Photon */ }
-  const [w, s, e, n] = TL_BBOX;
-  const pad = 0.6;
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near.lat}&lon=${near.lng}&limit=8&bbox=${w - pad},${s - pad},${e + pad},${n + pad}`;
-  const j = await getJSON(url);
-  return (j.features || []).map((f: any) => {
-    const p = f.properties || {};
-    const [lng, lat] = f.geometry.coordinates;
-    const street = p.street || (p.type === 'street' ? p.name : '') || '';
-    const number = p.housenumber || '';
-    const district = p.district || p.locality || p.suburb || '';
-    const city = p.city || p.county || '';
-    const title = p.type === 'street' || !p.name || p.name === street
-      ? [street || p.name, number].filter(Boolean).join(', ')
-      : p.name;
-    const sub = [p.type !== 'street' && p.name !== street ? [street, number].filter(Boolean).join(', ') : '', district, city].filter(Boolean).join(' · ');
-    const precision: GeoPrecision = street && number && (confidentType(p.type) || p.osm_key === 'building') && p.osm_key !== 'amenity' ? 'num' : p.type === 'street' ? 'rua' : 'cep';
-    return { lat, lng, label: title || sub, street, number, district, city, cep: p.postcode || '', sub, precision };
-  });
+  } catch { throw new Error('busca'); }
+  return [];
 }
 
 // ---- geocodificação de moradas (com validação) --------------------------
@@ -141,28 +124,6 @@ function pickNominatim(list: any[], street: string, number: string, context: {ci
   return best?.h || null;
 }
 const onlyNum = (t: string) => (t || '').replace(/\D/g, '');
-
-async function photonValidated(street: string, number: string, context: {city?:string;district?:string;cep?:string} = {}): Promise<GeoHit | null> {
-  const [w, s, e, n] = TL_BBOX;
-  // sem “Três Lagoas” no texto: era isso que puxava o aeroporto
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent([street, number].filter(Boolean).join(' '))}&lat=${TRES_LAGOAS.lat}&lon=${TRES_LAGOAS.lng}&limit=10&bbox=${w},${s},${e},${n}`;
-  const j = await getJSON(url);
-  let best: { h: GeoHit; score: number } | null = null;
-  for (const f of j.features || []) {
-    const p = f.properties || {};
-    const [lng, lat] = f.geometry.coordinates; const pt = { lat, lng };
-    if (!insideCity(pt) || BAD_CLASS.has(p.osm_key)) continue;
-    const road = p.street || (p.osm_key === 'highway' ? p.name : '') || '';
-    const m = streetMatch(street, road);
-    if (m < 0.6) continue;
-    if (number && p.housenumber && !sameNumber(p.housenumber, number)) continue;
-    if (contextVerdict(context, p.city || p.county, p.district || p.locality || p.suburb, p.postcode) === 'outro') continue;
-    const exact = exactProviderAddress(p.osm_key==='building'?'building':p.type,p.housenumber,number,sameStreet(street,road)&&!!road,p.city||p.county,p.district||p.locality||p.suburb,p.postcode,context);
-    const score = m + (exact ? 1 : 0);
-    if (!best || score > best.score) best = { h: { ...pt, precision: exact ? 'num' : 'rua' }, score };
-  }
-  return best?.h || null;
-}
 
 // ---- posição pelo número da casa ------------------------------------------
 // No Brasil a numeração é, em regra, a distância em metros desde o início da rua.
@@ -341,8 +302,6 @@ export async function geocodeParts(p: { street: string; number: string; district
       hit = pickNominatim(list, v, number, p);
     }
     if (!hit) { const list = await nominatim({ q: `${variants[variants.length - 1]}, ${city}` }); online = true; hit = pickNominatim(list, street, number, p); }
-    // 3) Photon costuma ter mais números de casa
-    if ((!hit || hit.precision !== 'num') && street) { const ph = await photonValidated(street, number, p).catch(() => null); online = true; if (ph && (!hit || ph.precision === 'num')) hit = ph; }
     // 4) só a rua: põe o ponto pelo número (metros desde o início da rua)
     if (hit && hit.precision === 'rua' && number) { const est = estimateFromAnchors(+number, await anchorsFor(street,p)); if (est) hit = { ...est, precision: 'interp' }; }
     if (hit && hit.precision === 'rua' && number) { const ip = await interpolate(street, number, p).catch(() => null); if (ip && haversine(ip, hit) < 2.5) hit = ip; }

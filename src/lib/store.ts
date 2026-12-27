@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ownsRec } from './queueCore';
-import { db, fixedId, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type RouteStop, type Settings, type Shift, type Supplier, type Vehicle } from './db';
+import { db, firme, fixedId, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type RouteStop, type Settings, type Shift, type Supplier, type Vehicle } from './db';
 import { defaultSettings, type Ctx } from './calc';
 
 export interface Data extends Ctx {
@@ -20,7 +20,7 @@ const EMPTY: Data = {
 
 export function useData(): Data {
   const session = useSession();
-  const rows = useLiveQuery(() => db.recs.toArray(), [session?.teamId]);
+  const rows = useLiveQuery(() => firme(() => db.recs.toArray()), [session?.teamId]);
   if (!rows) return EMPTY;
   const by: Record<string, AnyRec[]> = {};
   for (const r of rows) {

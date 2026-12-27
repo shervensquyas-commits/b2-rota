@@ -197,6 +197,14 @@ export async function dropSession() {
 /** O registo é da equipe da sessão atual (ou, no modo sem conta, deste perfil)? */
 export const mine = (r: { team_id: string; created_by?: string }) => !!current && ownsRec(r, current);
 
+// O iPhone às vezes derruba a ligação ao banco quando o app volta de segundo plano. A transação é tudo ou nada: repetir é seguro.
+export const bancoCaiu = (e: any) => /in-progress transaction|Connection to Indexed Database server lost|UnknownError|database connection is closing/i.test(`${e?.name} ${e?.message} ${e?.inner?.name || ''}`);
+export async function firme<T>(fn: () => PromiseLike<T>, vezes = 3): Promise<T> {
+  for (let i = 1; ; i++) try { return await fn(); } catch (e) { if (i >= vezes || !bancoCaiu(e)) throw e; await new Promise(r => setTimeout(r, 250 * i)); }
+}
+/** Última vez que ESTE celular mexeu numa entrega (o que chega da sincronização não passa por aqui). */
+export let mexeuEm = 0;
+
 // ---- escrita ---------------------------------------------------------
 let afterWrite: () => void = () => {};
 export function setAfterWrite(fn: () => void) { afterWrite = fn; }
@@ -212,7 +220,7 @@ async function write<T extends AnyRec>(rec: any, s: Session, auto: boolean): Pro
   if (local && rec.team_id && rec.created_by && rec.created_by !== s.userId) throw new OwnershipError();
   const created_by = local ? s.userId : rec.created_by ?? (cur ? cur.created_by : s.userId);
   const full = { ...rec, id, team_id: s.teamId, created_by, updated_at: stamp(cur?.updated_at, Date.now()) } as T;
-  await db.recs.put(full);
+  await db.recs.put(full); if (full.kind === 'delivery') mexeuEm = Date.now();
   await db.outbox.put({ id, at: Date.now(), v: uid(), team: s.teamId, by: s.userId });
   if (!auto) await reviewConflict(db, id, s);
   return full;
@@ -221,19 +229,20 @@ async function write<T extends AnyRec>(rec: any, s: Session, auto: boolean): Pro
 /** `auto`: alteração feita pelo app, sem a pessoa a ver o registo. Não conta como revisão de um conflito. */
 export async function save<T extends AnyRec>(rec: Omit<T, 'team_id' | 'updated_at' | 'id'> & { id?: string }, auto = false): Promise<T> {
   const s = writer();
-  const full = await db.transaction('rw', db.recs, db.outbox, db.meta, () => write<T>(rec, s, auto));
+  rec = { ...rec, id: rec.id ?? uid() }; // o mesmo código se precisar repetir
+  const full = await firme(() => db.transaction('rw', db.recs, db.outbox, db.meta, () => write<T>(rec, s, auto)));
   afterWrite();
   return full;
 }
 
 export async function patch<T extends AnyRec>(id: string, changes: Partial<T>, auto = false): Promise<void> {
   const s = writer();
-  const done = await db.transaction('rw', db.recs, db.outbox, db.meta, async () => {
+  const done = await firme(() => db.transaction('rw', db.recs, db.outbox, db.meta, async () => {
     const cur = await db.recs.get(id);
     if (!cur) return false;
     await write({ ...(cur as any), ...changes }, s, auto);
     return true;
-  });
+  }));
   if (done) afterWrite();
 }
 
@@ -259,18 +268,19 @@ export async function patchDeliveryGeoIfCurrent(original:Delivery,point:{lat:num
   const box:{saved?:Delivery}={}; // versão que ESTA correção gravou: quem calcula a seguir não a confunde com outra
   if(!samePinIdentity(getSession(),session)||!Number.isFinite(point.lat)||!Number.isFinite(point.lng)||Math.abs(point.lat)>90||Math.abs(point.lng)>180)return false;
   const owner=getSession()!, epoch=sessionRev();
-  const applied=await db.transaction('rw',db.recs,db.outbox,db.meta,async()=>{
+  const applied=await firme(()=>db.transaction('rw',db.recs,db.outbox,db.meta,async()=>{
     const record=await db.recs.get(original.id) as Delivery|undefined;
     const pending=await db.outbox.get(original.id);
     if(sessionRev()!==epoch||!samePinIdentity(getSession(),session)||!record||!ownsRec(record,owner)||!ownsRec(original,owner)||pending?.conflict||!canApplyAutomaticPin(record,original,session.teamId))return false;
     box.saved=await write<Delivery>({...record,...point},owner,true);return true;
-  });
+  }));
   if(applied){if(box.saved)onApplied?.(box.saved);afterWrite();}return applied;
 }
 
 /** A ordem calculada já não serve: algo mudou entretanto. Nada foi gravado. */
 export class RouteChanged extends Error {
-  constructor(m = 'As entregas mudaram durante o cálculo. A ordem ficou como estava: tente de novo.') { super(m); this.name = 'RouteChanged'; }
+  /** Só mudou a lista: vale a pena calcular outra vez. */ refaz: boolean;
+  constructor(m?: string) { super(m || 'As entregas mudaram durante o cálculo. A ordem ficou como estava: tente de novo.'); this.refaz = !m; this.name = 'RouteChanged'; }
 }
 export type RouteFields = Required<Pick<Delivery, 'seq' | 'trip' | 'legMin' | 'etaMin' | 'planStopMin'>>;
 /** `day` = todas as entregas do dia com que se calculou; `before` = rota guardada quando o cálculo começou. */

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapView } from '../components/MapView';
 import { Icon } from '../components/Icon';
 import { toast } from '../lib/store';
 import { supabase } from '../lib/sync';
 import { BUILD } from '../lib/version';
-import type { LStop } from '../lib/liveCore';
+import { limpaEv, resumo, type LStop } from '../lib/liveCore';
 
 // Painel "Ao vivo": quem aceitou, onde está, a rota e cada mudança com a hora e o motivo.
 type Pos = { la?: number; ln?: number; acc?: number; v?: number | null; b?: number | null; t?: number; erro?: string; tela?: string; fila?: number; build?: string };
@@ -26,7 +26,7 @@ function text(e: Ev): { i: string; t: string; d?: string; bad?: boolean } {
     case 'navegar': return { i: 'nav', t: x.on ? 'Abriu a navegação' : 'Saiu da navegação' };
     case 'aviso': return { i: 'alert', t: 'O app avisou: ' + x.t, bad: true };
     case 'saiu': return { i: 'nav', t: `Foi para o ${x.para}` + (x.a ? ': ' + x.a : '') };
-    case 'voltou': return { i: 'phone', t: `Voltou ao app (${ago((x.s || 0) * 1000)} em ${x.de})` };
+    case 'voltou': return { i: 'phone', t: x.de === 'outro app' ? `Voltou ao app (${ago((x.s || 0) * 1000)} com a tela apagada ou em outro app)` : `Voltou ao app (${ago((x.s || 0) * 1000)} no ${x.de})` };
     case 'leve': return { i: 'alert', t: 'O celular travou: modo leve ligado sozinho', bad: true };
     case 'app': return { i: 'phone', t: 'Abriu o app', d: `Versão ${x.v}` };
     case 'aceitou': return { i: 'check', t: 'Aceitou compartilhar' };
@@ -55,7 +55,7 @@ export function AoVivo({ users }: { users: U[] }) {
   const act = async (fn: string, id: string, msg: string) => { const { error } = await supabase!.rpc(fn, { p_user: id }); toast(error ? error.message : msg, error ? 'err' : 'ok'); void load(); };
   const r = rows?.find(x => x.id === sel), p = r?.pos, nm = (id: string) => { const u = users.find(x => x.id === id); return u?.name || u?.email || 'Pessoa'; };
   const silent = r?.seen ? Date.now() - skew - +new Date(r.seen) : 0, lost = r?.status === 'ativa' && (!r.seen || silent > 45000);
-  const stops = r?.route?.stops || [], left = stops.filter(s => s.st === 'pendente'), shown = ev.filter(e => !only || text(e).bad);
+  const stops = r?.route?.stops || [], left = stops.filter(s => s.st === 'pendente'), limpo = useMemo(() => limpaEv([...ev].reverse()).reverse(), [ev]), dia = useMemo(() => resumo([...ev].reverse()), [ev]), shown = limpo.filter(e => !only || text(e).bad);
   const ida = ev.find(e => ['saiu', 'voltou', 'app'].includes(e.kind)), fora = lost && ida?.kind === 'saiu' ? ida : null;
   const flips = ev.filter(e => e.kind === 'ordem' && e.info?.moved).length;
   return (
@@ -87,6 +87,15 @@ export function AoVivo({ users }: { users: U[] }) {
           <MapView className="live-map" fitKey={r.id + (p?.la ? 1 : 0) + stops.length} car={p?.la != null ? { lat: p.la, lng: p.ln!, bearing: p.b || 0 } : null}
             pins={stops.filter(s => s.la != null).map(s => { const i = left.indexOf(s); return { id: s.id, lat: s.la!, lng: s.ln!, label: s.st === 'entregue' ? '✓' : i < 0 ? '!' : String(i + 1), cls: i < 0 ? 'done' : i === 0 ? 'next' : '', title: s.a } as any; })} />
           <details><summary><b>Rota dela agora</b> · próxima: {left[0]?.a || 'nenhuma'}</summary><ol className="live-list">{left.map(s => <li key={s.id}>{s.a}{s.la == null ? ' (sem ponto no mapa)' : s.g === 'cep' || s.g === 'rua' ? ' (ponto aproximado)' : ''}</li>)}</ol></details>
+        </div>)}
+      {sel && dia && (
+        <div className="card col">
+          <div className="row between wrap"><h3>Resumo {nm(sel)}</h3><span className="chip">{new Date(dia.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} · {hms(new Date(dia.inicio).toISOString()).slice(0, 5)} às {hms(new Date(dia.fim).toISOString()).slice(0, 5)}</span></div>
+          <div className="live-kpis">
+            <div><span>Entregues</span><b>{dia.ok}</b></div><div><span>Não deu</span><b>{dia.nao}</b></div><div><span>Por parada</span><b>{dia.porParada == null ? '—' : `${dia.porParada.toFixed(1).replace('.', ',')} min`}</b></div>
+            <div><span>Fora da ordem</span><b>{dia.pulou}</b></div><div><span>Ordem refeita</span><b>{dia.otimizou}</b></div><div><span>Problemas</span><b className={dia.problemas ? 'bad' : ''}>{dia.problemas}</b></div>
+          </div>
+          <details><summary><b>Paradas mais demoradas</b></summary><ol className="live-list">{[...dia.paradas].filter(x => x.min != null).sort((a, b) => b.min! - a.min!).slice(0, 5).map((x, i) => <li key={i}>{x.a} · {Math.round(x.min!)} min desde a anterior{x.ok ? '' : ' (não entregue)'}</li>)}</ol></details>
         </div>)}
       {sel && ev.length > 0 && (
         <div className="card col">

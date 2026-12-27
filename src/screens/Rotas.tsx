@@ -103,8 +103,9 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   useEffect(() => { if (navMode) setStarted(date, true); }, [navMode, date]);
   const mayAuto = mayAutoOptimize({ nav: navMode, manual: isManual(date), active: routeActive(isStarted(date), all) });
   const [ask, setAsk] = useState<null | 'iniciar' | 'refazer'>(null);
-  const optimize = async (here = false, auto = false) => {
-    const pendingRaw = pending;
+  const agora = useRef({ all, pending, located, sigOf }); agora.current = { all, pending, located, sigOf };
+  const optimize = async (here = false, auto = false, vez = 1): Promise<boolean> => {
+    const { all, pending: pendingRaw, located, sigOf } = agora.current; // o que está na tela agora, não quando o botão foi desenhado
     if (!pendingRaw.length) return false;
     const rev = sessionRev();
     // vista outra vez antes de gravar: entretanto pode ter mudado a conta ou começado a rota
@@ -121,6 +122,8 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       toast(plan.source === 'osrm' ? 'Rota otimizada pelas ruas ✨' : 'Rota otimizada (estimativa, sem internet)', plan.source === 'osrm' ? 'ok' : 'info');
       return true;
     } catch (e) {
+      // uma entrega nova ou um ponto corrigido a meio da conta: refaz com o que há agora, sem pedir à pessoa
+      if (e instanceof RouteChanged && e.refaz && vez < 3 && allow()) { await new Promise(r => setTimeout(r, 900)); if (allow()) return optimize(here, auto, vez + 1); }
       toast(e instanceof RouteStartError || e instanceof RouteChanged ? e.message : 'Não consegui otimizar agora. Tente de novo.', 'err'); if (e instanceof RouteStartError && e.needsChoice) setStartSheet(true); return false;
     } finally { setBusy(false); }
   };

@@ -7,7 +7,7 @@ import { SRC, lib, setup } from './route-load.mjs';
 const DAY = '2026-12-24', session = { userId: 'u1', teamId: 't1' };
 let answer = null; const asked = [], patched = [];
 setup({
-  db: { getSession: () => session, patchDeliveryGeoIfCurrent: async (d, p) => { patched.push([d.id, p]); return true; } },
+  db: { firme: f => f(), getSession: () => session, patchDeliveryGeoIfCurrent: async (d, p) => { patched.push([d.id, p]); return true; } },
   geo: { geocodeParts: async d => { asked.push(d.id); return answer; } },
   casas: { loadCasas: async () => null, reviewDay: () => new Map() },
   format: { today: () => DAY, addDays: () => '2026-12-23' },

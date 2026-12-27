@@ -50,6 +50,7 @@ const cepDigits=(a:PinAddress)=>String(a.cep||'').replace(/\D/g,'');
 const compatible=(a:PinAddress,b:PinAddress)=>sameNumber(a.number,b.number)&&matchingContext(a.district,b.district)&&matchingContext(a.city||'Três Lagoas',b.city||'Três Lagoas')&&matchingContext(cepDigits(a),cepDigits(b));
 /** Morada da parada. `base` = rua|número já normalizados; sem rua ou número vale o ponto. */
 export function stopKey(d:StopLike,base:string):string{
+ if((base.startsWith('|')||base.endsWith('|'))&&(d.lat==null||d.lng==null))return '@?'; // sem rua ou número e ainda sem ponto: não dá para dizer que é a mesma parada
  return base.startsWith('|')||base.endsWith('|')?'@'+d.lat!.toFixed(4)+','+d.lng!.toFixed(4):[base,canonicalNumber(d.number),pinContext(d)].join('|');
 }
 /** Bairro, cidade ou CEP conhecidos dos dois lados e diferentes. */
@@ -65,7 +66,8 @@ const notNeighbours=(a:StopLike,aBase:string,b:StopLike,bBase:string)=>contextCo
 export function groupStops<T extends StopLike>(list:T[],baseOf:(d:T)=>string,nearM=15):T[][]{
  const groups:{base:string;keys:Set<string>;items:T[];rep:T}[]=[];
  for(const d of list){
-  const base=baseOf(d),key=stopKey(d,base),addressed=!key.startsWith('@');
+  const base=baseOf(d);let key=stopKey(d,base);if(key==='@?')key+=groups.length;
+  const addressed=!key.startsWith('@');
   const open=groups.filter(g=>!g.items.some(x=>contextConflict(x,d)));
   const same=addressed?open.find(g=>g.keys.has(key))??open.find(g=>g.base===base&&compatible(g.rep,d)&&metres(g.rep,d)<=150):undefined;
   const g=same??open.find(x=>((!addressed&&x.keys.has(key))||(nearM>0&&metres(x.rep,d)<nearM))&&!x.items.some(y=>notNeighbours(y,baseOf(y),d,base)));

@@ -19,5 +19,42 @@ export function diffOrder(prev: LStop[], next: LStop[]): Diff | null {
   if (!moved && !added && !removed && !pins) return null;
   return { moved, added, removed, pins, from: a.slice(0, 5).map(s => s.a), to: b.slice(0, 5).map(s => s.a) };
 }
-/** Motivo da mudança: o último gesto anotado há pouco; senão veio de outro aparelho ou da sincronização. */
-export const whyOf = (last: { why: string; at: number } | null, now: number) => (last && now - last.at < 20000 ? last.why : 'veio de outro celular ou da sincronização');
+/** Motivo da mudança: o último gesto anotado há pouco; senão, se foi este celular que gravou, o que ela fez; senão veio de outro aparelho. */
+export const whyOf = (last: { why: string; at: number } | null, now: number, aqui = 0, d?: Partial<Diff>) => last && now - last.at < 20000 && !(aqui > last.at + 3000 && !d?.moved) ? last.why
+  : aqui > 0 && now - aqui < 8000 ? (d?.added ? 'ela adicionou' : d?.removed ? 'ela tirou da lista' : d?.pins ? 'o app acertou o ponto no mapa' : 'mudança feita neste celular') : 'veio de outro celular ou da sincronização';
+
+// ---- leitura do dia, para o painel ----
+export interface LEv { id: number; at: string; kind: string; info: any }
+export interface Parada { a: string; ok: boolean; saiu?: number; fim: number; min?: number; motivo?: string }
+export interface Resumo { inicio: number; fim: number; ok: number; nao: number; porParada: number | null; pulou: number; otimizou: number; idaVolta: number; semNet: number; problemas: number; paradas: Parada[] }
+const T = (e: LEv) => +new Date(e.at);
+/** Tela apagada ou outro app na frente: o celular corta a internet da página. Não é falta de sinal. `l` do mais antigo ao mais novo. */
+export function limpaEv(l: LEv[]): LEv[] {
+  const tira = new Set<number>();
+  l.forEach((e, i) => {
+    if (e.kind === 'internet' && !e.info?.on) {
+      const v = l.findIndex((x, k) => k > i && x.kind === 'internet' && x.info?.on), t = T(e);
+      const fora = l.some(x => x.kind === 'voltou' && T(x) >= t && T(x) - (x.info?.s || 0) * 1000 <= t + 4000), curta = v > 0 && T(l[v]) - t < 6000;
+      if (fora || curta) tira.add(e.id);
+    }
+    if (e.kind === 'gps' && !e.info?.erro && !e.info?.bom) { const v = l.find((x, k) => k > i && x.kind === 'gps' && x.info?.bom); if (v && T(v) - T(e) < 12000) { tira.add(e.id); tira.add(v.id); } }
+  });
+  let caiu = false;
+  for (const e of l) if (e.kind === 'internet' && !tira.has(e.id)) { if (!e.info?.on) caiu = true; else if (!caiu) tira.add(e.id); else caiu = false; }
+  return l.filter(e => !tira.has(e.id));
+}
+const med = (v: number[]) => { if (!v.length) return null; const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+/** Resumo do último dia que aparece na lista. */
+export function resumo(todos: LEv[]): Resumo | null {
+  const dia = (e: LEv) => new Date(e.at).toDateString(), ult = [...todos].reverse().find(e => e.kind === 'entregue' || e.kind === 'falhou'); if (!ult) return null;
+  const l = limpaEv(todos.filter(e => dia(e) === dia(ult))), paradas: Parada[] = []; let antes = 0, idaVolta = 0;
+  for (const e of l) {
+    if (e.kind === 'voltou' && e.info?.de !== 'outro app' && (e.info?.s || 0) < 30) idaVolta++;
+    if (e.kind !== 'entregue' && e.kind !== 'falhou') continue;
+    const fim = T(e), u = paradas[paradas.length - 1]; if (u && u.a === e.info?.a && fim - u.fim < 60000) continue; // dois pacotes na mesma porta
+    paradas.push({ a: e.info?.a || '', ok: e.kind === 'entregue', fim, min: antes ? (fim - antes) / 60000 : undefined }); antes = fim;
+  }
+  const n = (k: string) => l.filter(e => e.kind === k).length, tempos = paradas.map(p => p.min).filter((x): x is number => x != null);
+  return { inicio: paradas[0].fim, fim: paradas[paradas.length - 1].fim, ok: n('entregue'), nao: n('falhou'), porParada: med(tempos), pulou: l.filter(e => e.kind === 'entregue' && e.info?.era > 1).length,
+    otimizou: l.filter(e => e.kind === 'ordem' && e.info?.moved).length, idaVolta, semNet: l.filter(e => e.kind === 'internet' && !e.info?.on).length, problemas: l.filter(e => e.kind === 'aviso' || e.kind === 'leve' || (e.kind === 'gps' && e.info?.erro)).length, paradas };
+}

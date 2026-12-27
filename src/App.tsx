@@ -170,12 +170,12 @@ function Main() {
   // entregas sem ponto no mapa: localiza todas em segundo plano
   const dataRef = useRef(data); dataRef.current = data;
   const missingCount = data.deliveries.filter(d => d.status === 'pendente' && d.lat == null && d.street).length;
-  useEffect(() => { if (data.ready && missingCount) void geocodeMissing(() => dataRef.current.deliveries); }, [data.ready, missingCount]);
+  useEffect(() => { if (data.ready && missingCount) void geocodeMissing(() => dataRef.current.deliveries).catch(() => {}); }, [data.ready, missingCount]);
   useEffect(() => { void flushReports(); void flushFeedback(); }, []);
   useEffect(() => { if (session.mode === 'cloud') void reportVersion().catch(() => {}); }, [session.userId]);
   // conta acabada de criar: não precisa do aviso de novidades
   useEffect(() => { if (data.ready && !data.settings.onboarded) markNewsSeen(); }, [data.ready, data.settings.onboarded]);
-  useEffect(() => { const on = () => { void geocodeMissing(() => dataRef.current.deliveries); void flushReports(); void flushFeedback(); }; addEventListener('online', on); return () => removeEventListener('online', on); }, []);
+  useEffect(() => { const on = () => { void geocodeMissing(() => dataRef.current.deliveries).catch(() => {}); void flushReports(); void flushFeedback(); }; addEventListener('online', on); return () => removeEventListener('online', on); }, []);
   useEffect(() => { if (data.ready && data.settings.onboarded) void autoFuel(data.settings, data.vehicle); }, [data.ready, data.settings.onboarded, data.vehicle?.fuel]);
 
   if (!data.ready) return <Splash text="Abrindo os seus dados…" />;

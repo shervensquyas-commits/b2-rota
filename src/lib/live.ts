@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { getSession } from './db';
+import { getSession, mexeuEm } from './db';
 import { supabase } from './sync';
 import { today } from './format';
 import { BUILD } from './version';
@@ -49,7 +49,7 @@ const owed = () => { try { return localStorage.getItem(SK()) === '1'; } catch { 
 function gps(run: boolean) {
   if (!run) { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; lastPos = null; return; }
   if (watch != null || !navigator.geolocation) return;
-  watch = navigator.geolocation.watchPosition(p => { lastPos = p; gpsErr = ''; const bad = p.coords.accuracy > 120; if (bad !== coarse) { coarse = bad; liveEvent('gps', { m: Math.round(p.coords.accuracy), bom: !bad }); } },
+  watch = navigator.geolocation.watchPosition(p => { lastPos = p; gpsErr = ''; const bad = p.coords.accuracy > 120; if (!bad) ruimDesde = 0; else ruimDesde ||= Date.now(); if (bad !== coarse && (!bad || Date.now() - ruimDesde > 12000)) { coarse = bad; liveEvent('gps', { m: Math.round(p.coords.accuracy), bom: !bad }); } },
     e => { const t = e.code === 1 ? 'sem permissão' : e.code === 3 ? 'demorou a responder' : 'sem sinal'; if (t !== gpsErr) liveEvent('gps', { erro: t }); gpsErr = t; }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
 }
 function begin() {
@@ -78,10 +78,11 @@ async function push() {
 export function liveData(list: LRow[], out: number) {
   rows = list; pendingOut = out; if (!on() || !timer) return;
   const next = snapshot(list, today()), prev = route || next; route = next;
-  const d = diffOrder(prev, next); if (d) liveEvent('ordem', { ...d, why: whyOf(why, Date.now()) });
+  const d = diffOrder(prev, next); if (d) liveEvent('ordem', { ...d, why: whyOf(why, Date.now(), mexeuEm, d) });
   for (const s of next) if (s.st !== 'pendente') { const o = prev.find(x => x.id === s.id); if (o?.st === 'pendente') liveEvent(s.st === 'entregue' ? 'entregue' : 'falhou', { a: s.a, era: prev.filter(x => x.st === 'pendente').findIndex(x => x.id === s.id) + 1 }); }
 }
 const APPS: [RegExp, string][] = [[/waze\.com/, 'Waze'], [/google\.com\/maps/, 'Google Maps'], [/wa\.me/, 'WhatsApp']];
+let ruimDesde = 0, semNet = false, relogio = 0;
 let volta = 0; // hora em que voltou de outro app
 let saiu: { at: number; para: string } | null = null;
 export function startLive(user: string) {
@@ -92,7 +93,9 @@ export function startLive(user: string) {
   const troca = () => { if (!front()) saiu = saiu || { at: Date.now(), para: 'outro app' }; else if (saiu) { const s = Date.now() - saiu.at; if (s > 5000) { liveEvent('voltou', { de: saiu.para, s: Math.round(s / 1000) }); lastSent = 0; volta = Date.now(); } saiu = null; } };
   document.addEventListener('click', foi, true); document.addEventListener('visibilitychange', troca);
   uid = user; const vis = () => { if (front()) { if (owed()) void stopLive(); else void refresh(); if (on()) gps(true); } else gps(false); };
-  const net = () => { if (navigator.onLine && owed()) void stopLive(); else if (navigator.onLine) void refresh(); liveEvent('internet', { on: navigator.onLine }); };
+  const net = () => { if (navigator.onLine && owed()) void stopLive(); else if (navigator.onLine) void refresh(); 
+    // com a tela apagada o celular corta a internet da página: só conta se faltar com o app à vista
+    clearTimeout(relogio); if (navigator.onLine) { if (semNet) { semNet = false; liveEvent('internet', { on: true }); } } else relogio = window.setTimeout(() => { if (!navigator.onLine && front() && !semNet) { semNet = true; liveEvent('internet', { on: false }); } }, 6000); };
   let was = nav(); const hash = () => { if (nav() !== was) { was = nav(); liveEvent('navegar', { on: was }); } };
   const err = (e: Event) => { const t = (e as CustomEvent).detail; liveEvent('aviso', { t: String(t).slice(0, 160) }); };
   document.addEventListener('visibilitychange', vis); addEventListener('online', net); addEventListener('offline', net); addEventListener('hashchange', hash); addEventListener('b2-aviso', err);

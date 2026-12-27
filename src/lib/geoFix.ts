@@ -1,5 +1,5 @@
 // Localiza e corrige os pontos das entregas pendentes em segundo plano.
-import { patchDeliveryGeoIfCurrent, getSession, type Delivery } from './db';
+import { firme, patchDeliveryGeoIfCurrent, getSession, type Delivery } from './db';
 import {keepsPrecision,samePinIdentity,type PinIdentity} from './geoSafety';
 import { geocodeParts } from './geo';
 import { loadCasas, reviewDay } from './casas';
@@ -57,9 +57,9 @@ export async function geocodeMissing(getDeliveries: () => Delivery[]) {
       const next = getDeliveries().find(d => d.status === 'pendente' && d.lat == null && d.street && now - (tried.get(d.id) || 0) > 10 * 60e3);
       if (!next) break;
       tried.set(next.id, now); if (!navigator.onLine) offTried.add(next.id);
-      const g = await geocodeParts(next).catch(() => null);
+      const g = await firme(() => geocodeParts(next)).catch(() => null);
       if (g) {
-        if(!await patchDeliveryGeoIfCurrent(next, { lat: g.lat, lng: g.lng, geo: g.precision },session))continue;
+        if(!await patchDeliveryGeoIfCurrent(next, { lat: g.lat, lng: g.lng, geo: g.precision },session).catch(()=>false))continue; // um endereço com problema não para os outros
         // esta pode ajudar as outras do mesmo bairro que ainda não têm ponto
         for (const d of getDeliveries()) if (d.id !== next.id && d.lat == null && d.district && d.district === next.district) tried.delete(d.id);
         await new Promise(r => setTimeout(r, 150));
