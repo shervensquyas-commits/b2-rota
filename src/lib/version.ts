@@ -10,6 +10,11 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2027-01-01-fechar', date: '2027-01-01', title: 'Feche os dias que ficaram abertos', items: [
+    { i: 'calendar', t: 'Esqueceu de marcar?', d: 'No Início aparece quantas entregas de outros dias ficaram sem marcar. Toque, confira e confirme todas de uma vez.' },
+    { i: 'dollar', t: 'O ganho fica certo', d: 'O que você confirmar como entregue entra no Financeiro do dia certo.' },
+    { i: 'check', t: 'Repetidas', d: 'Se a mesma entrega já foi feita em outro dia, o app avisa e você tira da lista num toque.' },
+  ] },
   { id: '2026-12-27-certo', date: '2026-12-27', title: 'Erros corrigidos', items: [
     { i: 'check', t: 'A tela Entregas abre sempre', d: 'Ela fechava com erro quando um endereço estava sem número e sem ponto no mapa. Já foi corrigido.' },
     { i: 'phone', t: 'iPhone mais firme', d: 'Ao voltar de outro app durante a leitura da lista, o app continua de onde parou.' },

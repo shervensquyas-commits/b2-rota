@@ -18,6 +18,7 @@ import { autoPlan, nextPayment } from '../lib/forecast';
 import { useGarageVisual } from '../components/DailyGoalBar';
 import { RuaCard } from '../components/Rua';
 import { HeroInfo } from '../components/HeroInfo';
+import { FecharDias } from '../components/FecharDias';
 import { PermsCard } from '../components/PermsCard';
 import { useNovo, calma } from '../novo/novo';
 
@@ -114,7 +115,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           {special && <button className="special-day" onClick={() => go('perfil/ganhos')}><span>{special.x}×</span><div><b>{special.day}: {special.why}</b><small>Cada pacote vale {brl(special.rate)} em vez de {brl(special.base)}</small></div></button>}
           {alerts.length > 0 && <div className="ini-avisos" id="avisos">{(tudo ? alerts : alerts.slice(0, 2)).map((x, i) => <button key={i} className={x.tone} onClick={() => go(x.go)}><Icon name={x.icon} size={20} /><span className="grow">{x.text}</span><Icon name="right" size={16} /></button>)}{alerts.length > 2 && <button className="ini-mais" onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar menos' : `Ver mais ${alerts.length - 2}`}<Icon name={tudo ? 'up' : 'down'} size={16} /></button>}</div>}
           {me.mode === 'local' && cloudReady && <div className="callout warn" style={{ alignItems: 'center' }}><Icon name="cloud" /><p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste celular.</p><button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button></div>}
-          <FirstSteps data={data} /><PermsCard />
+          <FecharDias data={data} /><FirstSteps data={data} /><PermsCard />
           {jornada}
           {!nAll || <RuaCard data={data} />}
           <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
@@ -200,7 +201,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           ))}
         </div>
 
-        <FirstSteps data={data} />
+        <FecharDias data={data} /><FirstSteps data={data} />
         <PermsCard />
 
         {jornada}
