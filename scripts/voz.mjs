@@ -7,7 +7,7 @@ export const FALAS = {
   avisar: 'A mensagem tá pronta. Quer que eu abra?', ordem: 'Deixa comigo. Mudo a ordem assim?', abrir: 'Claro! Abro pra você?', feito: 'Prontinho.', feito2: 'Feito! Bora pra próxima.',
   repete: 'Ih, não peguei essa. Fala de novo pra mim?', qual: 'Achei mais de uma aqui. Qual é o número da casa?', proxima: 'Olha, a próxima é essa aqui.', numeros: 'Seu dia até agora tá assim, ó.', cancela: 'Tudo bem, não mexi em nada.',
 };
-export const VOZES = [['calorosa', 'Calorosa', 'Sulafat'], ['leve', 'Leve', 'Aoede'], ['suave', 'Suave', 'Achernar']];
+export const VOZES = [['suave', 'Suave', 'Achernar'], ['calorosa', 'Calorosa', 'Sulafat']];
 const ESTILO = 'Brazilian Portuguese from Brazil, relaxed São Paulo countryside accent. Talking casually to a close friend over the phone, smiling, soft and low-key, natural rhythm with connected words. Not an announcer, not an assistant.';
 const PASTA = 'public/media/voz', GUARDA = 'node_modules/.cache/b2-voz', ids = Object.keys(FALAS);
 const hash = v => createHash('sha1').update(JSON.stringify([FALAS, v, ESTILO, 3])).digest('hex').slice(0, 10), existe = p => stat(p).then(() => true, () => false);
