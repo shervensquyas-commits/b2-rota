@@ -1,0 +1,8 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+process.env.GEMINI_API_KEY = 'teste'; const { complete, limite } = await import('../api/_lib/llm.ts');
+const erro = (q, s) => JSON.stringify({ error: { code: 429, details: [{ violations: [{ quotaId: q }] }, { retryDelay: s }] } }), ok = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }));
+const corre = async (respostas, fast) => { const m = []; globalThis.fetch = async u => { m.push(u.match(/models\/([^:]+)/)[1]); return respostas.shift()(); }; const t = Date.now(); const r = await complete('s', [{ role: 'user', content: 'x' }], 100, undefined, true, fast); return { r, m, ms: Date.now() - t }; };
+test('limite por minuto: espera e repete no mesmo modelo, sem gastar a reserva', async () => { const x = await corre([() => new Response(erro('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', '1s'), { status: 429 }), ok], 'lite'); assert.deepEqual(x.m, ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']); assert.ok(x.ms >= 1000); });
+test('limite do dia: passa logo para o seguinte', async () => { const x = await corre([() => new Response(erro('GenerateRequestsPerDayPerProjectPerModel-FreeTier', '1s'), { status: 429 }), ok], 'lite'); assert.equal(x.m.length, 2); assert.notEqual(x.m[0], x.m[1]); assert.ok(x.ms < 900); });
+test('conversa não fica à espera de 40 s', async () => { const x = await corre([() => new Response(erro('PerMinute', '40s'), { status: 429 }), ok], true); assert.ok(x.ms < 900); });
+test('lê o tempo de espera do Google', () => { assert.deepEqual(limite(429, '... Please retry in 12.3s.'), { dia: false, espera: 13000 }); assert.equal(limite(500, ''), null); });

@@ -3,6 +3,13 @@
 type Part = { type: 'text'; text: string } | { type: 'image'; mime: string; data: string };
 export interface Msg { role: 'user' | 'assistant'; content: string | Part[] }
 
+/** Limite do Google: por dia (não adianta esperar) ou por minuto (espera o que ele pedir). null = outro erro. */
+export function limite(status: number, corpo: string): { dia: boolean; espera: number } | null {
+  if (status !== 429) return null;
+  const s = corpo.match(/"retryDelay"\s*:\s*"([\d.]+)s"/) || corpo.match(/retry in ([\d.]+)s/i);
+  return { dia: /PerDay/i.test(corpo), espera: Math.min(60, Math.max(1, Math.ceil(s ? +s[1] : 15))) * 1000 };
+}
+
 // Google Gemini (plano grátis do AI Studio): basta GEMINI_API_KEY nas variáveis da Vercel.
 async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false, fast: boolean | 'lite' = false): Promise<string> {
   // conversa (fast): o modelo mais leve primeiro, responde em 1–2 s; leitura de listas: o flash normal
@@ -21,10 +28,13 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
     generationConfig: { maxOutputTokens: Math.max(64, maxTokens), temperature: 0.1, ...(jsonOut ? { responseMimeType: 'application/json' } : {}) },
   };
   let last = '';
+  // Muita gente a ler ao mesmo tempo passa do limite por minuto. Esperar um pouco gasta menos do que saltar para os modelos de reserva, que só têm 20 por dia.
+  let folga = fast === true ? 6000 : 90000;
   for (const model of [...new Set(models)]) {
    // Gemini 3: pensar o mínimo (resposta rápida); se o modelo não aceitar a opção, repete sem ela
-   for (const think of [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, undefined] as const) {
-    const withThinking = !!think;
+   const modos = [{ thinkingLevel: 'minimal' }, { thinkingLevel: 'low' }, undefined] as const;
+   for (let i = 0; i < modos.length; i++) {
+    const think = modos[i], withThinking = !!think;
     const b = { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: think } };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), fast === true ? 9000 : 120000);
@@ -39,9 +49,10 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
       const j: any = await r.json();
       return (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
     }
-    const errText = (await r.text()).slice(0, 300);
+    const inteiro = await r.text(), errText = inteiro.slice(0, 300), lim = limite(r.status, inteiro);
     last = `gemini ${model} ${r.status} ` + errText;
     console.log('LLM', last);
+    if (lim && !lim.dia && lim.espera <= folga) { folga -= lim.espera; await new Promise(f => setTimeout(f, lim.espera + Math.random() * 1500)); i--; continue; }
     if (withThinking && r.status === 400) continue; // este modelo não aceita a opção: repete sem ela
     break;
    }

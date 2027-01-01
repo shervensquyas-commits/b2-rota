@@ -51,13 +51,13 @@ export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => v
             const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 170000);
             const r = await fetch('/api/manifest', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: [{ mime: 'image/jpeg', data }], page: i + 1, pages: parts.length }) });
             clearTimeout(t);
-            if (r.ok) results[i] = await r.json();
+            if (r.ok) results[i] = await r.json(); else if (!tries) await new Promise(f => setTimeout(f, 4000 + Math.random() * 4000));
           } catch { /* tenta outra vez */ }
         }
         finished[i] = true;
       };
       const queue = parts.map((_, i) => i);
-      try { await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) await one(queue.shift()!); })); }
+      try { await Promise.all([0, 1, 2].map(async () => { while (queue.length) await one(queue.shift()!); })); }
       finally { clearInterval(tick); }
       const ok = results.filter(Boolean) as any[];
       if (ok.length) {
