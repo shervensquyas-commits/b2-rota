@@ -13,7 +13,8 @@ import { nextHoliday, payRate } from '../lib/pay';
 import { goalForecast, hasHistory, payFor, periodMonth, periodToday, periodWeek, shiftMinutes, unitsOf } from '../lib/calc';
 import { cloudReady, startUpgrade, syncNow, type SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
-import { navLinks } from '../lib/geo';
+import { navLinks, normStreet } from '../lib/geo';
+import { memoriaDoDia, type MRow } from '../lib/memoria';
 import { autoPlan, nextPayment } from '../lib/forecast';
 import { useGarageVisual } from '../components/DailyGoalBar';
 import { RuaCard } from '../components/Rua';
@@ -45,6 +46,7 @@ export function Home({ data, sync, route }: { data: Data; route: ReturnType<type
   const special = [[t, 'Hoje'], [addDays(t, 1), 'Amanhã']].map(([d, day]) => ({ ...payRate(d, undefined, data), day })).find(r => r.x !== 1);
   // pacotes (vários no mesmo endereço contam todos)
   const nAll = unitsOf(todays), nDone = unitsOf(done), nLeft = unitsOf(pending);
+  const memoria = useMemo(() => memoriaDoDia(pending as MRow[], data.deliveries as MRow[], normStreet), [pending.map(d => d.id).join()]);
 
   const alerts = useMemo(() => {
     const out: { tone: 'warn' | 'bad' | 'info'; icon: string; text: string; go: string }[] = [];
@@ -122,7 +124,7 @@ export function Home({ data, sync, route }: { data: Data; route: ReturnType<type
           {cartaoFecho || <FecharDias data={data} />}<FirstSteps data={data} /><PermsCard />
           {jornada}
           {!nAll || <RuaCard data={data} />}
-          <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
+          <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, memoria, alerts: alerts.map(a => a.text) }} />
           {data.settings.payHolidayX == null && nh && <div className="callout info" style={{ alignItems: 'center' }}><Icon name="calendar" /><p className="grow"><b>Quanto vocês ganham no feriado?</b> O próximo é {nh.name}, {shortDate(nh.date)}.</p><button className="btn lime sm" onClick={() => go('perfil/ganhos')}>Definir</button></div>}
           <div className="ini-links">{([['plano', 'calendar', hasHistory(data) ? `Amanhã: ${plan.suggested} entregas` : 'Plano do dia'], ['historico', 'chart', 'Histórico'], ['relatorio', 'bars', 'Relatório do mês'], ['perfil/ajuda', 'chat', 'Pedir ajuda']] as const).map(([to, ic, l]) => <button key={to} onClick={() => go(to)}><Icon name={ic} size={20} /><span>{l}</span></button>)}</div>
           <button className="offline-pill ini-sinc" onClick={() => { void syncNow(); toast(online ? syncLabel(sync) : 'Offline · tudo salvo', 'info'); }}><Icon name="cloud" size={15} /> {online ? syncLabel(sync) : 'Offline · tudo salvo'}</button>
@@ -186,7 +188,7 @@ export function Home({ data, sync, route }: { data: Data; route: ReturnType<type
         </div>
 
         <RuaCard data={data} />
-        <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
+        <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, memoria, alerts: alerts.map(a => a.text) }} />
         <button className="card garage-home-link rise" onClick={() => go('carro')} aria-label="Abrir a Garagem 3D">
           <img src={`/media/garage/${garage?.selected || 'car'}-mini.webp`} alt="" width={84} height={56} style={{ flex: 'none', objectFit: 'contain' }} />
           <span className="grow"><b>Garagem 3D</b><br /><span className="garage-link-copy">Seu veículo, checklist e desempenho do dia</span></span>

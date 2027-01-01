@@ -46,6 +46,12 @@ export default defineConfig({
         runtimeCaching: [
           { urlPattern: ({ url }) => url.pathname.startsWith('/icons/'), handler: 'StaleWhileRevalidate', options: { cacheName: 'b2-icones', expiration: { maxEntries: 12 }, cacheableResponse: { statuses: [200] } } },
           {
+            // só a voz que ela usa; fica no celular para funcionar sem internet
+            urlPattern: ({ url }) => url.pathname.startsWith('/media/voz/') && url.pathname.endsWith('.mp3'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'b2-voz', expiration: { maxEntries: 45 } },
+          },
+          {
             urlPattern: ({ url }) => /^\/media\/(garage|bot)\//.test(url.pathname) && url.pathname.endsWith('.glb'),
             handler: 'StaleWhileRevalidate',
             options: { cacheName: 'b2-garagem', expiration: { maxEntries: 6 }, cacheableResponse: { statuses: [200] } }

@@ -25,7 +25,7 @@ export const isStarted = (date: string) => { try { return localStorage.getItem(S
 /** Assinatura do que entrou na rota: se mudar, a rota está desatualizada. */
 export const routeSig = (list: Delivery[], s: Settings, zone: unknown, start: unknown) => pinRouteSignature(list,s.base,zone,start);
 
-interface Opt { all: Delivery[]; pending: Delivery[]; base: Delivery[]; date: string; s: Settings; model: ReturnType<typeof routeModel>; sp: (LatLng & { label?: string }) | null; sigOf: (list: Delivery[]) => string; startSource?: StartSource; startFallback?: boolean; onlyIfBetter?: boolean; plans?: Data['plans']; allow?: () => boolean }
+interface Opt { all: Delivery[]; pending: Delivery[]; base: Delivery[]; date: string; s: Settings; model: ReturnType<typeof routeModel>; sp: (LatLng & { label?: string }) | null; sigOf: (list: Delivery[]) => string; startSource?: StartSource; startFallback?: boolean; onlyIfBetter?: boolean; plans?: Data['plans']; allow?: () => boolean; fase?: (n: 0 | 1 | 2) => void }
 type Out = { plan: Awaited<ReturnType<typeof planRoutes>>; cached: Cached };
 /** Calcula tudo (com rede) sem gravar e grava a ordem de uma vez em commitRoute. Se algo mudou entretanto lança RouteChanged;
  *  se `allow` já não deixa devolve null. Nos dois casos a ordem fica como estava. */
@@ -34,12 +34,14 @@ export async function runOptimize(o: Opt): Promise<Out | null> {
   const owner = getSession(), epoch = sessionRev(); if (!owner) throw new RouteChanged('Sem sessão: a ordem não foi gravada.');
   const before = (await db.meta.get(key))?.value;
   // antes de ordenar, confere cada ponto com o cadastro de casas da cidade
+  o.fase?.(0);
   const moved = await reviewPoints(all, date, owner).catch(() => new Map<string, FixedPoint>());
   const withPoint = (d: Delivery): Delivery => (moved.has(d.id) ? { ...d, ...moved.get(d.id)! } : d);
   const pending = pendingRaw.map(withPoint);
   if (moved.size) toast(moved.size === 1 ? '1 endereço estava no lugar errado do mapa: corrigido.' : `${moved.size} endereços estavam no lugar errado do mapa: corrigidos.`, 'info');
   // mesma morada (ou a menos de ~15 m) = uma só parada, com todos os pacotes juntos
   const members = new Map<string, Delivery[]>(groupStops(pending, addrKey).map(g => [g[0].id, g]));
+  o.fase?.(1);
   const plan = await planRoutes([...members.values()].map(g => ({ id: g[0].id, lat: g[0].lat!, lng: g[0].lng!, packages: g.reduce((a, d) => a + (d.packages || 1), 0) })), {
     base: sp, returnToBase: s.endAtBase && sp === s.base, capacity: s.tripCapacity, detour: s.detour, speedKmh: s.speedKmh, stopMin: model.stopMin, driveFactor: model.driveFactor, end: s.endAtBase ? s.base : null,
     current: o.onlyIfBetter ? [...members.keys()] : undefined,
@@ -47,6 +49,7 @@ export async function runOptimize(o: Opt): Promise<Out | null> {
   // a meio do dia só muda a ordem se poupar tempo a sério (mudar por mudar só confunde)
   if (o.onlyIfBetter && !moved.size && plan.gain && plan.gain.cur - plan.gain.best < Math.max(1, plan.gain.cur * 0.04)) return null;
   if (o.allow && !o.allow()) return null;
+  o.fase?.(2);
   let seq = 0, eta = 0; const steps: { id: string; fields: RouteFields }[] = [];
   const trips: Cached['trips'] = [];
   for (let ti = 0; ti < plan.trips.length; ti++) {

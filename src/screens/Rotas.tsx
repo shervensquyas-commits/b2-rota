@@ -1,4 +1,6 @@
 import { Entradas } from '../novo/Entradas';
+import { abreAjudante } from '../components/Ajudante';
+import { Etapas } from '../components/Etapas';
 import { NaPorta } from '../components/NaPorta';
 import { Carregar, NoCarro } from '../novo/Carregar';
 import { Avisar } from '../components/Avisar';
@@ -105,6 +107,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
   const mayAuto = mayAutoOptimize({ nav: navMode, manual: isManual(date), active: routeActive(isStarted(date), all) });
   const [ask, setAsk] = useState<null | 'iniciar' | 'refazer'>(null);
   const agora = useRef({ all, pending, located, sigOf }); agora.current = { all, pending, located, sigOf };
+  const [fase, setFase] = useState(0);
   const optimize = async (here = false, auto = false, vez = 1): Promise<boolean> => {
     const { all, pending: pendingRaw, located, sigOf } = agora.current; // o que está na tela agora, não quando o botão foi desenhado
     if (!pendingRaw.length) return false;
@@ -116,7 +119,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       const chosen = await startPoint(here);
       if (!allow()) return false;
       liveWhy(auto ? 'o app recalculou sozinho, antes de a rota começar' : here ? 'ela tocou em Refazer daqui' : 'ela tocou em Otimizar');
-      const r = await runOptimize({ all, pending: pendingRaw, date, s, model, sp: chosen.point, sigOf, base: located, startSource: chosen.source, startFallback: chosen.fallback, plans: data.plans, allow });
+      const r = await runOptimize({ all, pending: pendingRaw, date, s, model, sp: chosen.point, sigOf, base: located, startSource: chosen.source, startFallback: chosen.fallback, plans: data.plans, allow, fase: setFase });
       if (!r) return false;
       const plan = r.plan; setCache(r.cached); setManual(date, false); startChoicePending.current = false;
       if (chosen.fallback) toast('GPS indisponível. Rota calculada com ' + chosen.label + ', não com a posição atual.', 'info');
@@ -128,6 +131,13 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
       toast(e instanceof RouteStartError || e instanceof RouteChanged ? e.message : 'Não consegui otimizar agora. Tente de novo.', 'err'); if (e instanceof RouteStartError && e.needsChoice) setStartSheet(true); return false;
     } finally { setBusy(false); }
   };
+
+  // pedido feito ao ajudante ("refaz a rota"), já confirmado por ela
+  const pedido = useRef(optimize); pedido.current = optimize;
+  useEffect(() => {
+    const f = () => { let p = null; try { p = sessionStorage.getItem('b2-pede-opt'); } catch { /* */ } if (!p || navMode || !agora.current.all.length) return; try { sessionStorage.removeItem('b2-pede-opt'); } catch { /* */ } void pedido.current(false); };
+    f(); addEventListener('b2-refazer', f); return () => removeEventListener('b2-refazer', f);
+  }, [navMode, all.length > 0]);
 
   // depois de importar uma lista: otimiza sozinha quando as entregas já estão no mapa
   const autoRan = useRef(false);
@@ -261,6 +271,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
     return (
       <div className={'rota-nova ' + aberta}>
         <h1 className="sr-only">Rota do dia</h1>
+        {busy && <div className="rn-calc"><Etapas passos={['Conferindo os endereços', 'Testando os melhores caminhos', 'Marcando os horários']} n={fase} lento={15} lentoTxt="Muitas paradas para comparar. Já estou terminando." /></div>}
         <MapView className="cheio" pins={pins} lines={lines} folga={folga} sel={sel} foco={esc ? { lat: esc.lat!, lng: esc.lng!, k: esc.id } : null} animateAlong={mapMode ? null : passeio}
           fitKey={date + ':' + pins.length + ':' + (cache?.at || '') + (mapMode || '')} onPin={id => { if (mapMode || id === 'base' || id === 'start') return; if (ordered.some(d => d.id === id)) escolhe(id, true); else go('entregas/ver/' + id); }}
           pickMode={!!mapMode} onPick={mapMode ? (p => { if (mapMode === 'zona') setZone({ mode: 'circulo', center: p, km: zone.mode === 'circulo' ? zone.km : 1.5 }); else { setStartC({ type: 'mapa', point: p }); setMapMode(null); toast('Ponto de partida marcado', 'ok'); } }) : undefined} />
@@ -270,6 +281,7 @@ export default function Rotas({ data, route }: { data: Data; route: ReturnType<t
             <label aria-label="Escolher outro dia" className={date !== today() && date !== tomorrow() ? 'on' : ''}><Icon name="calendar" size={18} /><input type="date" value={date} onChange={e => { if (e.target.value) { setSel(null); setDate(e.target.value); } }} /></label>
           </div>
           <div className="rn-chips">
+            {isToday && pending.length > 0 && <button onClick={() => abreAjudante()}><Icon name="mic" size={15} /> Falar</button>}
             <button onClick={() => setStartSheet(true)}><Icon name="play" size={15} /> {startC.type === 'auto' && isToday ? 'De onde estou' : startLabel(startC, pendingAll)}</button>
             <button onClick={() => setZoneSheet(true)}><Icon name="pin" size={15} /> {zoneLabel(zone)}</button>
             {!online && <span className="off"><Icon name="wifiOff" size={14} /> Sem internet</span>}
@@ -694,6 +706,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
         <div className="rn-topo">
           <div className="nv-linha"><button className="iconbtn" aria-label="Voltar à rota" onClick={() => { stopInApp(); go('rotas'); }}><Icon name="left" size={22} /></button>
             <div className="nv-prog" role="img" aria-label={`${done} de ${all.length} feitas`}><i style={{ width: `${all.length ? done / all.length * 100 : 0}%` }} /><span>{done} de {all.length}</span></div>
+            <button className="iconbtn" aria-label="Falar com o B2-Bot" onClick={() => abreAjudante()}><Icon name="mic" size={21} /></button>
             {inApp && <button className="iconbtn" aria-label={voice ? 'Desligar voz' : 'Ligar voz'} onClick={() => { setVoice(!voice); setVoiceS(!voice); }}><Icon name={voice ? 'volume' : 'mute'} size={20} /></button>}</div>
           {inApp && step && <div className={'nv-curva' + (here ? ' chegou' : '')} role="status" aria-live="polite" key={stepIdx + (here ? 'c' : '')}><span><Icon name={here ? 'flag' : arrowFor(step)} size={34} stroke={2.8} /></span><div><b>{here ? (vague ? 'Você está na região' : 'Chegou!') : (weak ? '≈ ' : '') + fmtDist(toStep)}</b><i>{here ? addrLine(next!) : step.type === 'arrive' ? `Destino: ${addrLine(next!)}` : step.text}</i></div></div>}
           {inApp && weak && <div className="nv-fraco" role="status"><Icon name="locate" size={17} /><span>{gpsErr === 'negado' ? 'Localização desligada. Ative nas configurações do celular.' : sig === 'sem' ? `Sem GPS${sigAge > 60000 ? ` há ${Math.round(sigAge / 60000)} min` : ''}. Siga pelo endereço; volto a guiar quando o sinal voltar.` : 'GPS fraco. O carro está na última posição boa.'}</span></div>}

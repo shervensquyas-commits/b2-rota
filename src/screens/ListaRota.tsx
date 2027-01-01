@@ -1,4 +1,4 @@
-import { mascot } from '../lib/season';
+
 import { useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Bar, Field, TopBar, compressImage } from '../components/ui';
@@ -6,7 +6,8 @@ import { type Data, go, toast } from '../lib/store';
 import { all, patch, save, type Delivery, type Supplier } from '../lib/db';
 import { reviewPoints } from '../lib/geoFix';
 import { pdfToImages } from '../lib/pdfPages';
-import { readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
+import { type Progress, readManifest, type Manifest, type ManifestRow } from '../lib/manifest';
+import { Etapas } from '../components/Etapas';
 import { addrKey, geocodeParts } from '../lib/geo';
 import { canonicalNumber, pinContext } from '../lib/geoSafety';
 import { payRate } from '../lib/pay';
@@ -22,6 +23,7 @@ export function ListaRota({ data }: { data: Data }) {
   const [pages, setPages] = useState<{ blob: Blob; url: string }[]>([]);
   const [stage, setStage] = useState('');
   const [pct, setPct] = useState(0);
+  const [an, setAn] = useState<Progress | null>(null);
   const progress = (p: number, label: string) => { setPct(Math.round(p)); setStage(label); };
   const [man, setMan] = useState<Manifest | null>(null);
   const [skip, setSkip] = useState<Set<number>>(new Set());
@@ -59,8 +61,8 @@ export function ListaRota({ data }: { data: Data }) {
   const read = async () => {
     try {
       progress(0, 'A começar a leitura…');
-      const m = await readManifest(pages.map(p => p.blob), p => progress(p.pct, p.label));
-      setStage('');
+      const m = await readManifest(pages.map(p => p.blob), p => { setAn(p); progress(p.pct, p.label); });
+      setStage(''); setAn(null);
       if (!m.rows.length) { toast('Não encontrei entregas nas fotos. Tente fotos mais nítidas, de frente e com boa luz.', 'err'); return; }
       setMan(m);
       if (m.date) setDate(m.date);
@@ -69,7 +71,7 @@ export function ListaRota({ data }: { data: Data }) {
       const known = new Set(data.deliveries.map(d => d.tracking).filter(Boolean));
       setSkip(new Set(m.rows.filter(r => r.tracking && known.has(r.tracking)).map(r => r.n)));
       setStep('conferir');
-    } catch { setStage(''); toast('Não consegui ler a lista. Tente de novo.', 'err'); }
+    } catch { setStage(''); setAn(null); toast('Não consegui ler a lista. Tente de novo.', 'err'); }
   };
 
   const rows = man?.rows || [];
@@ -144,7 +146,8 @@ export function ListaRota({ data }: { data: Data }) {
                 <button className="btn soft grow" disabled={pages.length >= 10 || !!stage} onClick={() => galRef.current?.click()}><Icon name="image" size={18} /> {pages.length ? 'Galeria' : nova ? 'Galeria ou PDF' : 'Galeria / PDF'}</button>
               </div>
               {pages.length > 0 && !stage && <button className="btn lime block lg" onClick={read}><Icon name="scan" size={18} /> {`Ler ${pages.length} ${pages.length === 1 ? 'página' : 'páginas'}`}</button>}
-              {stage && (
+              {stage && an && <Etapas passos={['Preparando as fotos', 'Lendo os endereços', 'Conferindo repetidas']} n={an.fase} pct={pct} fila={an.fila} detalhe={an.fase === 1 ? (an.lidas ? `Já li ${an.lidas} ${an.lidas === 1 ? 'entrega' : 'entregas'}` : 'Procurando rua, número e bairro') : undefined} lento={30} lentoTxt={an.lidas ? `Lista grande demora um pouco mais. Já li ${an.lidas} e continuo.` : 'Foto com muita linha demora um pouco mais. Continuo lendo.'} />}
+              {stage && !an && (
                 <div className="col" style={{ gap: 6 }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={stage}>
                   <div className="row between"><span className="small">{stage}</span><b className="num">{pct}%</b></div>
                   <div className="bar" style={{ height: 10 }}><i style={{ width: pct + '%', transition: 'width .4s ease' }} /></div>
@@ -221,12 +224,7 @@ export function ListaRota({ data }: { data: Data }) {
 
         {step === 'importar' && (
           <div className="card col" style={{ alignItems: 'center', textAlign: 'center' }}>
-            <img src={mascot()} alt="" style={{ width: 110, height: 140, objectFit: 'cover', objectPosition: 'top', borderRadius: 20 }} />
-            <h3>Colocando as entregas no mapa…</h3>
-            {prog ? <>
-              <div style={{ width: '100%' }}><Bar pct={prog.done / Math.max(1, prog.total)} /></div>
-              <p className="small muted">{prog.done} de {prog.total} · {prog.found} localizadas</p>
-            </> : <p className="small muted">Salvando…</p>}
+            <Etapas passos={['Salvando as entregas', 'Achando cada casa no mapa', 'Conferindo com o cadastro da cidade', 'Montando a rota']} n={!prog ? 0 : prog.done < prog.total ? 1 : 2} pct={prog ? prog.done / Math.max(1, prog.total) * 100 : 0} detalhe={prog && prog.done < prog.total ? `${prog.done} de ${prog.total} · ${prog.found} localizadas` : undefined} lento={45} lentoTxt="Tem bastante endereço para achar. Pode continuar usando o app, eu termino sozinho." />
             <button className="btn ghost sm" onClick={() => go('rotas')}>Continuar em segundo plano</button>
           </div>
         )}

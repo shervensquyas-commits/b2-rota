@@ -1,5 +1,5 @@
 import { getSession, type Delivery } from './db';
-export type Aviso = 'caminho' | 'cheguei' | 'ausente';
+export type Aviso = 'caminho' | 'cheguei' | 'ausente' | 'atraso';
 const hora = (d: Date) => `${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
 /** "entre 14h10 e 14h40": janela honesta em volta da previsão, em múltiplos de 5 minutos. */
 export function janela(min: number, agora = Date.now()) {
@@ -12,6 +12,7 @@ export function textoAviso(d: Delivery, tipo: Aviso, min?: number | null, agora?
   const oi = `Oi${nome ? `, ${nome}` : ''}! Aqui é ${eu ? `${eu}, ` : ''}da sua entrega${(d.packages || 1) > 1 ? ` (${d.packages} pacotes)` : ''}.`;
   if (tipo === 'cheguei') return `${oi} Já estou aqui na frente. Pode vir receber? 😊`;
   if (tipo === 'ausente') return `${oi} Passei aí agora e não encontrei ninguém. Tem algum vizinho que possa receber, ou prefere que eu tente em outro horário?`;
+  if (tipo === 'atraso') return `${oi} Vou atrasar um pouquinho${min ? `, uns ${min} minutos` : ''}. Já já estou aí, tudo bem? 😊`;
   return `${oi} Estou a caminho e devo chegar ${min == null ? 'ainda hoje' : janela(min, agora)}. Tem alguém aí para receber? Se não, me diz com quem posso deixar. 😊`;
 }
 /** Telefone que o WhatsApp aceita: com DDD, ou 8 e 9 dígitos daqui (67). */

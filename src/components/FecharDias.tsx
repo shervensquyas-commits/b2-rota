@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { diasAbertos } from '../lib/abertas';
 import { payFor } from '../lib/calc';
-import { getSession, patch, type Delivery } from '../lib/db';
+import { getSession, patchMany, type Delivery } from '../lib/db';
 import { brl, shortDate, today, tomorrow, weekday } from '../lib/format';
 import { toast, type Data } from '../lib/store';
 import { onRoute } from '../lib/version';
@@ -35,10 +35,10 @@ export function ListaAbertas({ data, dias, fim }: { data: Data; dias: ReturnType
     if (!l.length || busy) return; setBusy(true); const eu = getSession()?.name, feitas: Delivery[] = [];
     try {
       // sem hora de entrega: não foi medida, e assim não estraga as previsões de tempo do app
-      for (const x of l) { await patch<Delivery>(x.id, a === 'entregue' ? { status: 'entregue', doneBy: eu } : a === 'falhou' ? { status: 'falhou', failReason: 'Marcada depois', doneBy: eu } : a === 'hoje' || a === 'amanha' ? { date: a === 'hoje' ? today() : tomorrow(), rescheduledFrom: x.date, seq: undefined, trip: undefined } : { deleted: true } as Partial<Delivery>); feitas.push(x); }
+      await patchMany(l.map(x => ({ id: x.id, changes: (a === 'entregue' ? { status: 'entregue', doneBy: eu } : a === 'falhou' ? { status: 'falhou', failReason: 'Marcada depois', doneBy: eu } : a === 'hoje' || a === 'amanha' ? { date: a === 'hoje' ? today() : tomorrow(), rescheduledFrom: x.date, seq: undefined, trip: undefined } : { deleted: true } as Partial<Delivery>) }))); feitas.push(...l);
     } catch { toast('Não consegui marcar todas. Tente de novo.', 'err'); }
     setBusy(false); scheduleSync(300);
-    if (feitas.length) toast(`${feitas.length} ${feitas.length === 1 ? FEITO[a].replace(/s\b/g, '') : FEITO[a]}`, 'ok', { label: 'Desfazer', run: async () => { for (const x of feitas) await patch<Delivery>(x.id, { status: x.status, date: x.date, doneBy: x.doneBy, failReason: x.failReason, rescheduledFrom: x.rescheduledFrom, seq: x.seq, trip: x.trip, deleted: false } as Partial<Delivery>); scheduleSync(300); } });
+    if (feitas.length) toast(`${feitas.length} ${feitas.length === 1 ? FEITO[a].replace(/s\b/g, '') : FEITO[a]}`, 'ok', { label: 'Desfazer', run: async () => { await patchMany(feitas.map(x => ({ id: x.id, changes: ({ status: x.status, date: x.date, doneBy: x.doneBy, failReason: x.failReason, rescheduledFrom: x.rescheduledFrom, seq: x.seq, trip: x.trip, deleted: false } as Partial<Delivery>) }))); scheduleSync(300); } });
   };
   const muda = (id: string) => setDentro(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   return (

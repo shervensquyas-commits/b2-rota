@@ -7,7 +7,7 @@ export interface ManifestRow {
 }
 export interface Manifest { date: string; carrier: string; driver: string; total: number; rows: ManifestRow[]; source: 'ia' | 'ocr'; failedPages?: number[] }
 
-export interface Progress { pct: number; label: string }
+export interface Progress { pct: number; label: string; fase: 0 | 1 | 2; lidas?: number; fila?: { ate: number; dia?: boolean } | null }
 
 /** Corta a foto em duas partes com sobreposição: cada pedido à IA fica com metade das linhas (2× mais rápido). */
 async function halves(b: Blob): Promise<Blob[]> {
@@ -27,12 +27,14 @@ async function halves(b: Blob): Promise<Blob[]> {
 }
 
 export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => void): Promise<Manifest> {
-  const report = (pct: number, label: string) => onProgress?.({ pct: Math.max(0, Math.min(100, Math.round(pct))), label });
+  let fase: 0 | 1 | 2 = 0, lidas = 0, fila: { ate: number; dia?: boolean } | null = null;
+  const report = (pct: number, label: string) => onProgress?.({ pct: Math.max(0, Math.min(100, Math.round(pct))), label, fase, lidas, fila });
   if (navigator.onLine) {
     try {
       report(2, 'Preparando as páginas…');
       const parts: { blob: Blob; page: number }[] = [];
       for (let i = 0; i < imgs.length; i++) for (const h of await halves(imgs[i])) parts.push({ blob: h, page: i + 1 });
+      fase = 1;
       const results: (any | null)[] = new Array(parts.length).fill(null);
       const started: number[] = new Array(parts.length).fill(0);
       const finished: boolean[] = new Array(parts.length).fill(false);
@@ -46,12 +48,16 @@ export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => v
       const one = async (i: number) => {
         started[i] = Date.now();
         const data = await blobToBase64(parts[i].blob);
+        let esperas = 0;
         for (let tries = 0; tries < 2 && !results[i]; tries++) {
           try {
             const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 170000);
-            const r = await fetch('/api/manifest', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: [{ mime: 'image/jpeg', data }], page: i + 1, pages: parts.length }) });
+            const r = await fetch('/api/manifest', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ images: [{ mime: 'image/jpeg', data }], fila: esperas < 5, page: i + 1, pages: parts.length }) });
             clearTimeout(t);
-            if (r.ok) results[i] = await r.json(); else if (!tries) await new Promise(f => setTimeout(f, 4000 + Math.random() * 4000));
+            const j = r.status === 429 ? await r.json().catch(() => null) : null;
+            if (j?.dia) { fila = { ate: 0, dia: true }; break; }
+            if (j && esperas < 5) { esperas++; tries--; const ms = Math.min(60, Number(j.espera) || 15) * 1000 + Math.random() * 1500; fila = { ate: Math.max(fila?.ate || 0, Date.now() + ms) }; await new Promise(f => setTimeout(f, ms)); started[i] = Date.now(); continue; }
+            if (r.ok) { results[i] = await r.json(); lidas += (results[i].rows || []).length; if (fila && Date.now() > fila.ate) fila = null; } else if (!tries) await new Promise(f => setTimeout(f, 4000 + Math.random() * 4000));
           } catch { /* tenta outra vez */ }
         }
         finished[i] = true;
@@ -59,6 +65,7 @@ export async function readManifest(imgs: Blob[], onProgress?: (p: Progress) => v
       const queue = parts.map((_, i) => i);
       try { await Promise.all([0, 1, 2].map(async () => { while (queue.length) await one(queue.shift()!); })); }
       finally { clearInterval(tick); }
+      fase = 2; report(96, 'Conferindo repetidas…');
       const ok = results.filter(Boolean) as any[];
       if (ok.length) {
         const seen = new Set<string>();

@@ -39,3 +39,12 @@ export function porta(d: Onde, todas: MRow[], rua: Rua): Porta | null {
   for (const a of dias) { const g = dias.filter(b => metros(P(a), P(b)) <= 40); if (g.length >= 2) return { lat: g.reduce((s, x) => s + x.proofLat!, 0) / g.length, lng: g.reduce((s, x) => s + x.proofLng!, 0) / g.length, visitas: g.length }; }
   return dias.length === 1 ? { ...P(dias[0]), visitas: 1 } : null; // visitas que não concordam não ensinam nada
 }
+
+/** Frase do bom-dia: o que as casas de hoje já ensinaram. */
+export function memoriaDoDia(hoje: MRow[], todas: MRow[], rua: Rua): string {
+  let sabe = 0, vazias = 0; const vistas: MRow[] = [], nums = new Set(hoje.map(d => canonicalNumber(d.number))), porNum = new Map<string, MRow[]>();
+  for (const x of todas) { const k = canonicalNumber(x.number); if (k && nums.has(k)) porNum.set(k, [...(porNum.get(k) || []), x]); } // só compara com casas do mesmo número
+  for (const d of hoje) { const k = canonicalNumber(d.number); if (!k || vistas.some(v => mesmaCasa(v, d, rua) && mesmaPorta(v, d))) continue; vistas.push(d); const m = lembra(d, porNum.get(k) || [], rua); if (m?.vezes || m?.dica) sabe++; if (m?.ausente) vazias++; }
+  if (vazias) return vazias === 1 ? 'Uma casa de hoje já ficou sem ninguém. Vale avisar antes de ir.' : `${vazias} casas de hoje já ficaram sem ninguém. Vale avisar antes de ir.`;
+  return sabe ? (sabe === 1 ? 'Você já conhece uma casa de hoje.' : `Você já conhece ${sabe} casas de hoje.`) : '';
+}

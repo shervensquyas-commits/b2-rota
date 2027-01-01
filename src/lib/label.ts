@@ -21,11 +21,16 @@ export async function readLabel(img: Blob, onStage?: (s: string) => void): Promi
   if (navigator.onLine) {
     try {
       onStage?.('Lendo a etiqueta com IA…');
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 48000);
       // foto menor = envio e leitura muito mais rápidos (o texto da etiqueta continua legível)
       let small: Blob = img;
       try { const { compressImage } = await import('../components/ui'); small = await compressImage(img, 1600, 0.82); } catch { /* usa a original */ }
-      const r = await fetch('/api/label', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: await blobToBase64(small), mime: small.type || 'image/jpeg' }) });
+      const image = await blobToBase64(small), pede = (fila: boolean) => fetch('/api/label', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image, mime: small.type || 'image/jpeg', fila }) });
+      let r = await pede(true);
+      if (r.status === 429) { // fila do minuto: espera pouco e diz porquê; se for longa ou do dia, lê no celular
+        const j = await r.json().catch(() => ({})), s = Number(j.espera) || 10;
+        if (!j.dia && s <= 15) { for (let k = s; k > 0; k--) { onStage?.(`Leitura com fila: sua vez em ${k} s…`); await new Promise(f => setTimeout(f, 1000)); } onStage?.('Lendo a etiqueta com IA…'); r = await pede(false); }
+      }
       clearTimeout(t);
       if (r.ok) {
         const j = await r.json();
@@ -33,7 +38,7 @@ export async function readLabel(img: Blob, onStage?: (s: string) => void): Promi
       }
     } catch { /* cai para o OCR local */ }
   }
-  onStage?.('Lendo no celular (sem internet)…');
+  onStage?.(navigator.onLine ? 'Lendo aqui no celular…' : 'Lendo no celular (sem internet)…');
   const { createWorker } = await import('tesseract.js');
   // sem os ficheiros da leitura guardados, o leitor pode nunca responder: desiste e deixa a pessoa escrever
   const w = await Promise.race([createWorker('por'), new Promise<never>((_, nao) => setTimeout(() => nao(new Error('ocr')), 20000))]);

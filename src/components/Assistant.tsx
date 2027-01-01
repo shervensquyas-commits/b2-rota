@@ -4,6 +4,7 @@ import { Bot } from './Bot';
 import { payRate } from '../lib/pay';
 import { today } from '../lib/format';
 import { useEffect, useRef, useState } from 'react';
+import { abreAjudante } from './Ajudante';
 import { Sheet } from './ui';
 import { Icon } from './Icon';
 import { searchKB, KB_ITEMS } from '../lib/kb';
@@ -27,7 +28,7 @@ export function Assistant() {
 
   const [talk, setTalk] = useState(false);
   useEffect(() => { if (msgs[msgs.length - 1]?.role !== 'assistant') return; setTalk(true); const t = setTimeout(() => setTalk(false), 2600); return () => clearTimeout(t); }, [msgs]);
-  useEffect(() => { const f = () => setOpen(true); addEventListener('b2-ask', f); return () => removeEventListener('b2-ask', f); }, []);
+  useEffect(() => { const f = (e: Event) => { setOpen(true); const t = (e as CustomEvent).detail; if (typeof t === 'string' && t) setTimeout(() => void perg.current(t), 50); }; addEventListener('b2-ask', f); return () => removeEventListener('b2-ask', f); }, []);
 
   const name = getSession()?.name || '';
   const context = () => {
@@ -44,6 +45,7 @@ export function Assistant() {
     ].join('\n');
   };
 
+  const perg = useRef<(t: string) => Promise<void>>(async () => {});
   const ask = async (text: string) => {
     const t = text.trim(); if (!t || busy) return;
     const next: M[] = [...msgs, { role: 'user', content: t }];
@@ -64,6 +66,7 @@ export function Assistant() {
     setMsgs([...next, reply]); setBusy(false);
   };
 
+  perg.current = ask;
   useSeason(); const rt = useRoute();
   const socorro = () => { setOpen(false); go('perfil/ajuda'); };
   const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
@@ -92,6 +95,7 @@ export function Assistant() {
           {busy && <div className="bubble bot muted">A pensar…</div>}
           <div ref={end} />
         </div>
+        <button className="btn purple block" style={{ marginTop: 12 }} onClick={() => { setOpen(false); abreAjudante(); }}><Icon name="mic" size={18} /> Falar para eu fazer</button>
         {(!msgs.length || /n[aã]o (funciona|abre|l[eê]|carrega|vai|deu|aparece)|erro|trav|bug|sumiu|errad|problema|quebr/i.test(msgs[msgs.length - 2]?.content || '')) && <button className="btn soft block" style={{ marginTop: 12 }} onClick={socorro}><Icon name="alert" size={18} /> Algo não está funcionando</button>}
         {!msgs.length && (
           <div className="row wrap" style={{ marginTop: 12 }}>

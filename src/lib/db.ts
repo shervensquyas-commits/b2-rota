@@ -248,6 +248,13 @@ export async function patch<T extends AnyRec>(id: string, changes: Partial<T>, a
   if (done) afterWrite();
 }
 
+/** Várias mudanças de uma vez: ou ficam todas, ou nenhuma. */
+export async function patchMany(list: { id: string; changes: Partial<Delivery> }[]): Promise<void> {
+  if (!list.length) return; const s = writer();
+  await firme(() => db.transaction('rw', db.recs, db.outbox, db.meta, async () => { for (const x of list) { const cur = await db.recs.get(x.id); if (cur) await write({ ...(cur as any), ...x.changes }, s, false); } }));
+  afterWrite();
+}
+
 /** Id fixo da sessão (settings:…, vehicle:…, profile:…:nome). Se já for de outro perfil sem conta deste aparelho, usa um próprio. */
 export async function fixedId(kind: 'settings' | 'vehicle' | 'profile', name = ''): Promise<string> {
   const s = writer(), id = `${kind}:${s.teamId}${name ? ':' + name : ''}`;

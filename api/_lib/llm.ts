@@ -10,8 +10,10 @@ export function limite(status: number, corpo: string): { dia: boolean; espera: n
   return { dia: /PerDay/i.test(corpo), espera: Math.min(60, Math.max(1, Math.ceil(s ? +s[1] : 15))) * 1000 };
 }
 
+/** A leitura está com fila: quem pediu espera e mostra o porquê, em vez de ficar preso sem saber. */
+export class Fila extends Error { constructor(public espera: number, public dia: boolean) { super('fila'); } }
 // Google Gemini (plano grátis do AI Studio): basta GEMINI_API_KEY nas variáveis da Vercel.
-async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false, fast: boolean | 'lite' = false): Promise<string> {
+async function gemini(key: string, system: string, messages: Msg[], maxTokens: number, jsonOut = false, fast: boolean | 'lite' = false, fila = false): Promise<string> {
   // conversa (fast): o modelo mais leve primeiro, responde em 1–2 s; leitura de listas: o flash normal
   // os nomes "-latest" acompanham as versões novas do Google (os antigos foram desligados)
   const models = (fast
@@ -27,7 +29,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
     })),
     generationConfig: { maxOutputTokens: Math.max(64, maxTokens), temperature: 0.1, ...(jsonOut ? { responseMimeType: 'application/json' } : {}) },
   };
-  let last = '';
+  let last = '', soDia = true;
   // Muita gente a ler ao mesmo tempo passa do limite por minuto. Esperar um pouco gasta menos do que saltar para os modelos de reserva, que só têm 20 por dia.
   let folga = fast === true ? 6000 : 90000;
   for (const model of [...new Set(models)]) {
@@ -43,7 +45,7 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(b), signal: ctl.signal,
       });
-    } catch (e: any) { clearTimeout(timer); last = `gemini ${model} timeout`; console.log('LLM', last); break; }
+    } catch (e: any) { clearTimeout(timer); soDia = false; last = `gemini ${model} timeout`; console.log('LLM', last); break; }
     clearTimeout(timer);
     if (r.ok) {
       const j: any = await r.json();
@@ -52,18 +54,21 @@ async function gemini(key: string, system: string, messages: Msg[], maxTokens: n
     const inteiro = await r.text(), errText = inteiro.slice(0, 300), lim = limite(r.status, inteiro);
     last = `gemini ${model} ${r.status} ` + errText;
     console.log('LLM', last);
+    if (!lim?.dia) soDia = false;
+    if (fila && lim && !lim.dia) throw new Fila(lim.espera, false);
     if (lim && !lim.dia && lim.espera <= folga) { folga -= lim.espera; await new Promise(f => setTimeout(f, lim.espera + Math.random() * 1500)); i--; continue; }
     if (withThinking && r.status === 400) continue; // este modelo não aceita a opção: repete sem ela
     break;
    }
    if (/ (200|401|403) /.test(last)) break;
   }
+  if (soDia && last) throw new Fila(0, true);
   throw new Error(last);
 }
 
-export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request, jsonOut = false, fast: boolean | 'lite' = false): Promise<string> {
+export async function complete(system: string, messages: Msg[], maxTokens = 900, req?: Request, jsonOut = false, fast: boolean | 'lite' = false, fila = false): Promise<string> {
   const geminiKey = process.env.GEMINI_API_KEY;
-  if (geminiKey) return gemini(geminiKey, system, messages, maxTokens, jsonOut, fast);
+  if (geminiKey) return gemini(geminiKey, system, messages, maxTokens, jsonOut, fast, fila);
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -111,3 +116,6 @@ export async function complete(system: string, messages: Msg[], maxTokens = 900,
 export function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 }
+
+/** Resposta para a pessoa esperar com aviso (null = foi outro erro). */
+export const respFila = (e: any) => e instanceof Fila ? json({ error: 'fila', espera: Math.ceil(e.espera / 1000), dia: e.dia }, 429) : null;

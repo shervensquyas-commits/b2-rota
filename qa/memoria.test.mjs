@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { lib, setup } from './route-load.mjs';
-setup({}); const { lembra, mesmaCasa, porta } = await lib('memoria');
+setup({}); const { lembra, memoriaDoDia, mesmaCasa, porta } = await lib('memoria');
 const rua = s => s.replace(/^R\.? /i, 'Rua '), B = { street: 'Rua das Garças', number: '1558', district: 'Centro', city: 'Três Lagoas' };
 let n = 0; const e = (date, x = {}) => ({ id: 'x' + ++n, date, status: 'entregue', ...B, doneAt: date + 'T15:10:00Z', proofLat: -20.79, proofLng: -51.70, proofAcc: 10, ...x }), novo = { id: 'novo', date: '2027-01-05', status: 'pendente', ...B };
 test('mesma casa com a rua escrita de outro jeito; bairro ou número diferente não', () => { assert.ok(mesmaCasa(B, { ...B, street: 'R. Das Garcas' }, rua)); assert.ok(!mesmaCasa(B, { ...B, district: 'Lapa' }, rua)); assert.ok(!mesmaCasa(B, { ...B, number: '1560' }, rua)); assert.ok(!mesmaCasa({ ...B, number: '' }, { ...B, number: '' }, rua)); });
@@ -12,4 +12,11 @@ test('não aprende: GPS ruim, longe da casa, várias marcadas seguidas, tudo mar
   assert.equal(porta(B, [e('2026-12-20', { proofAcc: 80 })], rua), null); assert.equal(porta(B, [e('2026-12-20', { geo: 'num', lat: -20.78, lng: -51.70 })], rua), null);
   assert.equal(porta(B, [e('2026-12-20'), e('2026-12-20', { street: 'Rua Y', number: '9', doneAt: '2026-12-20T15:10:40Z', proofLat: -20.77 })], rua), null);
   assert.equal(porta(B, [e('2026-12-20'), ...[1, 2, 3].map(i => e('2026-12-21', { street: 'Rua ' + i, number: '' + i, doneAt: `2026-12-21T1${i}:00:00Z` }))], rua), null);
+});
+
+test('bom-dia: fala das casas vazias antes, e dois pacotes na mesma porta contam uma casa', () => {
+  const h = [novo, { ...novo, id: 'novo2' }];
+  assert.equal(memoriaDoDia(h, [e('2026-12-20')], rua), 'Você já conhece uma casa de hoje.');
+  assert.match(memoriaDoDia(h, [e('2026-12-20', { status: 'nao_entregue', failReason: 'Cliente ausente' })], rua), /^Uma casa de hoje já ficou sem ninguém/);
+  assert.equal(memoriaDoDia(h, [], rua), '');
 });

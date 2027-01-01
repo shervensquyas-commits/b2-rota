@@ -10,6 +10,12 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2027-01-01-voz', date: '2027-01-01', title: 'Agora é só falar', items: [
+    { i: 'mic', t: 'Fale com o B2-Bot', d: 'Toque no microfone e diga “entreguei, recebeu a vizinha” ou “não tinha ninguém, deixa para amanhã”. Ele mostra antes e você confirma.' },
+    { i: 'send', t: 'Ele ajuda no resto', d: '“Avisa que vou atrasar 20 minutos”, “deixa o Centro por último”, “anota que o portão é azul”, “quantas faltam?”.' },
+    { i: 'list', t: 'Você vê cada passo', d: 'Ao ler a lista ou montar a rota, o app mostra o que está fazendo. Se tiver fila, ele diz quanto falta.' },
+    { i: 'home', t: 'Memória e fechamento', d: 'O app lembra das casas onde vocês já entregaram e fecha o dia com você numa tela só.' },
+  ] },
   { id: '2027-01-01-memoria', date: '2027-01-01', title: 'O app agora lembra das casas', items: [
     { i: 'home', t: 'Memória de endereço', d: 'Antes de chegar, ele mostra se vocês já entregaram ali, a que horas, e se costuma não ter ninguém.' },
     { i: 'edit', t: 'Deixe uma dica', d: 'Ao marcar Entregue ou Não deu, anote “portão azul” ou “tem cachorro”. Aparece na próxima entrega na mesma casa.' },
