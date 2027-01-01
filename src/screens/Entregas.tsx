@@ -9,6 +9,7 @@ import { DeliveryForm, DeliverSheet, FailSheet, ReturnsSheet, StatusChip, Contac
 import { confirmApp } from '../lib/appLink';
 import { type Data, type useRoute as UR, go, back, toast } from '../lib/store';
 import { getSession, patch, remove, save, type Delivery } from '../lib/db';
+import { NaPorta } from '../components/NaPorta';
 import { brl, dayLabel, today, tomorrow, addDays, fmtPhone, hhmm, shortDate } from '../lib/format';
 import { payFor, units } from '../lib/calc';
 import { navLinks, geocodeParts } from '../lib/geo';
@@ -207,7 +208,7 @@ function Detalhe({ data, id }: { data: Data; id: string }) {
             <span className="badge-ic"><Icon name="pin" /></span>
             <div className="grow">
               <h2>{addrLine(d) || 'Sem endereço'}</h2>
-              <p className="muted">{[d.district, d.city, d.cep && d.cep.replace(/(\d{5})(\d{3})/, '$1-$2')].filter(Boolean).join(' · ')}</p>
+              <NaPorta d={d} /><p className="muted">{[d.district, d.city, d.cep && d.cep.replace(/(\d{5})(\d{3})/, '$1-$2')].filter(Boolean).join(' · ')}</p>
             </div>
           </div>
           {nav && <div className="row"><a className="btn soft grow" href={nav.waze} target="_blank" rel="noreferrer"><Icon name="nav" size={18} /> Waze</a><a className="btn soft grow" href={nav.google} target="_blank" rel="noreferrer"><Icon name="pin" size={18} /> Google Maps</a></div>}

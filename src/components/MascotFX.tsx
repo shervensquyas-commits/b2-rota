@@ -34,7 +34,7 @@ export function MascotFX({ data }: { data: Data }) {
     window.addEventListener('b2-fx', on);
     return () => { window.removeEventListener('b2-fx', on); clearTimeout(t); };
   }, []);
-  if (fechou) { const f = hoje.filter(d => d.status === 'entregue'); return <Chegou feitas={f.length} falhou={hoje.length - f.length} ganho={f.reduce((a, d) => a + payFor(d, data), 0)} nome={getSession()?.name || ''} fim={() => { setFechou(false); go('inicio'); }} />; }
+  if (fechou) { const f = hoje.filter(d => d.status === 'entregue'); return <Chegou feitas={f.length} falhou={hoje.length - f.length} ganho={f.reduce((a, d) => a + payFor(d, data), 0)} nome={getSession()?.name || ''} fim={() => { setFechou(false); go('inicio/fechar'); }} />; }
   if (!fx) return null;
   const happy = fx.kind === 'happy';
   const st = happy && !/^#rotas\/nav/.test(location.hash) ? ruaState(data.deliveries) : null; // a navegar fica só o aviso curto

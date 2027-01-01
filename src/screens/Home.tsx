@@ -18,11 +18,13 @@ import { autoPlan, nextPayment } from '../lib/forecast';
 import { useGarageVisual } from '../components/DailyGoalBar';
 import { RuaCard } from '../components/Rua';
 import { HeroInfo } from '../components/HeroInfo';
+import { FechoDia, diaFechado, resumoHoje } from '../components/FechoDia';
+import { onRoute } from '../lib/version';
 import { FecharDias } from '../components/FecharDias';
 import { PermsCard } from '../components/PermsCard';
 import { useNovo, calma } from '../novo/novo';
 
-export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
+export function Home({ data, sync, route }: { data: Data; route: ReturnType<typeof UR>; sync?: SyncState }) {
   const me = getSession()!, garage = useGarageVisual();
   const online = useOnline();
   const t = today();
@@ -83,14 +85,16 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
             {shiftState === 'none' && <button className="btn lime grow" onClick={() => setShiftOpen('start')}><Icon name="play" size={18} /> Começar o dia</button>}
             {shiftState === 'active' && <>
               <button className="btn line" onClick={async () => { await patch<Shift>(shift!.id, { pauses: [...(shift!.pauses || []), { from: new Date().toISOString() }] }); toast('Pausa iniciada. Bom descanso!'); }}>Pausar</button>
-              <button className="btn purple grow" onClick={() => setShiftOpen('end')}><Icon name="flag" size={18} /> Terminar o dia</button>
+              <button className="btn purple grow" onClick={() => go('inicio/fechar')}><Icon name="flag" size={18} /> Terminar o dia</button>
             </>}
             {shiftState === 'paused' && <button className="btn lime grow" onClick={async () => { await patch<Shift>(shift!.id, { pauses: (shift!.pauses || []).map(x => x.to ? x : { ...x, to: new Date().toISOString() }) }); toast('De volta à estrada!'); }}><Icon name="play" size={18} /> Retomar</button>}
             {shiftState === 'ended' && <button className="btn soft grow" onClick={() => setShiftOpen('end')}><Icon name="edit" size={18} /> Corrigir km/hora</button>}
           </div>
         </div>
   );
-  const fecha = <ShiftSheet open={!!shiftOpen} mode={shiftOpen || 'start'} shift={shift} data={data} onClose={() => setShiftOpen(null)} />;
+  const hojeR = resumoHoje(data), pedeFecho = !diaFechado() && !onRoute() && hojeR.feitas.length + hojeR.nao.length > 0 && (!hojeR.falta.length || new Date().getHours() >= 18);
+  const cartaoFecho = pedeFecho ? <button className="card fdia rise" style={{ width: '100%', cursor: 'pointer', font: 'inherit', color: 'inherit' }} onClick={() => go('inicio/fechar')}><span className="badge-ic"><Icon name="flag" /></span><span className="fdia-t"><b>Fechar o dia</b><span>{hojeR.falta.length ? `${hojeR.falta.length} sem marcar. Veja o resumo e acerte.` : 'Tudo marcado. Veja quanto sobrou.'}</span></span><Icon name="right" size={18} /></button> : null;
+  const fecha = <><FechoDia data={data} open={route.sub === 'fechar'} jornada={shiftState === 'active' || shiftState === 'paused'} onClose={() => go('inicio')} onKm={() => setShiftOpen('end')} /><ShiftSheet open={!!shiftOpen} mode={shiftOpen || 'start'} shift={shift} data={data} onClose={() => setShiftOpen(null)} /></>;
   if (nova) {
     const cena = festa && ['natal', 'anonovo'].includes(festa.id) ? festa.id : 'b2', pct = nAll ? nDone / nAll : 0;
     return (
@@ -115,7 +119,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           {special && <button className="special-day" onClick={() => go('perfil/ganhos')}><span>{special.x}×</span><div><b>{special.day}: {special.why}</b><small>Cada pacote vale {brl(special.rate)} em vez de {brl(special.base)}</small></div></button>}
           {alerts.length > 0 && <div className="ini-avisos" id="avisos">{(tudo ? alerts : alerts.slice(0, 2)).map((x, i) => <button key={i} className={x.tone} onClick={() => go(x.go)}><Icon name={x.icon} size={20} /><span className="grow">{x.text}</span><Icon name="right" size={16} /></button>)}{alerts.length > 2 && <button className="ini-mais" onClick={() => setTudo(!tudo)}>{tudo ? 'Mostrar menos' : `Ver mais ${alerts.length - 2}`}<Icon name={tudo ? 'up' : 'down'} size={16} /></button>}</div>}
           {me.mode === 'local' && cloudReady && <div className="callout warn" style={{ alignItems: 'center' }}><Icon name="cloud" /><p className="grow"><b>Crie a sua conta.</b> Hoje os dados estão só neste celular.</p><button className="btn lime sm" onClick={() => void startUpgrade()}>Criar conta</button></div>}
-          <FecharDias data={data} /><FirstSteps data={data} /><PermsCard />
+          {cartaoFecho || <FecharDias data={data} />}<FirstSteps data={data} /><PermsCard />
           {jornada}
           {!nAll || <RuaCard data={data} />}
           <BotStage info={{ name: me.name, left: nLeft, all: nAll, done: nDone, earned: p.revenue, expected, next: next?.street || undefined, failed: p.failed, alerts: alerts.map(a => a.text) }} />
@@ -201,7 +205,7 @@ export function Home({ data, sync }: { data: Data; route: ReturnType<typeof UR>;
           ))}
         </div>
 
-        <FecharDias data={data} /><FirstSteps data={data} />
+        {cartaoFecho || <FecharDias data={data} />}<FirstSteps data={data} />
         <PermsCard />
 
         {jornada}

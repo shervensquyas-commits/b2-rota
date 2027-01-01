@@ -10,6 +10,12 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2027-01-01-memoria', date: '2027-01-01', title: 'O app agora lembra das casas', items: [
+    { i: 'home', t: 'Memória de endereço', d: 'Antes de chegar, ele mostra se vocês já entregaram ali, a que horas, e se costuma não ter ninguém.' },
+    { i: 'edit', t: 'Deixe uma dica', d: 'Ao marcar Entregue ou Não deu, anote “portão azul” ou “tem cachorro”. Aparece na próxima entrega na mesma casa.' },
+    { i: 'flag', t: 'Fechar o dia', d: 'No fim da rota, uma tela só: o que ficou sem marcar, o que volta para a base e quanto sobrou.' },
+    { i: 'calendar', t: 'Dias que ficaram abertos', d: 'No Início aparece o que não foi marcado em outros dias. Confirme e o ganho entra no dia certo.' },
+  ] },
   { id: '2027-01-01-fechar', date: '2027-01-01', title: 'Feche os dias que ficaram abertos', items: [
     { i: 'calendar', t: 'Esqueceu de marcar?', d: 'No Início aparece quantas entregas de outros dias ficaram sem marcar. Toque, confira e confirme todas de uma vez.' },
     { i: 'dollar', t: 'O ganho fica certo', d: 'O que você confirmar como entregue entra no Financeiro do dia certo.' },

@@ -3,6 +3,7 @@ import { solveOrder } from './ordem';
 import type { LatLng, Place } from './db';
 import { TL_BBOX, TRES_LAGOAS } from './cars';
 import { db, getSession, mine } from './db';
+import { porta } from './memoria';
 import { contextVerdict, canonicalNumber, sameNumber, pinAddressKey, pinContext, matchingContext, confidentType, exactProviderAddress } from './geoSafety';
 import { approxArea, decide, loadCasas, sure } from './casas';
 
@@ -266,7 +267,20 @@ async function manualPoint(p: {street:string;number:string;district?:string;city
   return m ? { lat: m.lat, lng: m.lng, precision: 'manual' } : null;
 }
 
-export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string; complement?:string }): Promise<GeoHit | null> {
+/** Ponto aprendido ao marcar "Entregue" nesta casa. */
+async function pontoDaPorta(p: { street: string; number: string; district?: string; city?: string; cep?: string }) {
+  const team = getSession()?.teamId; if (!team || !canonicalNumber(p.number)) return null;
+  const recs = await db.recs.where('kind').equals('delivery').toArray().catch(() => [] as any[]);
+  const x = porta(p, (recs as any[]).filter(d => d.team_id === team && mine(d)), normStreet); return x && insideCity(x) ? x : null;
+}
+export async function geocodeParts(p: { street: string; number: string; district?: string; city?: string; cep?: string; complement?: string }): Promise<GeoHit | null> {
+  const base = { ...p, city: semUF(p.city || '') }, m = !base.city || matchingContext('Três Lagoas', base.city) ? await pontoDaPorta(base) : null;
+  // pino posto à mão vale mais do que o aprendido
+  if (m && m.visitas >= 2) return (await manualPoint({ ...base, street: normStreet(p.street), number: canonicalNumber(p.number) })) || { lat: m.lat, lng: m.lng, precision: 'manual' };
+  const r = await procura(p);
+  return m && (!r || r.precision === 'rua' || r.precision === 'cep') ? { lat: m.lat, lng: m.lng, precision: 'interp' } : r;
+}
+async function procura(p: { street: string; number: string; district?: string; city?: string; cep?: string; complement?:string }): Promise<GeoHit | null> {
   if (p.city) p = { ...p, city: semUF(p.city) };
   const street = normStreet(p.street);
   const number = canonicalNumber(p.number);

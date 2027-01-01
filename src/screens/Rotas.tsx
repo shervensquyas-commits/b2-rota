@@ -1,4 +1,5 @@
 import { Entradas } from '../novo/Entradas';
+import { NaPorta } from '../components/NaPorta';
 import { Carregar, NoCarro } from '../novo/Carregar';
 import { Avisar } from '../components/Avisar';
 import { resolveRouteStart, usableGps, RouteStartError, lastRouteStop } from '../lib/routeStart';
@@ -700,7 +701,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
         <Folha ref={folha} baixa={next ? (inApp ? 214 : 272) + (next.lugar && (here || !inApp) ? 44 : 0) : 300} aoMudar={(a, px) => { if (a !== 'cheia') setTapa(px); }} cabeca={next ? (
           <div className="rn-esc" key={next.id}>
             <div className="rn-esc-l"><span className="pr-n g">{stopNo.get(next.id) || 1}</span><div className="grow"><b className="rn-m">{addrLine(next)}</b><span>{inApp && nav ? <><b className="num nv-km">{fmtDist(remain)}</b> · {dur(falta)} · chega ≈ {clock(falta)}{sim ? ' · simulação' : ''}{nav.salva ? ' · rota salva (sem internet)' : !nav.online ? ' · sem internet' : ''}</> : [next.district, next.customer, etaAt(next) && `chega ≈ ${etaAt(next)}`].filter(Boolean).join(' · ')}</span></div>{inApp ? <button className="btn soft sm" onClick={stopInApp}>Sair</button> : next.number && <div className="rn-casa"><small>{pacotesAqui > 1 ? `${pacotesAqui} pacotes` : 'número'}</small><b className="num">{next.number}</b></div>}</div>
-            {(here || !inApp) && <NoCarro d={next} />}
+            {(here || !inApp) && <><NoCarro d={next} /><NaPorta d={next} /></>}
             {!inApp && waze && <div className="rn-cta"><a className="btn purple rn-ir" href={links!.waze} target="_blank" rel="noreferrer" onClick={() => contaIda(true)}><Icon name="nav" size={20} /> Abrir no Waze</a><button className="btn soft rn-ot" disabled={busy} onClick={() => { contaIda(false); void startInApp(false); }}>{busy ? 'Calculando…' : 'Ir pelo app'}</button></div>}
             {!inApp && !waze && <div className="rn-cta"><button className="btn purple rn-ir" disabled={busy} onClick={() => startInApp(false)}><Icon name="nav" size={20} /> {busy ? 'Calculando…' : 'Me leva até lá'}</button><button className="btn soft rn-ot" disabled={busy} onClick={() => startInApp(true)}><Icon name="play" size={18} /> Simular</button></div>}
             <div className="rn-esc-b"><button className="btn soft" onClick={() => setFail(next)}><Icon name="x" size={18} /> Não deu</button><button className={'btn lime grow' + (here ? ' brilha' : '')} onClick={() => setDeliver(next)}><Icon name="check" size={20} /> Entregue</button></div>
@@ -712,7 +713,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
             {(() => { const ap = confirmApp(next, data.suppliers); return ap ? <a className="btn soft" style={{ margin: '0 16px 8px' }} href={ap.url}><Icon name="check" size={16} /> Abrir app {ap.name}</a> : null; })()}
             {nextStop && <><StopRow s={nextStop} onEdit={() => go('rotas')} />{nextStop.type !== 'livre' && <a className="btn soft sm" style={{ margin: '8px 16px' }} href={`https://www.google.com/maps/search/${encodeURIComponent(nextStop.type === 'abastecer' ? 'posto de combustível' : 'restaurante')}/@${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lat},${(me || origin() || { lat: -20.7849, lng: -51.7007 }).lng},15z`} target="_blank" rel="noreferrer"><Icon name="search" size={16} /> {nextStop.type === 'abastecer' ? 'Postos perto' : 'Onde comer perto'}</a>}</>}
             <div className="pr-lista">{ordered.slice(1).map((d, i) => <a key={d.id} className="pr pr-toca" style={{ textDecoration: 'none' }} href={'#entregas/ver/' + d.id}><span className="pr-n">{stopNo.get(d.id) || i + 2}</span><span className="pr-t"><b><Morada d={d} /></b><span>{[d.district, d.customer].filter(Boolean).join(' · ')}</span></span>{etaAt(d) && <b className="pr-h num">{etaAt(d)}</b>}</a>)}</div>
-          </> : <div className="rn-vazio">{data.settings.base && <a className="btn lime" href={navLinks(data.settings.base).waze} target="_blank" rel="noreferrer"><Icon name="home" size={18} /> Voltar à base</a>}<button className="btn soft" onClick={() => go('inicio')}>Terminar o dia</button></div>}
+          </> : <div className="rn-vazio">{data.settings.base && <a className="btn lime" href={navLinks(data.settings.base).waze} target="_blank" rel="noreferrer"><Icon name="home" size={18} /> Voltar à base</a>}<button className="btn lime" onClick={() => go('inicio/fechar')}><Icon name="flag" size={18} /> Fechar o dia</button></div>}
         </Folha>
         <Avisar open={avisa} onClose={() => setAvisa(false)} paradas={ordered.map((d, i) => { const m = live.get(d.id); return { d, min: m == null ? null : m + stopMinutesBefore(slots, i) }; })} />
         <DeliverSheet d={deliver} app={confirmApp(deliver, data.suppliers)} pay={deliver ? payFor(deliver, data) : 0} open={!!deliver} onClose={() => setDeliver(null)} />
@@ -788,7 +789,7 @@ function NavMode({ stopNo, data, ordered, pins, lines, date, model, slots }: { s
                 <div className="addr">Rota concluída! 🎉</div>
                 <p style={{ color: '#d9ccff' }}>{done} entregas feitas. {data.settings.base && data.settings.endAtBase ? 'Hora de voltar à base.' : ''}</p>
                 {data.settings.base && <a className="btn lime" href={navLinks(data.settings.base).waze} target="_blank" rel="noreferrer"><Icon name="home" size={18} /> Voltar à base (Waze)</a>}
-                <button className="btn line" onClick={() => go('inicio')}>Terminar o dia no Início</button>
+                <button className="btn line" onClick={() => go('inicio/fechar')}>Terminar o dia no Início</button>
               </div>
             )}
             {ordered.length > 1 && (

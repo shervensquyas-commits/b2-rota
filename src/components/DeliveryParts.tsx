@@ -11,6 +11,7 @@ import { addProof, getSession, patch, save, editDeliveryIfCurrent, sessionRev, t
 import { type Data, go, toast } from '../lib/store';
 import { readLabel, type LabelFields } from '../lib/label';
 import { geocodeParts, viaCep, reverse } from '../lib/geo';
+import { CampoDica, useMemoria } from './NaPorta';
 import { selectedPinPrecision,pinAddressKey,samePinIdentity } from '../lib/geoSafety';
 import { addDays, fmtCep, fmtPhone, onlyDigits, telLink, today, tomorrow, waLink, brl } from '../lib/format';
 import { scheduleSync } from '../lib/sync';
@@ -232,8 +233,8 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
   const [receiver, setReceiver] = useState('');
   const [packs, setPacks] = useState(1);
   const [mode, setMode] = useState<'nada' | 'foto' | 'assinatura'>('nada');
-  const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) { setPhoto(null); setPreview(''); setSig(null); setReceiver(''); setMode('nada'); setPacks(Math.max(1, d?.packages || 1)); } }, [open]);
+  const fileRef = useRef<HTMLInputElement>(null), [dica, setDica] = useState<string | null>(null), mem = useMemoria(open ? d : null);
+  useEffect(() => { if (open) { setDica(null); setPhoto(null); setPreview(''); setSig(null); setReceiver(''); setMode('nada'); setPacks(Math.max(1, d?.packages || 1)); } }, [open]);
   if (!d) return null;
   const ok = async () => {
     const rev = sessionRev();
@@ -241,7 +242,7 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
     try { pos = await new Promise<Proof | null>(r => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => r({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }), () => r(null), { enableHighAccuracy: true, timeout: 3000, maximumAge: 15000 }) : r(null)); } catch { /* */ }
     if (rev !== sessionRev()) return toast('A conta mudou. A entrega não foi marcada.', 'err');
     const proofId = photo ? await addProof(d, photo) : undefined;
-    await patch<Delivery>(d.id, { status: 'entregue', packages: packs, doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng, proofAcc: pos.acc } as any : {}) });
+    await patch<Delivery>(d.id, { status: 'entregue', packages: packs, doneAt: new Date().toISOString(), doneBy: getSession()?.name, proofId, signature: sig || undefined, receiver: receiver.trim() || undefined, ...(dica != null ? { dica: dica.trim() || undefined } : {}), ...(pos ? { proofLat: pos.lat, proofLng: pos.lng, proofAcc: pos.acc } as any : {}) });
     scheduleSync(300);
     window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos } }));
     celebrate(((payValue ?? 0) / Math.max(1, d.packages || 1)) * packs);
@@ -262,6 +263,7 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
         {mode === 'foto' && (preview ? <img src={preview} alt="Prova da entrega" style={{ borderRadius: 16, maxHeight: 260, objectFit: 'cover' }} /> : <button className="btn soft" onClick={() => fileRef.current?.click()}><Icon name="camera" size={18} /> Tirar foto</button>)}
         {mode === 'assinatura' && <SignaturePad onChange={setSig} />}
         <Field label="Quem recebeu (opcional)"><input className="input" value={receiver} onChange={e => setReceiver(e.target.value)} placeholder="Próprio, porteiro, vizinha…" /></Field>
+        {d.number && <CampoDica valor={dica ?? (d.dica || mem?.dica || '')} muda={setDica} />}
         <button className="btn lime lg block" onClick={ok}><Icon name="check" /> Marcar como entregue</button>
       </div>
     </Sheet>
@@ -274,14 +276,15 @@ export function FailSheet({ d, open, onClose, onDone }: { d: Delivery | null; op
   const [reason, setReason] = useState(REASONS[0]);
   const [act, setAct] = useState<FailAction>('reagendar');
   const [date, setDate] = useState(tomorrow());
-  const [note, setNote] = useState('');
-  useEffect(() => { if (open && d) { setReason(REASONS[0]); setAct('reagendar'); setDate(addDays(d.date > today() ? d.date : today(), 1)); setNote(''); } }, [open]);
+  const [note, setNote] = useState(''), [dica, setDica] = useState<string | null>(null), mem = useMemoria(open ? d : null);
+  useEffect(() => { if (open && d) { setDica(null); setReason(REASONS[0]); setAct('reagendar'); setDate(addDays(d.date > today() ? d.date : today(), 1)); setNote(''); } }, [open]);
   // recusa, pacote danificado e área de risco normalmente voltam para a base
   useEffect(() => { if (['Recusou o pacote', 'Pacote danificado', 'Área de risco'].includes(reason)) setAct('devolver'); }, [reason]);
   if (!d) return null;
   const ok = async () => {
     const why = reason + (note.trim() ? `: ${note.trim()}` : '');
     const who = getSession()?.name;
+    if (dica != null) await patch<Delivery>(d.id, { dica: dica.trim() || undefined });
     if (act === 'reagendar') await patch<Delivery>(d.id, { status: 'pendente', rescheduledFrom: d.date, date, failReason: why, seq: undefined, trip: undefined });
     else await patch<Delivery>(d.id, { status: 'falhou', failReason: why, doneAt: new Date().toISOString(), doneBy: who, returnState: act === 'devolver' ? 'devolver' : undefined });
     window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos: null } }));
@@ -310,6 +313,7 @@ export function FailSheet({ d, open, onClose, onDone }: { d: Delivery | null; op
           ))}
         </div>
         {act === 'reagendar' && <Field label="Nova data"><input className="input" type="date" value={date} min={today()} onChange={e => setDate(e.target.value)} /></Field>}
+        {d.number && <CampoDica valor={dica ?? (d.dica || mem?.dica || '')} muda={setDica} />}
         <button className="btn purple lg block" onClick={ok}>{act === 'reagendar' ? 'Reagendar entrega' : act === 'devolver' ? 'Separar para devolução' : 'Marcar não entregue'}</button>
       </div>
     </Sheet>

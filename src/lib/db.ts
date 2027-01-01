@@ -55,6 +55,8 @@ export interface Delivery extends Base {
   arrivedAt?: string;       // real: chegou à porta (GPS a menos de ~60 m)
   avisadoEm?: string;       // cliente avisado no WhatsApp
   lugar?: string;           // onde o pacote está no carro
+  dica?: string;            // o que saber desta casa na próxima vez
+  proofLat?: number; proofLng?: number; proofAcc?: number; // onde estava o celular ao marcar
   etq?: number;             // número escrito no pacote ao carregar (não muda durante o dia)
   returnState?: 'devolver' | 'devolvido'; // devolução à base / transportadora
   returnedAt?: string;
