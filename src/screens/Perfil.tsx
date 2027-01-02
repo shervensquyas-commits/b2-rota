@@ -11,6 +11,7 @@ import { brl, num, shortDate, today } from '../lib/format';
 import { cloudReady, signOut, syncNow, teamMembers, type SyncState } from '../lib/sync';
 import { startUpgrade, supabase } from '../lib/sync';
 import { Ajuda } from './Ajuda';
+import { Duvidas } from './Duvidas';
 import { HOLIDAY_X, WEEKDAYS, changeFrom, nextHoliday } from '../lib/pay';
 import { FestaSheet } from '../components/Festa';
 import { mascot, seasonsOn, setSeasons, useSeason } from '../lib/season';
@@ -34,6 +35,7 @@ export function Perfil({ data, route, sync }: { data: Data; route: ReturnType<ty
   if (sub === 'rota') return <Wrap title="Rota e ponto de partida"><RotaCfg data={data} /></Wrap>;
   if (sub === 'mapa') return <Wrap title="Mapa offline"><MapaCfg /></Wrap>;
   if (sub === 'visual3d') return <Wrap title="Visual do app"><Suspense fallback={<div className="skeleton" style={{ height: 300 }} />}><Visual3D /></Suspense></Wrap>;
+  if (sub === 'duvidas') return <Wrap title="Como usar o app"><Duvidas /></Wrap>;
   if (sub === 'ajuda') return <Wrap title="Problemas e sugestões"><Ajuda /></Wrap>;
   if (sub === 'dados') return <Wrap title="Dados e cópia de segurança"><Dados data={data} /></Wrap>;
   return <Overview data={data} sync={sync} />;
@@ -51,13 +53,13 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
   const [out, setOut] = useState(false);
   const inst = useInstall();
   const [instHelp, setInstHelp] = useState(false);
-  const [tut, setTut] = useState<false | 'curto' | 'longo' | 'boas'>(false);
   const [sounds, setSounds] = useState(() => { try { return localStorage.getItem('b2-sons') !== '0'; } catch { return true; } });
   useEffect(() => { teamMembers().then(setMembers); }, []);
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => { if (s.mode === 'cloud' && supabase) void supabase.rpc('is_app_admin').then(({ data }) => setIsAdmin(data === true), () => {}); }, [s.mode]);
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
   const items: [string, string, string, string][] = [
+    ['perfil/duvidas', 'search', 'Como usar o app', 'Passo a passo e perguntas frequentes'],
     ['perfil/ajuda', 'chat', 'Problemas e sugestões', 'Reportar um erro, sugerir melhorias ou tirar dúvidas'],
     ['perfil/carro', 'car', 'Carro e combustível', `${data.vehicle?.model || '—'} · ${brl(data.settings.fuelPrice)}/L`],
     ['perfil/ganhos', 'dollar', 'Ganhos e divisão', `${brl(data.settings.payDefault)} por pacote${(data.settings.payHolidayX ?? 1) !== 1 ? ` · feriado ${data.settings.payHolidayX}×` : ''} · ${data.settings.splitMode === 'metade' ? 'meio a meio' : 'por entregas'}`],
@@ -129,7 +131,7 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
           </div>
         )}
 
-        {nova && ([['Meu trabalho', ['perfil/ganhos', 'perfil/fornecedores', 'perfil/metas', 'perfil/rota', 'perfil/carro', 'carro']], ['O app', ['perfil/mapa', 'perfil/dados', 'admin', 'perfil/visual3d']], ['Ajuda', ['perfil/ajuda']]] as [string, string[]][]).map(([g, ks]) => (
+        {nova && ([['Meu trabalho', ['perfil/ganhos', 'perfil/fornecedores', 'perfil/metas', 'perfil/rota', 'perfil/carro', 'carro']], ['O app', ['perfil/mapa', 'perfil/dados', 'admin', 'perfil/visual3d']], ['Ajuda', ['perfil/duvidas', 'perfil/ajuda']]] as [string, string[]][]).map(([g, ks]) => (
           <section key={g} className="pf-g"><h2>{g}</h2><div>{ks.map(k => items.find(x => x[0] === k)).filter(x => !!x).map(x => <a key={x![0]} href={'#' + x![0]}><Icon name={x![1]} size={21} /><span className="grow"><b>{x![2]}</b>{x![3] && <span>{x![3]}</span>}</span><Icon name="right" size={17} /></a>)}</div></section>))}
         {!nova && <div className="card pad0">
           <div className="list">
@@ -157,29 +159,11 @@ function Overview({ data, sync }: { data: Data; sync?: SyncState }) {
 
         <FestasCard />
         <NewsCard />
-        <div className="card col" style={{ gap: 4 }}>
-          <h3>Vídeos de ajuda</h3>
-          <p className="small muted" style={{ marginTop: -2 }}>Veja como tirar o máximo do app.</p>
-          {([
-            ['boas', 'Boas-vindas do B2-Bot', 'O que o app faz por você', '10 s'],
-            ['curto', 'Tutorial rápido', 'Da lista do dia à rota pronta', '1 min'],
-            ['longo', 'Tutorial completo', 'Todas as funções, passo a passo', '2 min 30'],
-          ] as const).map(([k, t, d, len]) => (
-            <button key={k} className="video-row" onClick={() => setTut(k)}>
-              <span className="video-thumb"><Icon name="play" size={18} /></span>
-              <span className="grow" style={{ textAlign: 'left', minWidth: 0 }}><b>{t}</b><br /><span className="small muted">{d}</span></span>
-              <span className="chip gray">{len}</span>
-            </button>
-          ))}
-          {/^(b[aá]r|bea)/i.test(s.name.trim()) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await db.meta.delete('welcome:' + s.name); location.reload(); }}>Ver de novo o meu vídeo de boas-vindas</button>}
-        </div>
+        {/^(b[aá]r|bea)/i.test(s.name.trim()) && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={async () => { await db.meta.delete('welcome:' + s.name); location.reload(); }}>Ver de novo o meu vídeo de boas-vindas</button>}
 
         <button className="btn danger" onClick={() => setOut(true)}><Icon name="logout" size={18} /> Sair</button>
         <p className="tiny muted" style={{ textAlign: 'center' }}>B2 Rota · feito em Três Lagoas/MS</p>
       </div>
-      <Sheet open={!!tut} onClose={() => setTut(false)} title="Como usar o B2 Rota" wide>
-        <video key={String(tut)} src={tut === 'longo' ? '/media/tutorial-longo-b2-rota.mp4' : tut === 'boas' ? '/media/welcome-geral.mp4' : '/media/tutorial-b2-rota.mp4'} controls autoPlay playsInline preload="metadata" style={{ width: '100%', borderRadius: 16, background: '#000', maxHeight: '70dvh' }} />
-      </Sheet>
       <Confirm open={out} onClose={() => setOut(false)} title="Sair da conta?" text={s.mode === 'local' ? 'Os dados continuam salvos neste aparelho.' : `Os dados ficam salvos na nuvem.${(sync?.pending || 0) > 0 ? ` Atenção: ${sync!.pending} alteração(ões) ainda por enviar.` : ''}`} ok="Sair" danger onOk={async () => { await signOut(); }} />
     </>
   );

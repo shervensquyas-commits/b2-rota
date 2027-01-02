@@ -5,15 +5,17 @@ import { payRate } from '../lib/pay';
 import { today } from '../lib/format';
 import { useEffect, useRef, useState } from 'react';
 import { abreAjudante } from './Ajudante';
+import { abreGuia } from './Guia';
 import { Sheet } from './ui';
 import { Icon } from './Icon';
-import { searchKB, KB_ITEMS } from '../lib/kb';
+import { achaId, KB_ITEMS, limpaIA, pontuaKB, searchKB, type KB } from '../lib/kb';
+import { acorda, calaFaq, falaFaq } from '../lib/voz';
 import { go, useData, useOnline, useRoute } from '../lib/store';
 import { periodToday, periodWeek, periodMonth } from '../lib/calc';
 import { brl } from '../lib/format';
 import { getSession } from '../lib/db';
 
-interface M { role: 'user' | 'assistant'; content: string; go?: string }
+interface M { role: 'user' | 'assistant'; content: string; go?: string; guia?: string }
 
 export function Assistant() {
   const [open, setOpen] = useState(false);
@@ -45,31 +47,36 @@ export function Assistant() {
     ].join('\n');
   };
 
+  useEffect(() => { if (!open) calaFaq(); }, [open]);
+  const daKB = (k: KB): M => { void falaFaq(k.id); return { role: 'assistant', content: k.a, go: k.go, guia: k.guia }; };
   const perg = useRef<(t: string) => Promise<void>>(async () => {});
   const ask = async (text: string) => {
-    const t = text.trim(); if (!t || busy) return;
+    const t = text.trim(); if (!t || busy) return; acorda();
     const next: M[] = [...msgs, { role: 'user', content: t }];
     setMsgs(next); setQ(''); setBusy(true);
-    const local = searchKB(t, 1)[0];
+    // pergunta conhecida: responde na hora, com os nomes certos e sem gastar IA
+    const p = pontuaKB(t), local = p[0]?.k, igual = KB_ITEMS.find(k => k.q === t) || (p[0] && p[0].s >= 3 && p[0].s >= (p[1]?.s || 0) * 1.5 && !/\b(meu|minha|hoje|ontem|semana|mes|m[eê]s)\b/i.test(t) ? local : null);
+    if (igual) { setMsgs([...next, daKB(igual)]); setBusy(false); return; }
     if (online) {
       try {
         const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20000);
-        const r = await fetch('/api/assistant', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), context: context() }) });
+        const r = await fetch('/api/assistant', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })), context: context(), v: 2 }) });
         clearTimeout(tm);
-        if (r.ok) { const j = await r.json(); if (j.text) { setMsgs([...next, { role: 'assistant', content: j.text, go: local?.go }]); setBusy(false); return; } }
+        if (r.ok) { const j = await r.json(); if (j.text) { const k = achaId(j.text); if (!k) void falaFaq('escrevi'); setMsgs([...next, k ? daKB(k) : { role: 'assistant', content: limpaIA(j.text, msgs.length > 0) }]); setBusy(false); return; } }
       } catch { /* responde offline */ }
     }
     const hits = searchKB(t, 2);
     const reply: M = hits.length
-      ? { role: 'assistant', content: hits[0].a + (hits[1] ? `\n\nTalvez também ajude: ${hits[1].q}` : ''), go: hits[0].go }
+      ? { ...daKB(hits[0]), content: hits[0].a + (hits[1] ? `\n\nTalvez também ajude: ${hits[1].q}` : '') }
       : { role: 'assistant', content: 'Não encontrei isso. Só sei ajudar com o B2 Rota: entregas, rotas, mapa, plano do dia, financeiro, metas e o carro. Tente perguntar de outra forma.' };
+    if (!hits.length) void falaFaq('naosei');
     setMsgs([...next, reply]); setBusy(false);
   };
 
   perg.current = ask;
   useSeason(); const rt = useRoute();
   const socorro = () => { setOpen(false); go('perfil/ajuda'); };
-  const sugest = ['Como faço a rota mais curta?', 'Vale a pena pegar mais entregas?', 'Como uso o mapa sem internet?', 'Como o lucro é calculado?'];
+  const sugest = ['Como coloco a lista do dia no app?', 'Como faço a rota mais curta?', 'O que posso pedir falando?', 'Como sei se me pagaram certo?'];
 
   const nv = useNovo();
   return (
@@ -87,12 +94,12 @@ export function Assistant() {
           {msgs.map((m, i) => (
             <div key={i} className={'bubble ' + (m.role === 'user' ? 'me' : 'bot')}>
               {m.content}
-              {m.go && m.role === 'assistant' && (
-                <div style={{ marginTop: 8 }}><button className="btn soft sm" onClick={() => { setOpen(false); go(m.go!); }}>Abrir no app <Icon name="right" size={16} /></button></div>
+              {(m.go || m.guia) && m.role === 'assistant' && (
+                <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>{m.guia && <button className="btn purple sm" onClick={() => abreGuia(m.guia!)}><Icon name="play" size={15} /> Ver passo a passo</button>}{m.go && <button className="btn soft sm" onClick={() => { setOpen(false); go(m.go!); }}>Abrir no app <Icon name="right" size={16} /></button>}</div>
               )}
             </div>
           ))}
-          {busy && <div className="bubble bot muted">A pensar…</div>}
+          {busy && <div className="bubble bot muted">Pensando…</div>}
           <div ref={end} />
         </div>
         <button className="btn purple block" style={{ marginTop: 12 }} onClick={() => { setOpen(false); abreAjudante(); }}><Icon name="mic" size={18} /> Falar para eu fazer</button>
@@ -106,12 +113,7 @@ export function Assistant() {
           <input className="input grow" value={q} onChange={e => setQ(e.target.value)} placeholder="Escreva a sua dúvida…" aria-label="Pergunta" />
           <button className="btn purple" aria-label="Enviar" disabled={busy || !q.trim()}><Icon name="send" size={18} /></button>
         </form>
-        <details style={{ marginTop: 14 }}>
-          <summary className="small muted" style={{ cursor: 'pointer' }}>Todas as perguntas frequentes ({KB_ITEMS.length})</summary>
-          <div className="list" style={{ marginTop: 8 }}>
-            {KB_ITEMS.map(k => <button key={k.q} className="li" onClick={() => ask(k.q)}><span className="t">{k.q}</span></button>)}
-          </div>
-        </details>
+<button className="btn soft block" style={{ marginTop: 14 }} onClick={() => { setOpen(false); go('perfil/duvidas'); }}><Icon name="search" size={18} /> Todas as dúvidas e guias</button>
       </Sheet>
     </>
   );

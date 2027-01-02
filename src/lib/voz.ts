@@ -27,6 +27,14 @@ export async function prepara(): Promise<void> {
 }
 export function diz(f: Fala) { const u = vozAtual() && sons.get(f); if (u) toca([u]); }
 
+/** Resposta de uma pergunta frequente. Devolve false quando ela não tem gravação. */
+export async function falaFaq(id: string): Promise<boolean> {
+  if (!vozAtual()) return false; const n = ++pedidoFaq;
+  try { const r = await fetch(`/media/voz/faq/${id}.mp3?v=f1`); if (!r.ok || !/audio/.test(r.headers.get('content-type') || '')) return false; const b = await r.blob(); if (n === pedidoFaq) { if (ultima) URL.revokeObjectURL(ultima); toca([ultima = URL.createObjectURL(b)]); } return true; } catch { return false; }
+}
+let pedidoFaq = 0, ultima = '';
+export const calaFaq = () => { pedidoFaq++; cala(); };
+
 // Navegação: manobras gravadas, guardadas no celular para funcionarem sem internet.
 const KN = 'b2-voz-rota', VN = 'n1', nav = new Map<FalaNav, string>(); let pedindo: Promise<unknown> | null = null;
 export const vozRota = () => le(KN) !== '0';

@@ -217,7 +217,7 @@ export function ListaRota({ data }: { data: Data }) {
             </div>
             <div className="row">
               <button className="btn line" onClick={() => setStep('fotos')}><Icon name="left" size={18} /> Fotos</button>
-              <button className="btn lime grow lg" disabled={!chosen.length} onClick={doImport}><Icon name="route" size={18} /> Importar {chosen.length} e montar rota · {dayLabel(date)}</button>
+              <button className="btn lime grow lg" disabled={!chosen.length} onClick={doImport}><Icon name="route" size={18} /> Importar {chosen.length}{date === today() ? '' : ` · ${dayLabel(date)}`}</button>
             </div>
           </>
         )}

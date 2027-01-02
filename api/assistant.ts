@@ -1,5 +1,5 @@
 import { complete, json, type Msg } from './_lib/llm.js';
-import { KB_PROMPT } from '../src/lib/kb.js';
+import { achaId, KB_PROMPT } from '../src/lib/kb.js';
 
 export async function POST(req: Request) {
   try {
@@ -11,7 +11,8 @@ export async function POST(req: Request) {
     if (!history.length || history[history.length - 1].role !== 'user') return json({ error: 'sem pergunta' }, 400);
     const ctx = typeof body.context === 'string' ? body.context.slice(0, 2000) : '';
     const text = await complete(KB_PROMPT + (ctx ? `\n\nNúmeros atuais da pessoa (use se ajudar):\n${ctx}` : ''), history, 400, req, false, true);
-    return json({ text: text.trim() });
+    const k = body.v === 2 ? null : achaId(text); // versão antiga do app não conhece os códigos
+    return json({ text: k ? k.a : text.trim() });
   } catch (e: any) {
     const msg = String(e?.message || e);
     console.log('ASSISTANT_ERR', msg.slice(0, 300));

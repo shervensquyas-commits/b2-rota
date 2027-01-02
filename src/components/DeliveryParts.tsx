@@ -12,6 +12,7 @@ import { type Data, go, toast } from '../lib/store';
 import { readLabel, type LabelFields } from '../lib/label';
 import { geocodeParts, viaCep, reverse } from '../lib/geo';
 import { CampoDica, useMemoria } from './NaPorta';
+import { desfaz } from '../lib/marcar';
 import { selectedPinPrecision,pinAddressKey,samePinIdentity } from '../lib/geoSafety';
 import { addDays, fmtCep, fmtPhone, onlyDigits, telLink, today, tomorrow, waLink, brl } from '../lib/format';
 import { scheduleSync } from '../lib/sync';
@@ -246,6 +247,7 @@ export function DeliverSheet({ d, open, onClose, onDone, pay: payValue, app }: {
     scheduleSync(300);
     window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos } }));
     celebrate(((payValue ?? 0) / Math.max(1, d.packages || 1)) * packs);
+    desfaz(d, 'Entregue');
     if (app) setTimeout(() => toast(`Confirme também no app ${app.name}`, 'info', { label: `Abrir ${app.name}`, run: () => { location.href = app.url; } }), 1800);
     onClose(); onDone?.();
   };
@@ -290,6 +292,7 @@ export function FailSheet({ d, open, onClose, onDone }: { d: Delivery | null; op
     window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos: null } }));
     mourn(act === 'reagendar' ? `Reagendada para ${date.split('-').reverse().slice(0, 2).join('/')}. Bora para a próxima! 💪`
       : act === 'devolver' ? 'Separada para devolver à base. Bora para a próxima! 💪' : 'Marcada como não entregue. Acontece, bora para a próxima! 💪');
+    desfaz(d, act === 'reagendar' ? 'Ficou para outro dia' : act === 'devolver' ? 'Separada para devolver' : 'Marcada como não entregue');
     onClose(); onDone?.();
   };
   const opts: { k: FailAction; t: string; s: string; ic: string }[] = [

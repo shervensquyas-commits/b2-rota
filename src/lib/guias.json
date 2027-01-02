@@ -1,0 +1,156 @@
+{
+ "v": "e40d787b",
+ "guias": [
+  {
+   "id": "lista",
+   "t": "Pôr a lista do dia",
+   "d": "Da foto à rota pronta",
+   "passos": [
+    {
+     "img": "lista-1.webp",
+     "t": "No Início, toque em “Ler lista”.",
+     "x": 14.8,
+     "y": 49.9
+    },
+    {
+     "img": "lista-2.webp",
+     "t": "Tire a foto da lista, ou escolha a foto ou o PDF que chegou no WhatsApp.",
+     "x": 28.9,
+     "y": 41.0
+    },
+    {
+     "img": "lista-3.webp",
+     "t": "Toque para ler. O app mostra cada passo.",
+     "x": 50.0,
+     "y": 75.9
+    },
+    {
+     "img": "lista-4.webp",
+     "t": "Confira os endereços, principalmente o número da casa. Depois importe.",
+     "x": 66.0,
+     "y": 66.1
+    },
+    {
+     "img": "rota-2.webp",
+     "t": "Pronto: tudo no mapa, na melhor ordem. É só sair."
+    }
+   ]
+  },
+  {
+   "id": "rota",
+   "t": "Fazer a melhor rota",
+   "d": "E sair para entregar",
+   "passos": [
+    {
+     "img": "rota-1.webp",
+     "t": "Em Rotas, toque em “Otimizar”. Se já tem ordem, o botão se chama “Refazer”.",
+     "x": 77.1,
+     "y": 60.3
+    },
+    {
+     "img": "rota-2.webp",
+     "t": "As paradas ficam numeradas no mapa. Toque em “Iniciar rota”. Se já saiu, é “Continuar rota”.",
+     "x": 30.9,
+     "y": 62.0
+    },
+    {
+     "img": "rota-3.webp",
+     "t": "“Me leva até lá” mostra o caminho com voz. Se preferir, use o Waze.",
+     "x": 30.9,
+     "y": 75.6
+    }
+   ]
+  },
+  {
+   "id": "entrega",
+   "t": "Na porta do cliente",
+   "d": "Entregue ou não deu",
+   "passos": [
+    {
+     "img": "entrega-1.webp",
+     "t": "Entregou? Toque em “Entregue”.",
+     "x": 68.8,
+     "y": 86.2
+    },
+    {
+     "img": "entrega-2.webp",
+     "t": "Foto e quem recebeu são opcionais. Confirme em “Marcar como entregue”.",
+     "x": 50.0,
+     "y": 92.4
+    },
+    {
+     "img": "entrega-3.webp",
+     "t": "Marcou errado? Toque em “Desfazer”.",
+     "x": 80.4,
+     "y": 81.1
+    },
+    {
+     "img": "entrega-4.webp",
+     "t": "Não tinha ninguém? Toque em “Não deu”.",
+     "x": 21.9,
+     "y": 86.2
+    },
+    {
+     "img": "entrega-5.webp",
+     "t": "Escolha o motivo e se tenta outro dia ou devolve à base.",
+     "x": 20.9,
+     "y": 24.3
+    }
+   ]
+  },
+  {
+   "id": "falar",
+   "t": "Falar com o B2-Bot",
+   "d": "Ele faz por você",
+   "passos": [
+    {
+     "img": "falar-1.webp",
+     "t": "Toque em “Falar”. Ele também aparece na tela da entrega.",
+     "x": 14.3,
+     "y": 14.4
+    },
+    {
+     "img": "falar-2.webp",
+     "t": "Fale do seu jeito. Pode pedir várias coisas de uma vez."
+    },
+    {
+     "img": "falar-3.webp",
+     "t": "Ele mostra o que entendeu. Está certo? Toque em “Sim, tudo” ou fale “sim”.",
+     "x": 64.2,
+     "y": 70.3
+    },
+    {
+     "img": "falar-4.webp",
+     "t": "Feito. Se errou, toque em “Desfazer” ou diga “não, era o 30”.",
+     "x": 80.4,
+     "y": 81.1
+    }
+   ]
+  },
+  {
+   "id": "pagamento",
+   "t": "Conferir o pagamento",
+   "d": "Veio certo ou faltou?",
+   "passos": [
+    {
+     "img": "pagamento-1.webp",
+     "t": "Em Financeiro, toque no cartão do pagamento.",
+     "x": 50.0,
+     "y": 50.0
+    },
+    {
+     "img": "pagamento-2.webp",
+     "t": "Escreva quanto caiu na conta e toque em “Conferir”.",
+     "x": 68.3,
+     "y": 75.7
+    },
+    {
+     "img": "pagamento-3.webp",
+     "t": "O app diz quanto faltou e procura o motivo. Toque para mandar o resumo a quem paga.",
+     "x": 50.0,
+     "y": 75.7
+    }
+   ]
+  }
+ ]
+}

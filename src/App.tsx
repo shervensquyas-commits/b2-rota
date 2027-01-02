@@ -20,6 +20,7 @@ import { Icon } from './components/Icon';
 import { Confirm, Toasts, avatarFor } from './components/ui';
 import { Assistant } from './components/Assistant';
 import { Ajudante } from './components/Ajudante';
+import { GuiaTela } from './components/Guia';
 import { Noel } from './components/Noel';
 import { BotNotice, MaintBar, Messages, UpdatingScreen } from './components/BotNotice';
 import { PreviewBar } from './components/Festa';
@@ -227,7 +228,7 @@ function Main() {
         ))}
       </nav>}
       {(nova || !(route.path === 'rotas/nav' || route.sub === 'nova' || route.sub === 'editar' || route.sub === 'lista')) && <Assistant />}
-      <Ajudante data={data} />
+      <Ajudante data={data} /><GuiaTela />
       <InstallBanner />
       <MascotFX data={data} />
       <BotNotice sync={sync} /><Messages />

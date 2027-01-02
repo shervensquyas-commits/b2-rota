@@ -10,6 +10,11 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2027-01-02-duvidas', date: '2027-01-02', title: 'Aprenda sem complicação', items: [
+    { i: 'play', t: 'Passo a passo com as telas de verdade', d: 'Mostra onde tocar. Está em Perfil, em “Como usar o app”.' },
+    { i: 'search', t: 'Dúvidas com busca', d: 'Respostas curtas, com os nomes certos dos botões.' },
+    { i: 'undo', t: 'Marcou errado?', d: 'Agora “Entregue” e “Não deu” têm Desfazer logo depois.' },
+  ] },
   { id: '2027-01-02-pagamento', date: '2027-01-02', title: 'O pagamento veio certo?', items: [
     { i: 'wallet', t: 'Confira em segundos', d: 'Escreva quanto caiu. O app compara com o que vocês entregaram e diz se falta.' },
     { i: 'alert', t: 'Ele procura o motivo', d: 'Mostra se a diferença é um dia que não entrou ou pacotes sem marcar.' },
