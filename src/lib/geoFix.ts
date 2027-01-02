@@ -46,6 +46,8 @@ export async function revalidateGeo(deliveries: Delivery[]) {
 let locating = false;
 const tried = new Map<string, number>();
 const offTried = new Set<string>(); // tentadas sem internet: voltam a tentar assim que houver rede
+/** O endereço mudou: vale procurar outra vez já. */
+export const procuraDeNovo = (ids: string[]) => ids.forEach(i => tried.delete(i));
 export async function geocodeMissing(getDeliveries: () => Delivery[]) {
   const session=getSession();if (locating||!session) return;
   locating = true;

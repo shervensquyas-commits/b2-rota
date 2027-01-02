@@ -8,8 +8,8 @@ export const ondeEstou = () => new Promise<{ lat: number; lng: number; acc: numb
 const volta = (x: Delivery): Partial<Delivery> => ({ status: x.status, date: x.date, doneAt: x.doneAt, doneBy: x.doneBy, failReason: x.failReason, rescheduledFrom: x.rescheduledFrom, returnState: x.returnState, receiver: x.receiver, seq: x.seq, trip: x.trip, proofLat: x.proofLat, proofLng: x.proofLng, proofAcc: x.proofAcc });
 const avisa = (d: Delivery, pos: unknown) => window.dispatchEvent(new CustomEvent('b2-done', { detail: { id: d.id, date: d.date, pos } }));
 /** Devolve a função que desfaz, ou null se a conta mudou a meio. */
-export async function marcaEntregue(l: Delivery[], recebeu?: string) {
-  const rev = sessionRev(), pos = await ondeEstou(); if (rev !== sessionRev()) return null;
+export async function marcaEntregue(l: Delivery[], recebeu?: string, semLugar = false) {
+  const rev = sessionRev(), pos = semLugar ? null : await ondeEstou(); if (rev !== sessionRev()) return null;
   const at = new Date().toISOString(), eu = getSession()?.name;
   for (const d of l) { await patch<Delivery>(d.id, { status: 'entregue', doneAt: at, doneBy: eu, receiver: recebeu || d.receiver, ...(pos ? { proofLat: pos.lat, proofLng: pos.lng, proofAcc: pos.acc } : {}) }); avisa(d, pos); }
   scheduleSync(300); return async () => { for (const d of l) await patch<Delivery>(d.id, volta(d)); scheduleSync(300); };

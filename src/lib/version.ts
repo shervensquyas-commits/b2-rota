@@ -10,6 +10,12 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2027-01-02-livre', date: '2027-01-02', title: 'Fale do seu jeito', items: [
+    { i: 'mic', t: 'Várias coisas de uma vez', d: '“Entreguei essa, a próxima deixa para amanhã e coloquei 50 de gasolina.” Você vê a lista e toca em Sim uma vez só.' },
+    { i: 'chat', t: 'Ele lembra da conversa', d: 'Errou a casa? Diga “não, era o 30”. Ele desfaz e acerta.' },
+    { i: 'dollar', t: 'Gastos, telefone e entrega nova', d: 'Dá para lançar gasolina, corrigir número ou telefone e juntar uma entrega só falando.' },
+    { i: 'bars', t: 'Pergunte os seus números', d: '“Quanto ganhei essa semana?” “Quantas entreguei ontem?”' },
+  ] },
   { id: '2027-01-01-voz', date: '2027-01-01', title: 'Agora é só falar', items: [
     { i: 'mic', t: 'Fale com o B2-Bot', d: 'Toque no microfone e diga “entreguei, recebeu a vizinha” ou “não tinha ninguém, deixa para amanhã”. Ele mostra antes e você confirma.' },
     { i: 'send', t: 'Ele ajuda no resto', d: '“Avisa que vou atrasar 20 minutos”, “deixa o Centro por último”, “anota que o portão é azul”, “quantas faltam?”.' },
