@@ -3,7 +3,7 @@
 import type { LatLng } from './db';
 import { haversine, osrm } from './geo';
 
-export interface Step { text: string; type: string; modifier: string; name: string; dist: number; loc: [number, number]; spoken?: { far?: boolean; near?: boolean } }
+export interface Step { text: string; type: string; modifier: string; name: string; dist: number; exit?: number; loc: [number, number]; spoken?: { far?: boolean; near?: boolean } }
 export interface NavRoute { coords: [number, number][]; steps: Step[]; km: number; min: number; online: boolean; salva?: boolean; cum: number[] }
 
 const DIR: Record<string, string> = {
@@ -65,7 +65,7 @@ export async function navRoute(from: LatLng, to: LatLng, linhas: [number, number
       if (j) {
         const route = j.routes[0];
         const steps: Step[] = route.legs[0].steps.map((s: any) => ({
-          type: s.maneuver.type, modifier: s.maneuver.modifier || '', name: s.name || '', dist: s.distance,
+          type: s.maneuver.type, modifier: s.maneuver.modifier || '', name: s.name || '', dist: s.distance, exit: s.maneuver.exit,
           loc: s.maneuver.location, text: stepText(s.maneuver.type, s.maneuver.modifier || '', s.name || '', s.maneuver.exit),
         }));
         const coords = route.geometry.coordinates as [number, number][];
@@ -122,16 +122,4 @@ export function pointAt(route: NavRoute, along: number): { p: LatLng; bearing: n
 // distância (m) ao longo da rota até cada manobra
 export function stepAlong(route: NavRoute, s: Step) { return project(route, { lng: s.loc[0], lat: s.loc[1] }).along; }
 
-let voiceOn = true;
-export function setVoice(v: boolean) { voiceOn = v; if (!v) speechSynthesis?.cancel(); }
-export function speak(text: string) {
-  if (!voiceOn || !('speechSynthesis' in window)) return;
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'pt-BR'; u.rate = 1.02;
-    const v = speechSynthesis.getVoices().find(x => /pt(-|_)BR/i.test(x.lang)) || speechSynthesis.getVoices().find(x => /^pt/i.test(x.lang));
-    if (v) u.voice = v;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  } catch { /* sem voz */ }
-}
 export function fmtDist(m: number) { return m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`; }

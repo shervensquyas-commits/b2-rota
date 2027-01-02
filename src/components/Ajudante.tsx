@@ -194,7 +194,7 @@ export function Ajudante({ data }: { data: Data }) {
         {fase !== 'pensando' && <button className={'ajd-mic' + (ouvindo ? ' on' : '')} aria-label={ouvindo ? 'Terminei de falar' : 'Falar'} onClick={() => ouvindo ? escuta.current?.para() : ouvir()}><Icon name={ouvindo ? 'check' : 'mic'} size={fase === 'confirma' ? 22 : 32} /></button>}
         {(fase === 'pronto' || fase === 'resposta') && <div className="v3-chips">{EXEMPLOS.map(x => <button key={x} onClick={() => { limpa(); setVivo(x); void pede(x); }}>{x}</button>)}</div>}
         {!ouvindo && fase !== 'pensando' && <form className="row" style={{ width: '100%' }} onSubmit={e => { e.preventDefault(); const t = q.trim(); if (!t) return; limpa(); setQ(''); setVivo(t); void pede(t); }}><input className="input grow" value={q} onChange={e => setQ(e.target.value)} placeholder="Ou escreva aqui…" aria-label="Escrever o pedido" /><button className="btn purple" aria-label="Enviar" disabled={!q.trim()}><Icon name="send" size={18} /></button></form>}
-        {vozes().length > 0 && <button className="btn ghost sm" onClick={trocaVoz}><Icon name={voz ? 'volume' : 'mute'} size={16} /> {voz ? `Voz: ${voz.nome} · trocar` : 'Sem voz · ligar'}</button>}
+        {vozes().length > 0 && <button className="btn ghost sm" onClick={trocaVoz}><Icon name={voz ? 'volume' : 'mute'} size={16} /> {voz ? 'Voz ligada' : 'Voz desligada'}</button>}
       </div>
     </Sheet>
   );

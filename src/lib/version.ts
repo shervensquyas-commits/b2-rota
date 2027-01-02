@@ -10,6 +10,10 @@ export const BUILD: string = __B2_BUILD__;
 // O que mudou, em linguagem simples. A primeira é a mais recente. Mudar o id faz o aviso aparecer de novo.
 export interface News { id: string; date: string; title: string; items: { i: string; t: string; d: string }[] }
 export const NEWS: News[] = [
+  { id: '2027-01-02-caminho', date: '2027-01-02', title: 'Voz nova no caminho', items: [
+    { i: 'volume', t: 'Mais natural', d: 'A navegação do app agora fala com a mesma voz do B2-Bot. O nome da rua aparece na tela.' },
+    { i: 'wifiOff', t: 'Funciona sem internet', d: 'As falas ficam guardadas no celular.' },
+  ] },
   { id: '2027-01-02-livre', date: '2027-01-02', title: 'Fale do seu jeito', items: [
     { i: 'mic', t: 'Várias coisas de uma vez', d: '“Entreguei essa, a próxima deixa para amanhã e coloquei 50 de gasolina.” Você vê a lista e toca em Sim uma vez só.' },
     { i: 'chat', t: 'Ele lembra da conversa', d: 'Errou a casa? Diga “não, era o 30”. Ele desfaz e acerta.' },

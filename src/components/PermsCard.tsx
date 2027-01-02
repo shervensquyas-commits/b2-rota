@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { geoPerm, locateNow, type Perm } from '../lib/device';
 import { askNotif, notifPermission } from '../lib/notify';
-import { speak } from '../lib/nav';
 import { toast } from '../lib/store';
 
 // Um toque para dar ao app: localização (clima, mapa, navegação), notificações e voz.

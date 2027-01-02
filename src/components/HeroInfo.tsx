@@ -7,7 +7,6 @@ import { getSession } from '../lib/db';
 import { brl, today, weekday, monthName, greeting, dayLabel } from '../lib/format';
 import { nextPayment } from '../lib/forecast';
 import { notify } from '../lib/notify';
-import { speak } from '../lib/nav';
 import { db } from '../lib/db';
 import { useHere } from '../lib/device';
 
