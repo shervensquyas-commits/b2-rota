@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CartaoPagamento, Conferir } from '../components/Conferir';
 import { Icon } from '../components/Icon';
 import { Bar, Confirm, Field, NumInput, Seg, Sheet, TopBar, Toggle } from '../components/ui';
 import { type Data, type useRoute as UR, go, toast } from '../lib/store';
@@ -74,6 +75,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
           <div className="tile lime"><span className="ic"><Icon name="wallet" /></span><span className="v">{brl(per.profit)}</span><span className="l">Lucro líquido</span></div>
         </div>}
 
+        <CartaoPagamento data={data} />
         <div className="two-col">
           <div className="col">
             <div className="card">
@@ -173,6 +175,7 @@ export function Financeiro({ data, route }: { data: Data; route: ReturnType<type
         </div>
       </div>
       <ExpenseSheet open={exp} onClose={() => { setExp(false); if (route.sub === 'despesa') history.replaceState(null, '', '#financeiro'); }} data={data} />
+      <Conferir data={data} open={route.sub === 'pagamento'} valor={Number(route.id) > 0 ? Number(route.id) : undefined} onClose={() => go('financeiro')} />
       <BillSheet bill={bill} onClose={() => setBill(null)} />
       <Confirm open={!!delExp} onClose={() => setDelExp(null)} title="Apagar despesa?" text={delExp ? `${CATS[delExp.cat].l} de ${brl(delExp.amount)}` : ''} ok="Apagar" danger onOk={async () => { if (delExp) { await remove(delExp.id); toast('Despesa apagada'); } }} />
     </>

@@ -1,0 +1,15 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { lib, setup } from './route-load.mjs';
+setup({}); const { aConferir, cicloDe, ciclos, conta, pistas, situacao } = await lib('conferir');
+let n = 0; const S = { payDefault: 3, payCycle: 'semanal', payWeekday: 3 }, e = (date, k = 1, x = {}) => Array.from({ length: k }, () => ({ id: 'e' + ++n, date, status: 'entregue', packages: 1, ...x })), D = (...l) => ({ settings: S, suppliers: [], deliveries: l.flat(), recebidos: [] });
+const q = ciclos(S, '2027-01-02')[0];
+test('ciclos semanais: último pagamento que já caiu e a semana anterior', () => { assert.equal(q.date, '2026-12-30'); assert.equal(ciclos(S, '2026-12-30')[0].date, '2026-12-30'); assert.equal(ciclos(S, '2026-12-29')[0].date, '2026-12-23'); assert.ok(q.to < q.date && (new Date(q.to) - new Date(q.from)) / 864e5 === 6); const l = ciclos(S, '2027-01-02', 3); assert.ok(l[1].to < l[0].from && (new Date(l[0].from) - new Date(l[1].to)) / 864e5 === 1); });
+test('ciclo mensal atravessa o ano', () => { const m = { ...S, payCycle: 'mensal', payMonthDay: 5 }; assert.deepEqual(ciclos(m, '2027-01-04', 2), [{ date: '2026-12-05', from: '2026-11-01', to: '2026-11-30' }, { date: '2026-11-05', from: '2026-10-01', to: '2026-10-31' }]); assert.equal(ciclos(m, '2027-01-05', 1)[0].from, '2026-12-01'); assert.deepEqual(cicloDe('2027-01-05', m).to, '2026-12-31'); });
+const a = q.from, d2 = a.slice(0, 8) + String(+a.slice(8) + 2).padStart(2, '0');
+test('conta só o entregue, com pacotes; aberta e falhada à parte', () => { const k = conta(D(e(a, 4), e(a, 1, { packages: 3 }), e(d2, 1, { status: 'pendente' }), e(d2, 2, { status: 'falhou' }), e('2027-01-01', 9)), q.from, q.to); assert.deepEqual([k.pacotes, k.valor, k.abertas, k.abertasValor, k.falharam, k.dias.length], [7, 21, 1, 3, 2, 1]); });
+test('pistas só quando a conta fecha', () => {
+  const c = D(e(a, 10), e(d2, 4), e(d2, 3, { status: 'pendente' })), k = conta(c, q.from, q.to), p = v => pistas(c, q, k, v);
+  assert.equal(k.valor, 42); assert.deepEqual(p(42), []); assert.deepEqual(p(30)[0], { tipo: 'dia', data: d2, n: 4 }); assert.deepEqual(p(51)[0], { tipo: 'abertas', n: 3 }); assert.deepEqual(p(36), [{ tipo: 'pacotes', n: 2 }]); assert.deepEqual(p(37.5), []);
+  const antes = new Date(new Date(a + 'T12:00Z') - 864e5).toISOString().slice(0, 10), c2 = D(e(a, 10), e(antes, 5)); assert.ok(pistas(c2, q, conta(c2, q.from, q.to), 45).some(x => x.tipo === 'semana' && x.lado === 'antes'));
+});
+test('centavos não enganam e situação', () => { const c = { ...D(e(a, 3)), settings: { ...S, payDefault: 2.35 } }; assert.equal(conta(c, q.from, q.to).valor, 7.05); assert.deepEqual([situacao(7.05, 7.05), situacao(7.05, 7.04), situacao(7.05, 8)], ['certo', 'falta', 'mais']); assert.equal(situacao(.1 + .2, .3), 'certo'); });
+test('só pergunta na semana do pagamento, com entregas e sem conferência feita', () => { const c = D(e(a, 2)); assert.equal(aConferir(c, '2027-01-02').valor, 6); assert.equal(aConferir({ ...c, recebidos: [{ ciclo: q.date }] }, '2027-01-02'), null); assert.equal(aConferir(D(), '2027-01-02'), null); });

@@ -113,6 +113,7 @@ export function Ajudante({ data }: { data: Data }) {
     const peso = (c: Cmd) => TELA.includes(c.acao) ? 2 : FORA.includes(c.acao) ? 1 : 0, cs = todos.filter(c => !INFO.includes(c.acao)).sort((a, b) => peso(a) - peso(b)); perguntas.current = cs.length ? todos.filter(c => INFO.includes(c.acao) && c.acao !== 'proxima') : [];
     if (!cs.length) { const t = todos.map(informa).join(' '); lembra(todos, true); espera.current = []; return responde(t, todos[0].acao === 'proxima' ? 'proxima' : 'numeros'); }
     const c = cs[0];
+    if (cs.length === 1 && c.acao === 'recebi') { fecha(); return go('financeiro/pagamento' + (c.valor ? `/${c.valor}` : '')); } // a conferência é que grava
     if (cs.length === 1 && c.acao === 'fechar') { fecha(); return go('inicio/fechar'); }
     if (cs.length === 1 && c.acao === 'abrir') { fecha(); return go(TELAS[c.tela]); }
     if (c.acao === 'desfazer' && !volta.current) { if (cs.length > 1) return responde('Não tenho mais como desfazer a anterior. Ajuste em Entregas.'); return responde('Não há nada para desfazer agora.'); }

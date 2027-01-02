@@ -1,11 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ownsRec } from './queueCore';
-import { db, firme, fixedId, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type RouteStop, type Settings, type Shift, type Supplier, type Vehicle } from './db';
+import { db, firme, fixedId, getSession, onSession, save, type AnyRec, type Bill, type Checklist, type Profile, type Damage, type Delivery, type Expense, type Plan, type Recebido, type RouteStop, type Settings, type Shift, type Supplier, type Vehicle } from './db';
 import { defaultSettings, type Ctx } from './calc';
 
 export interface Data extends Ctx {
   ready: boolean;
+  recebidos: Recebido[];
   checklists: Checklist[];
   plans: Plan[];
   routeStops: RouteStop[];
@@ -15,7 +16,7 @@ export interface Data extends Ctx {
 
 const EMPTY: Data = {
   ready: false, settings: defaultSettings('local') as Settings, vehicle: null, vehicles: [], suppliers: [], deliveries: [],
-  shifts: [], expenses: [], bills: [], damages: [], checklists: [], plans: [], routeStops: [], profiles: [],
+  shifts: [], expenses: [], bills: [], recebidos: [], damages: [], checklists: [], plans: [], routeStops: [], profiles: [],
 };
 
 export function useData(): Data {
@@ -42,6 +43,7 @@ export function useData(): Data {
     shifts: (by.shift || []) as Shift[],
     expenses: ((by.expense || []) as Expense[]).sort((a, b) => b.date.localeCompare(a.date)),
     bills: ((by.bill || []) as Bill[]).sort((a, b) => a.due.localeCompare(b.due)),
+    recebidos: ((by.recebido || []) as Recebido[]).sort((a, b) => a.date.localeCompare(b.date)),
     damages: (by.damage || []) as Damage[],
     checklists: ((by.checklist || []) as Checklist[]).sort((a, b) => b.date.localeCompare(a.date)),
     plans: (by.plan || []) as Plan[],

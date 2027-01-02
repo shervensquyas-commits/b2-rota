@@ -3,7 +3,7 @@ import {canApplyAutomaticPin,canApplyManualEdit,pinAddressKey,samePinIdentity,ty
 import { OwnershipError, belongs, findProfile, outboxOwner, ownsRec, rememberProfile, reviewConflict, stamp, wipeOwn } from './queueCore';
 
 export type Kind =
-  | 'settings' | 'vehicle' | 'supplier' | 'delivery' | 'shift' | 'expense'
+  | 'settings' | 'vehicle' | 'supplier' | 'delivery' | 'shift' | 'recebido' | 'expense'
   | 'bill' | 'damage' | 'checklist' | 'plan' | 'profile' | 'routestop';
 
 export interface Base {
@@ -68,6 +68,8 @@ export interface Vehicle extends Base { kind: 'vehicle'; model: string; kmPerL: 
 export interface Shift extends Base { kind: 'shift'; date: string; by: string; kmStart?: number; kmEnd?: number; startAt?: string; endAt?: string; pauses?: { from: string; to?: string }[] }
 export type ExpenseCat = 'combustivel' | 'manutencao' | 'estacionamento' | 'alimentacao' | 'perda' | 'outros';
 export interface Expense extends Base { kind: 'expense'; date: string; cat: ExpenseCat; amount: number; liters?: number; note: string; by: string }
+/** Dinheiro que caiu na conta. `ciclo` é o dia do pagamento; podem ser vários (pago em partes). */
+export interface Recebido extends Base { kind: 'recebido'; ciclo: string; from: string; to: string; amount: number; date: string; by: string }
 export interface Bill extends Base { kind: 'bill'; name: string; amount: number; due: string; paidAt?: string; monthly: boolean }
 export type DamageType = 'pneu' | 'arranhao' | 'amassado' | 'vidro' | 'farol' | 'mecanico' | 'outro';
 export interface Damage extends Base { kind: 'damage'; type: DamageType; note: string; cost: number; status: 'aberto' | 'resolvido'; date: string; p: [number, number, number]; n: [number, number, number] }
@@ -116,7 +118,7 @@ export interface Settings extends Base {
   payMonthDay?: number;
 }
 
-export type AnyRec = RouteStop | Profile | Delivery | Supplier | Vehicle | Shift | Expense | Bill | Damage | Checklist | Plan | Settings;
+export type AnyRec = Recebido | RouteStop | Profile | Delivery | Supplier | Vehicle | Shift | Expense | Bill | Damage | Checklist | Plan | Settings;
 
 // Campos opcionais e sem índice: o esquema continua na versão 1 e as linhas antigas continuam válidas.
 /** Envio recusado: continua na fila e volta a tentar depois de `next`. */

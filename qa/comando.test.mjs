@@ -39,3 +39,5 @@ test('corrige a casa sem IA e sem confundir com trocar o número', () => {
   for (const t of ['não, era a outra', 'era o 77', 'era na Treze de Junho', 'entreguei no 381', 'não era para entregar, não tinha ninguém']) assert.equal(corrige(t, e, true, R), null, t); assert.equal(corrige('era o 381', [...e, { acao: 'faltam' }], true, R), null);
   assert.ok(querDesfazer('na verdade não tinha ninguém') && querDesfazer('não era essa')); assert.ok(!querDesfazer('ó o portão dessa aí é azul, lembra') && !querDesfazer('a mesma coisa na próxima'));
 });
+
+test('recebi o pagamento', () => { assert.deepEqual(c('recebi 412,50 reais'), { acao: 'recebi', valor: 412.5 }); assert.deepEqual(c('caiu 1.250 na conta'), { acao: 'recebi', valor: 1250 }); assert.deepEqual(c('conferir pagamento'), { acao: 'recebi', valor: 0 }); assert.notEqual(c('recebi o cliente no 381')?.acao, 'recebi'); });

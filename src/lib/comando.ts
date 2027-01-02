@@ -15,6 +15,7 @@ export type Cmd =
   | { acao: 'corrigir'; ids: string[]; campo: Campo; valor: string }
   | { acao: 'nova'; rua: string; numero: string; bairro: string; complemento: string; cliente: string; telefone: string; pacotes: number; amanha?: boolean }
   | { acao: 'resumo'; periodo: Periodo; foco: 'ganho' | 'gasto' | 'entregas'; cat?: Cat }
+  | { acao: 'recebi'; valor: number }
   | { acao: 'faltam' | 'desfazer' | 'refazer' | 'fechar' }
   | { acao: 'abrir'; tela: Tela };
 export type Cat = 'combustivel' | 'manutencao' | 'estacionamento' | 'alimentacao' | 'perda' | 'outros';
@@ -98,6 +99,8 @@ export function entende(texto: string, l: PStop[]): Leitura {
     if (/\b(entreguei|entregamos|fizemos entrega|fiz entrega|entregas (eu )?(fiz|fizemos))/.test(t)) return { cmd: { acao: 'resumo', periodo, foco: 'entregas' } };
     if (/\b(ganh|fiz|fizemos|lucr|deu hoje|rendeu|tirei|tiramos)/.test(t)) return { cmd: { acao: 'resumo', periodo, foco: 'ganho' } };
   }
+  const caiu = /\b(recebi|recebemos|caiu|pagaram|depositaram)\b.*?(?:r\$\s*)?(\d[\d.]*(?:,\d{1,2})?)\s*(?:reais|real|conto)?(?: na conta)?/.exec(t); if (caiu && /reais|real\b|r\$|conto|pagamento|na conta/.test(t) && num(caiu[2]) > 0) return { cmd: { acao: 'recebi', valor: num(caiu[2]) } };
+  if (/\bconfer(e|ir|i)\b.*\bpagamento\b/.test(t)) return { cmd: { acao: 'recebi', valor: 0 } };
   // gasto: precisa de um valor e de dinheiro na frase
   const cat = catDe(t), pagou = /\b(gastei|paguei|abasteci|coloquei|botei|pus|lanca|lancar|gasto de|despesa)\b/.test(t);
   if (pagou && (cat || /reais|r\$|conto/.test(t))) {

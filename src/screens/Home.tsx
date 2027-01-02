@@ -15,6 +15,7 @@ import { cloudReady, startUpgrade, syncNow, type SyncState } from '../lib/sync';
 import { syncLabel } from '../App';
 import { navLinks, normStreet } from '../lib/geo';
 import { memoriaDoDia, type MRow } from '../lib/memoria';
+import { aConferir } from '../lib/conferir';
 import { autoPlan, nextPayment } from '../lib/forecast';
 import { useGarageVisual } from '../components/DailyGoalBar';
 import { RuaCard } from '../components/Rua';
@@ -52,6 +53,7 @@ export function Home({ data, sync, route }: { data: Data; route: ReturnType<type
     const out: { tone: 'warn' | 'bad' | 'info'; icon: string; text: string; go: string }[] = [];
     const soon = data.bills.filter(b => !b.paidAt && daysBetween(t, b.due) <= 3);
     if (soon.length) out.push({ tone: soon.some(b => b.due < t) ? 'bad' : 'warn', icon: 'receipt', text: `${(n => n === soon.length ? (n === 1 ? 'Conta atrasada' : `${n} contas atrasadas`) : n ? `${soon.length} contas (${n} atrasada${n > 1 ? 's' : ''})` : soon.length === 1 ? 'Conta a vencer' : `${soon.length} contas a vencer`)(soon.filter(b => b.due < t).length)}: ${soon.slice(0, 2).map(b => b.name).join(', ')}`, go: 'financeiro/contas' });
+    const pg = aConferir(data, t); if (pg) out.push({ tone: 'info', icon: 'wallet', text: `O pagamento veio certo? Pelo app são ${brl(pg.valor)}`, go: 'financeiro/pagamento' });
     const ret = data.deliveries.filter(d => d.returnState === 'devolver').length;
     if (ret) out.push({ tone: 'warn', icon: 'undo', text: `${ret} ${ret === 1 ? 'pacote' : 'pacotes'} para devolver à base`, go: 'entregas/devolucoes' });
     const dmg = data.damages.filter(d => d.status === 'aberto');
