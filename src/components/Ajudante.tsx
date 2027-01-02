@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { payFor, period, periodMonth, periodToday, periodWeek, unitsOf } from '../lib/calc';
-import { continua, ehNao, ehSim, entende, reordena, TELAS, validaPedidos, type Cat, type Cmd, type Leitura } from '../lib/comando';
+import { continua, corrige, ehNao, ehSim, entende, querDesfazer, reordena, TELAS, validaPedidos, type Cat, type Cmd, type Leitura } from '../lib/comando';
 import { all, db, getSession, patch, patchMany, remove, save, type Delivery, type Expense } from '../lib/db';
 import { addDays, brl, fmtPhone, num, telLink, tomorrow, waLink } from '../lib/format';
 import { navLinks } from '../lib/geo';
@@ -62,7 +62,8 @@ export function Ajudante({ data }: { data: Data }) {
     dito.current = t; const a = atual();
     // responder por voz ao cartão que está na tela
     if (espera.current.length && a && !a.feito) { if (ehSim(t)) return FORA.includes(espera.current[0].acao) ? mostra(espera.current) : sim(espera.current); if (ehNao(t)) return nao(); }
-    const li = ref.current, x = a && continua(t) ? null : entende(t, li);
+    const li = ref.current, k = a && corrige(t, a.cmds, a.feito, li); if (k) return propoe(k);
+    const x = a && continua(t) ? null : entende(t, li);
     // logo depois de marcar, a dica é da casa onde ela ainda está
     if (x && 'cmd' in x && x.cmd.acao === 'dica' && a?.feito && a.ids.length && Date.now() - a.em < 3 * 60e3 && !/\b(pr[oó]xima|seguinte)\b/i.test(t)) return propoe([{ ...x.cmd, ids: a.ids }]);
     if (!aplica(x)) await pelaIA(t, '', n);
@@ -78,8 +79,12 @@ export function Ajudante({ data }: { data: Data }) {
         const r = await fetch('/api/agir', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: corpo }).finally(() => clearTimeout(tm)); if (n !== vez.current) return;
         if (r.status === 429) { const j = await r.json().catch(() => ({})), s = Number(j.espera) || 10; if (j.dia) return responde('Hoje já usei toda a minha conversa com a IA; ela volta de madrugada. Os pedidos simples e os botões continuam funcionando.'); if (s > 30) break; setFila({ ate: Date.now() + s * 1000 }); await new Promise(f => setTimeout(f, s * 1000)); setFila(null); if (n !== vez.current) return; continue; }
         if (!r.ok) break;
-        const j = await r.json(), ouvi = typeof j.ouvi === 'string' ? j.ouvi.slice(0, 300) : ''; if (ouvi) { setVivo(ouvi); dito.current = ouvi; if (espera.current.length && (ehSim(ouvi) || ehNao(ouvi))) return void pede(ouvi, n); if (!(a && continua(ouvi)) && aplica(entende(ouvi, ref.current))) return; }
-        const c = validaPedidos(j, li); if (c && 'erro' in c) return responde(c.erro, 'repete'); if (c) return propoe(c.cmds);
+        const j = await r.json(), ouvi = typeof j.ouvi === 'string' ? j.ouvi.slice(0, 300) : ''; if (ouvi) { setVivo(ouvi); dito.current = ouvi; if (espera.current.length && (ehSim(ouvi) || ehNao(ouvi))) return void pede(ouvi, n); const k = a && corrige(ouvi, a.cmds, a.feito, ref.current); if (k) return propoe(k); if (!(a && continua(ouvi)) && aplica(entende(ouvi, ref.current))) return; }
+        const c = validaPedidos(j, li); if (c && 'erro' in c) return responde(c.erro, 'repete'); if (c) {
+          // a IA só desfaz o que já foi feito, e só se ela falou em corrigir
+          const cs = c.cmds.filter(x => x.acao !== 'desfazer' || (a?.feito && querDesfazer(texto || ouvi)));
+          return cs.length ? propoe(cs) : responde('Não peguei qual era a certa. Diga o número da casa.', 'qual');
+        }
         if (texto || ouvi) { window.dispatchEvent(new CustomEvent('b2-ask', { detail: texto || ouvi })); return fecha(); }
         break;
       }

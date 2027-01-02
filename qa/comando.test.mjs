@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { continua, ehNao, ehSim, entende, validaIA, validaPedidos, varios, reordena } from '../src/lib/comando.ts';
+import { continua, corrige, querDesfazer, ehNao, ehSim, entende, validaIA, validaPedidos, varios, reordena } from '../src/lib/comando.ts';
 const L = [{ id: 'a', street: 'Rua das Garças', number: '1558', district: 'Jardim Alvorada', customer: 'Ana Silva' }, { id: 'a2', street: 'Rua das Garças', number: '1558', district: 'Jardim Alvorada', customer: 'Ana Silva' }, { id: 'b', street: 'Avenida Clodoaldo Garcia', number: '381', district: 'Centro', customer: 'Pedro' }, { id: 'c', street: 'Rua Treze de Junho', number: '636', district: 'Centro', customer: 'Lia' }, { id: 'd', street: 'Rua Treze de Junho', number: '900', district: 'Lapa', customer: 'Rui' }];
 const c = t => { const r = entende(t, L); return r && ('cmd' in r ? r.cmd : r.erro); };
 test('entregue: próxima casa com todos os pacotes dela, e quem recebeu', () => { assert.deepEqual(c('Entreguei'), { acao: 'entregue', ids: ['a', 'a2'] }); assert.equal(c('entreguei, recebeu a vizinha').recebeu, 'Vizinha'); assert.equal(c('Deixei com o porteiro João e fui embora').recebeu, 'Porteiro João'); assert.deepEqual(c('entreguei na Clodoaldo Garcia 381').ids, ['b']); });
@@ -31,4 +31,11 @@ test('vários pedidos da IA: um por casa, sem contradição e sem fazer metade',
   assert.match(v([{ acao: 'entregue', paradas: [1] }, { acao: 'naodeu', paradas: [2] }]).erro, /dúvida/); assert.match(v([{ acao: 'entregue', paradas: [1] }, { acao: 'voar' }]).erro, /só uma parte/);
   assert.deepEqual(v([{ acao: 'entregue', paradas: [4] }, { acao: 'desfazer' }]).cmds.map(x => x.acao), ['desfazer', 'entregue']); assert.equal(v([{ acao: 'conversa' }]), null); assert.equal(validaPedidos({ acao: 'faltam' }, L).cmds[0].acao, 'faltam');
   assert.equal(v([{ acao: 'gasto', valor: 99999 }]), null); assert.equal(v([{ acao: 'nova', rua: 'Rua A', numero: 20 }]).cmds[0].numero, '20'); assert.equal(v([{ acao: 'corrigir', paradas: [1], campo: 'senha', valor: 'x' }]), null);
+});
+
+test('corrige a casa sem IA e sem confundir com trocar o número', () => {
+  const e = [{ acao: 'entregue', ids: ['a', 'a2'], recebeu: 'Vizinha' }], R = L.slice(2);
+  assert.deepEqual(corrige('não era o 636', e, true, R), [{ acao: 'desfazer' }, { acao: 'entregue', ids: ['c'] }]); assert.deepEqual(corrige('não, era o 381', e, false, L), [{ acao: 'entregue', ids: ['b'] }]); assert.deepEqual(corrige('era na Clodoaldo Garcia', e, false, L)[0].ids, ['b']);
+  for (const t of ['não, era a outra', 'era o 77', 'era na Treze de Junho', 'entreguei no 381', 'não era para entregar, não tinha ninguém']) assert.equal(corrige(t, e, true, R), null, t); assert.equal(corrige('era o 381', [...e, { acao: 'faltam' }], true, R), null);
+  assert.ok(querDesfazer('na verdade não tinha ninguém') && querDesfazer('não era essa')); assert.ok(!querDesfazer('ó o portão dessa aí é azul, lembra') && !querDesfazer('a mesma coisa na próxima'));
 });

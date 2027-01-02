@@ -71,6 +71,17 @@ export function varios(texto: string, l: PStop[] = []): boolean {
 }
 /** Frase que só faz sentido com o que foi dito antes: "não, era o 30", "a outra". */
 export const continua = (texto: string) => { const t = limpo(texto).trim(); return /^(nao|opa|ops|errei|desculpa|na verdade|era|quer dizer|perai|essa nao)\b.{0,12}\b(era|outra|outro|errei|verdade|quer dizer)\b/.test(t) || /^(era|e) (o|a|no|na|do|da)\b/.test(t) || /^(a|o|na|no|da|do) (outr[oa]|de cima|de baixo|anterior)\b/.test(t) || /\b(a mesma coisa|o mesmo|essa mesma|de novo nao)\b/.test(t); };
+/** "não, era o 30": o mesmo pedido de antes, na casa certa. Só quando ela diz qual é; senão devolve null e a IA tenta. */
+export function corrige(texto: string, antes: Cmd[], feito: boolean, l: PStop[]): Cmd[] | null {
+  const c = antes.filter(x => x.acao !== 'desfazer'); if (c.length !== 1 || !('ids' in c[0]) || !['entregue', 'naodeu', 'dica', 'avisar'].includes(c[0].acao) || !continua(texto)) return null;
+  const t = limpo(texto), velhas = c[0].ids, outras = l.filter(s => !velhas.includes(s.id)); if (nega(t)) return null;
+  const n: string[] = t.match(/\b\d{1,5}\b/g) || [], disse = outras.filter(s => n.includes(limpo(s.number)) || palavras(s.street).some(w => t.split(/[^a-z0-9]+/).includes(w))); if (!disse.length) return null;
+  const a = alvo(texto, outras); if ('erro' in a) return null;
+  const novo = { ...c[0], ids: a.ids } as Cmd; if (novo.acao === 'entregue') delete novo.recebeu;
+  return feito ? [{ acao: 'desfazer' }, novo] : [novo];
+}
+/** A frase fala em corrigir ou voltar atrás? Sem isso, a IA não pode desfazer nada. */
+export const querDesfazer = (texto: string) => /\b(desfa[zcs]|volta|cancela|errei|errad[oa]|engan|na verdade|quer dizer|nao era|era (o|a|no|na|do|da)|opa|ops|nao foi)/.test(limpo(texto));
 export const ehSim = (t: string) => /^(sim|isso|isso mesmo|isso ai|pode|pode sim|pode fazer|pode marcar|confirma|confirmo|confirmar|certo|ta certo|beleza|manda|manda ver|ok|faz isso|claro|com certeza|e isso)( por favor)?[.!]?$/.test(limpo(t).trim());
 export const ehNao = (t: string) => /^(nao|nao nao|cancela|cancelar|deixa|deixa pra la|esquece|para|errado)[.!]?$/.test(limpo(t).trim());
 
