@@ -4,7 +4,7 @@
   "description": "B2 Rota — gestão de entregas para autônomas (PWA)",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && node scripts/vozfaq.mjs && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "voz": "node scripts/voz.mjs",
     "typecheck": "tsc --noEmit",
